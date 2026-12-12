@@ -141,12 +141,8 @@
       <button onclick="openQuickMenu()" aria-label="เปิดเมนูนำทาง" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 hover:border-rose-500/60 transition">
         <svg class="ic w-4 h-4"><use href="#i-menu"/></svg>
       </button>
-      <img id="brandLogo" src="/logo.png?v=2" alt="nexusstorereseller Logo"
-        onerror="this.classList.add('hidden'); $('brandFallback').classList.remove('hidden');"
+      <img data-role="logo" src="/logo.png?v=2" alt="NexusStore Logo"
         class="w-9 h-9 rounded-full object-cover border border-rose-500/60 bg-[#1a1624] shrink-0">
-      <div id="brandFallback" class="hidden w-9 h-9 rounded-full bg-rose-600/15 border border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-xs tracking-wider shrink-0">
-        NX
-      </div>
       <span class="font-bold tracking-wide text-sm sm:text-base truncate">nexusstorereseller</span>
     </div>
 
@@ -169,29 +165,18 @@
 <main class="max-w-3xl mx-auto px-4 pt-5">
   <div id="msg" class="hidden view-enter mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-sm text-rose-200"></div>
 
-  <!-- หน้าเข้าสู่ระบบ (สไตล์การ์ดตรงกลาง + รูปปกร้าน) -->
+  <!-- หน้าเข้าสู่ระบบ -->
   <section id="v-login" class="hidden view-enter">
     <div class="max-w-md mx-auto space-y-4">
       <div class="card rounded-2xl overflow-hidden">
-        <div class="relative h-36 sm:h-40 bg-gradient-to-br from-[#2d1020] via-[#171222] to-[#0d0c12]">
-          <img id="loginCoverImg" src="/cover.png?v=2" alt="ปก nexusstorereseller"
-            onerror="handleCoverError(this, 'loginCoverFallback')"
-            class="w-full h-full object-cover">
-          <div id="loginCoverFallback" class="hidden w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#2e1121] via-[#181324] to-[#0e0c14]">
-            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 mb-1.5">OFFICIAL RESELLER HUB</span>
-            <span class="text-lg font-bold tracking-wide text-white">nexusstorereseller</span>
-            <span class="text-xs text-slate-400 mt-0.5">ระบบตัวแทนจำหน่ายอัตโนมัติ 24 ชม.</span>
-          </div>
+        <div class="relative h-36 sm:h-40 bg-[#14111d]">
+          <img data-role="cover" src="/cover.png?v=2" alt="ปก nexusstorereseller" class="w-full h-full object-cover">
         </div>
       </div>
 
       <div class="flex flex-col items-center text-center space-y-1.5 pt-1">
-        <img src="/logo.png?v=2" alt="nexusstorereseller"
-          onerror="this.classList.add('hidden'); $('loginHeroFallback').classList.remove('hidden');"
-          class="w-16 h-16 rounded-full object-cover border-2 border-rose-500/60 bg-[#1a1624] shadow-lg">
-        <div id="loginHeroFallback" class="hidden w-16 h-16 rounded-full bg-rose-600/15 border-2 border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-lg">
-          NX
-        </div>
+        <img data-role="logo" src="/logo.png?v=2" alt="NexusStore"
+          class="w-20 h-20 rounded-full object-cover border-2 border-rose-500/60 bg-[#1a1624] shadow-lg">
         <h1 class="text-2xl font-bold tracking-tight text-white">nexusstorereseller</h1>
         <p class="text-sm text-slate-400">เข้าสู่ระบบตัวแทนจำหน่าย</p>
       </div>
@@ -221,29 +206,18 @@
     </div>
   </section>
 
-  <!-- หน้าสมัครตัวแทน (สไตล์การ์ดตรงกลาง + รูปปกร้าน + บังคับใส่ลิงก์ซองที่ถูกต้อง) -->
+  <!-- หน้าสมัครตัวแทน (ไม่ล็อกปุ่มจากลิงก์ซอง) -->
   <section id="v-register" class="hidden view-enter">
     <div class="max-w-md mx-auto space-y-4">
       <div class="card rounded-2xl overflow-hidden">
-        <div class="relative h-36 sm:h-40 bg-gradient-to-br from-[#2d1020] via-[#171222] to-[#0d0c12]">
-          <img id="regCoverImg" src="/cover.png?v=2" alt="ปก nexusstorereseller"
-            onerror="handleCoverError(this, 'regCoverFallback')"
-            class="w-full h-full object-cover">
-          <div id="regCoverFallback" class="hidden w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#2e1121] via-[#181324] to-[#0e0c14]">
-            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 mb-1.5">RESELLER REGISTRATION</span>
-            <span class="text-lg font-bold tracking-wide text-white">nexusstorereseller</span>
-            <span class="text-xs text-slate-400 mt-0.5">ยืนยันตัวตนด้วยซอง TrueMoney ขั้นต่ำ ฿100</span>
-          </div>
+        <div class="relative h-36 sm:h-40 bg-[#14111d]">
+          <img data-role="cover" src="/cover.png?v=2" alt="ปก nexusstorereseller" class="w-full h-full object-cover">
         </div>
       </div>
 
       <div class="flex flex-col items-center text-center space-y-1.5 pt-1">
-        <img src="/logo.png?v=2" alt="nexusstorereseller"
-          onerror="this.classList.add('hidden'); $('regHeroFallback').classList.remove('hidden');"
-          class="w-16 h-16 rounded-full object-cover border-2 border-rose-500/60 bg-[#1a1624] shadow-lg">
-        <div id="regHeroFallback" class="hidden w-16 h-16 rounded-full bg-rose-600/15 border-2 border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-lg">
-          NX
-        </div>
+        <img data-role="logo" src="/logo.png?v=2" alt="NexusStore"
+          class="w-20 h-20 rounded-full object-cover border-2 border-rose-500/60 bg-[#1a1624] shadow-lg">
         <h1 class="text-2xl font-bold tracking-tight text-white">nexusstorereseller</h1>
         <p class="text-sm text-slate-400">สมัครเป็นตัวแทนจำหน่าย</p>
       </div>
@@ -251,22 +225,22 @@
       <div class="card rounded-2xl p-5 space-y-3.5">
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-user"/></svg>
-          <input id="rName" placeholder="ชื่อผู้ใช้ (ภาษาอังกฤษ/ตัวเลข)" autocapitalize="none" oninput="validateRegisterForm()"
+          <input id="rName" placeholder="ชื่อผู้ใช้ (ภาษาอังกฤษ/ตัวเลข)" autocapitalize="none"
             class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-lock"/></svg>
-          <input id="rPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)" oninput="validateRegisterForm()"
+          <input id="rPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)"
             class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-lock"/></svg>
-          <input id="rPassConfirm" type="password" placeholder="พิมพ์รหัสผ่านอีกครั้ง" oninput="validateRegisterForm()"
+          <input id="rPassConfirm" type="password" placeholder="พิมพ์รหัสผ่านอีกครั้ง"
             class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-gift"/></svg>
-          <input id="rVoucher" placeholder="วางลิงก์ซอง TrueMoney" autocapitalize="none" oninput="validateRegisterForm()"
+          <input id="rVoucher" placeholder="วางลิงก์ซอง TrueMoney" autocapitalize="none"
             class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
 
@@ -277,11 +251,10 @@
           <p>ซองไม่ถึงเงินยืนยัน ระบบรับไว้ให้ก่อน เติมส่วนที่ขาดแล้วถึงจะเห็นสินค้าและซื้อคีย์ได้</p>
         </div>
 
-        <p id="regHint" class="text-xs text-amber-300/90"></p>
         <p id="regErr" class="text-rose-400 text-xs sm:text-sm"></p>
 
-        <button id="regSubmitBtn" onclick="doRegisterPage()" disabled
-          class="w-full bg-rose-600 hover:bg-rose-500 disabled:opacity-45 disabled:cursor-not-allowed py-3 rounded-xl text-sm font-semibold text-white transition">
+        <button id="regSubmitBtn" type="button" onclick="doRegisterPage()"
+          class="w-full bg-rose-600 hover:bg-rose-500 py-3 rounded-xl text-sm font-semibold text-white transition cursor-pointer">
           สมัครตัวแทน
         </button>
 
@@ -298,14 +271,8 @@
   <!-- หน้าหลัก -->
   <section id="v-home" class="hidden view-enter space-y-4">
     <div class="card rounded-2xl overflow-hidden">
-      <div class="relative h-40 sm:h-48 bg-gradient-to-br from-[#2d1020] via-[#171222] to-[#0d0c12]">
-        <img id="homeCoverImg" src="/cover.png?v=2" alt="ปก nexusstorereseller"
-          onerror="handleCoverError(this, 'homeCoverFallback')"
-          class="w-full h-full object-cover">
-        <div id="homeCoverFallback" class="hidden w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#2e1121] via-[#181324] to-[#0e0c14]">
-          <span class="text-xl font-bold tracking-wide text-white">nexusstorereseller</span>
-          <span class="text-xs text-slate-400 mt-1">ระบบสั่งซื้อและจัดการตัวแทนอัตโนมัติ</span>
-        </div>
+      <div class="relative h-40 sm:h-48 bg-[#14111d]">
+        <img data-role="cover" src="/cover.png?v=2" alt="ปก nexusstorereseller" class="w-full h-full object-cover">
       </div>
       <div class="p-5 space-y-2.5">
         <div class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
@@ -610,74 +577,60 @@ const ST_BADGE = {
   approved: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
   rejected: 'bg-rose-500/15 text-rose-300 border-rose-400/30'
 };
-const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#24101a"/><stop offset="100%" stop-color="#110f17"/></linearGradient></defs><rect width="400" height="240" fill="url(#g)"/><text x="50%" y="52%" dominant-baseline="middle" text-anchor="middle" fill="#f43f5e" font-family="sans-serif" font-size="22" font-weight="bold">NEXUS KEY</text></svg>`);
+const EMBEDDED_STORE_IMG = (() => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+    <defs>
+      <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+        <stop offset="0%" stop-color="#261016"/>
+        <stop offset="65%" stop-color="#110e12"/>
+        <stop offset="100%" stop-color="#070709"/>
+      </radialGradient>
+      <linearGradient id="redGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ff3b4e"/>
+        <stop offset="55%" stop-color="#d91628"/>
+        <stop offset="100%" stop-color="#7c0711"/>
+      </linearGradient>
+      <linearGradient id="silGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="50%" stop-color="#cfd3dc"/>
+        <stop offset="100%" stop-color="#7c8290"/>
+      </linearGradient>
+    </defs>
+    <rect width="800" height="800" rx="140" fill="url(#bg)"/>
+    <circle cx="400" cy="400" r="285" fill="none" stroke="url(#redGrad)" stroke-width="24"/>
+    <circle cx="400" cy="400" r="262" fill="none" stroke="#ff2a3c" stroke-opacity="0.28" stroke-width="4"/>
+    <path d="M180 560 L255 215 L365 215 L445 415 L490 215 L585 215 L515 560 L410 560 L325 355 L280 560 Z" fill="url(#redGrad)" stroke="#290408" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M625 270 L465 270 L425 365 L565 365 L535 455 L350 455 L315 555 L585 555 L645 385 L505 385 Z" fill="url(#silGrad)" stroke="#1a1d24" stroke-width="8" stroke-linejoin="round"/>
+    <rect x="445" y="235" width="265" height="62" rx="10" fill="#121318" stroke="#e11d48" stroke-width="4"/>
+    <text x="577" y="276" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="36" font-weight="800" font-style="italic">NexusStore</text>
+  </svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+})();
+const FALLBACK_IMG = EMBEDDED_STORE_IMG;
 const ALL_VIEWS = ['login', 'register', 'home', 'shop', 'topup', 'orders', 'admin'];
 
 let token = localStorage.getItem('t') || '', me = null, cur = 'login';
 let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
 let userOrders = [], resellerKeys = [];
 
-function handleCoverError(imgEl, fallbackId) {
-  const step = Number(imgEl.dataset.fbStep || '0');
-  if (step === 0) {
-    imgEl.dataset.fbStep = '1';
-    imgEl.src = '/banner.png?v=2';
-    return;
-  }
-  if (step === 1) {
-    imgEl.dataset.fbStep = '2';
-    imgEl.src = '/logo.png?v=2';
-    return;
-  }
-  imgEl.classList.add('hidden');
-  const fb = $(fallbackId);
-  if (fb) fb.classList.remove('hidden');
-}
-
-function parseVoucherCode(input) {
-  const s = String(input || '').trim();
-  if (!s) return '';
-  const vParam = s.match(/[?&]v=([a-zA-Z0-9_-]+)/);
-  if (vParam && vParam[1].length >= 6) return vParam[1];
-  const voucherPath = s.match(/vouchers\/([a-zA-Z0-9_-]+)/);
-  if (voucherPath && voucherPath[1].length >= 6) return voucherPath[1];
-  const plainCode = s.match(/^[a-zA-Z0-9_-]{8,64}$/);
-  if (plainCode) return plainCode[0];
-  return '';
-}
-
-function validateRegisterForm() {
-  const u = String($('rName')?.value || '').toLowerCase().trim();
-  const pw = String($('rPass')?.value || '');
-  const pwc = String($('rPassConfirm')?.value || '');
-  const v = String($('rVoucher')?.value || '').trim();
-  const code = parseVoucherCode(v);
-
-  const userOk = /^[a-z0-9_]{4,20}$/.test(u);
-  const passOk = pw.length >= 6 && pw === pwc;
-  const voucherOk = Boolean(code);
-  const ready = userOk && passOk && voucherOk;
-
-  const btn = $('regSubmitBtn');
-  if (btn) btn.disabled = !ready;
-
-  const hint = $('regHint');
-  if (hint) {
-    if (!v) {
-      hint.textContent = 'กรุณาวางลิงก์ซอง TrueMoney ก่อนกดสมัครตัวแทน';
-    } else if (!voucherOk) {
-      hint.textContent = 'ลิงก์ซอง TrueMoney ไม่ถูกต้อง กรุณาตรวจสอบลิงก์อีกครั้ง';
-    } else if (!userOk && u.length > 0) {
-      hint.textContent = 'ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษพิมพ์เล็ก/ตัวเลข/_ ความยาว 4-20 ตัวอักษร';
-    } else if (pw.length > 0 && pw.length < 6) {
-      hint.textContent = 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร';
-    } else if (pw && pwc && pw !== pwc) {
-      hint.textContent = 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน';
-    } else {
-      hint.textContent = '';
-    }
-  }
-  return { userOk, passOk, voucherOk, code };
+function initStoreImages() {
+  document.querySelectorAll('img[data-role="logo"]').forEach(img => {
+    img.src = '/logo.png?v=2';
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = EMBEDDED_STORE_IMG;
+    };
+  });
+  document.querySelectorAll('img[data-role="cover"]').forEach(img => {
+    img.src = '/cover.png?v=2';
+    img.onerror = () => {
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = EMBEDDED_STORE_IMG;
+      };
+      img.src = '/logo.png?v=2';
+    };
+  });
 }
 
 function statusBadge(st) {
@@ -772,8 +725,8 @@ function openLoginPage() {
 function openRegisterPage() {
   cur = 'register';
   lockShopDOM();
+  $('regErr').textContent = '';
   ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'register'));
-  validateRegisterForm();
   drawTop();
   flash('');
 }
@@ -923,27 +876,24 @@ async function doLogin() {
 
 async function doRegisterPage() {
   $('regErr').textContent = '';
-  const { userOk, passOk, voucherOk } = validateRegisterForm();
-  if (!voucherOk) {
-    $('regErr').textContent = 'กรุณาวางลิงก์ซอง TrueMoney ที่ถูกต้องก่อนสมัครตัวแทน';
-    return;
-  }
-  if (!userOk || !passOk) {
-    $('regErr').textContent = 'กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ถูกต้องและตรงกัน';
+  const u = String($('rName').value || '').toLowerCase().trim();
+  const pw = String($('rPass').value || '');
+  const pwc = String($('rPassConfirm').value || '');
+  if (pw !== pwc) {
+    $('regErr').textContent = 'รหัสผ่านทั้งสองช่องไม่ตรงกัน';
     return;
   }
 
   $('regSubmitBtn').disabled = true;
   const d = await api('register', {
-    username: $('rName').value,
-    password: $('rPass').value,
-    passwordConfirm: $('rPassConfirm').value,
+    username: u,
+    password: pw,
+    passwordConfirm: pwc,
     voucherLink: $('rVoucher').value
   });
   $('regSubmitBtn').disabled = false;
   if (!d.success) {
     $('regErr').textContent = d.message;
-    validateRegisterForm();
     return;
   }
 
@@ -1626,6 +1576,7 @@ window.addEventListener('popstate', () => {
 });
 
 (async () => {
+  initStoreImages();
   const { wantsShop, wantsRegister } = sanitizeUrlTarget();
   await loadMe();
   drawTop();
