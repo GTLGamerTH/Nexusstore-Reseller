@@ -6,54 +6,111 @@
 <title>NexusStore Reseller's</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg-main: #0b0a0e;
-    --bg-card: #16141d;
-    --bg-soft: #1f1c28;
-    --line: #2a2538;
+    --bg-main: #09090d;
+    --bg-card: #13121a;
+    --bg-soft: #1b1924;
+    --line: #262334;
     --accent: #e11d48;
   }
   body {
-    background: radial-gradient(circle at top, #1b1120 0%, var(--bg-main) 48%);
-    color: #f4f3f7;
-    padding-bottom: 84px;
+    font-family: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: radial-gradient(circle at 50% -10%, #24101c 0%, var(--bg-main) 52%);
+    color: #f5f4f8;
+    padding-bottom: 88px;
   }
   .card {
     background: var(--bg-card);
     border: 1px solid var(--line);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   }
   .pill-active {
     background: var(--accent);
     color: #fff;
     border-color: var(--accent);
   }
+  .ic {
+    width: 1.1em;
+    height: 1.1em;
+    display: inline-block;
+    flex-shrink: 0;
+  }
 </style>
 </head>
 <body class="min-h-screen antialiased">
 
+<!-- SVG Sprite -->
+<svg class="hidden" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M4 7h16M4 12h16M4 17h16"/>
+  </symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>
+    <path d="M16 12h5v4h-5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/>
+  </symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="7.5" cy="15.5" r="4.5"/>
+    <path d="m11 12 10-10M17 6l3 3M14 9l3 3"/>
+  </symbol>
+  <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="5" width="20" height="14" rx="2.5"/>
+    <path d="M2 10h20M6 15h4"/>
+  </symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 7v5l3 2"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <circle cx="11" cy="11" r="7"/>
+    <path d="m20 20-3.5-3.5"/>
+  </symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="11" width="16" height="10" rx="2"/>
+    <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+  </symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3 4 6.5v5.5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6.5L12 3z"/>
+    <path d="m9 12 2 2 4-4"/>
+  </symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="9" width="11" height="11" rx="2"/>
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+  </symbol>
+  <symbol id="i-user-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="9" cy="8" r="4"/>
+    <path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/>
+  </symbol>
+</svg>
+
 <!-- Top Navbar -->
-<header class="sticky top-0 z-30 bg-[#0d0b11]/95 backdrop-blur border-b border-[#242030]">
+<header class="sticky top-0 z-30 bg-[#0b0a0f]/90 backdrop-blur-md border-b border-[#221e30]">
   <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
-      <button onclick="openQuickMenu()" aria-label="เมนู" class="w-9 h-9 rounded-lg bg-[#191622] border border-[#2a2538] flex items-center justify-center text-slate-200 hover:border-rose-500/60">
-        ☰
+      <button onclick="openQuickMenu()" aria-label="เมนู" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 hover:border-rose-500/60 transition">
+        <svg class="ic w-4 h-4"><use href="#i-menu"/></svg>
       </button>
-      <div class="w-8 h-8 rounded-full bg-rose-600/20 border border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-xs shrink-0">
+      <div class="w-8 h-8 rounded-lg bg-rose-600/15 border border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-xs tracking-wider shrink-0">
         NX
       </div>
       <span class="font-bold tracking-wide text-sm sm:text-base truncate">NEXUSSTORE RESELLER'S</span>
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
-      <button id="balBtn" onclick="show('topup')" class="hidden items-center gap-1.5 bg-[#191622] border border-[#2d273d] px-3 py-1.5 rounded-xl text-sm font-bold text-rose-300">
-        <span>💼</span>
+      <button id="balBtn" onclick="show('topup')" class="hidden items-center gap-1.5 bg-[#181522] border border-[#2b263c] px-3 py-1.5 rounded-xl text-sm font-semibold text-rose-300 hover:border-rose-500/50 transition">
+        <svg class="ic w-4 h-4 text-rose-400"><use href="#i-wallet"/></svg>
         <span id="bal">฿0</span>
       </button>
-      <button id="regNavBtn" onclick="openRegisterPage()" class="bg-[#1e1a29] hover:bg-[#292438] border border-[#322c44] text-rose-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold">
+      <button id="regNavBtn" onclick="openRegisterPage()" class="bg-[#1b1726] hover:bg-[#252033] border border-[#2f2940] text-rose-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition">
         สมัครสมาชิก
       </button>
-      <button id="authBtn" onclick="authClick()" class="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold">
+      <button id="authBtn" onclick="authClick()" class="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition">
         เข้าสู่ระบบ
       </button>
     </div>
@@ -62,27 +119,28 @@
 
 <!-- Main Container -->
 <main class="max-w-3xl mx-auto px-4 pt-4">
-  <div id="msg" class="hidden mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-sm text-amber-300"></div>
+  <div id="msg" class="hidden mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-sm text-rose-200"></div>
 
   <!-- หน้าสมัครสมาชิกเฉพาะ -->
   <section id="v-register" class="hidden space-y-4">
     <div class="card rounded-2xl p-5 max-w-md mx-auto space-y-3.5">
       <div class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-        ✨ สมัครสมาชิกใหม่
+        <svg class="ic w-3.5 h-3.5"><use href="#i-user-plus"/></svg>
+        <span>สมัครสมาชิกใหม่</span>
       </div>
       <h2 class="text-xl font-bold">สมัครสมาชิก</h2>
       <p class="text-xs text-slate-400 leading-relaxed">
-        หลังสมัครสมาชิกเสร็จ จะพาไปหน้าเติมเงิน <span class="minTopupVal">100</span> บาทเพื่อยืนยันการสมัคร (ส่วนผู้ที่มีบัญชีอยู่แล้ว กดเข้าสู่ระบบได้ทันทีโดยไม่ต้องเติม)
+        หลังสมัครสมาชิกเสร็จ จะพาไปหน้าเติมเงิน <span class="minTopupVal">100</span> บาทเพื่อยืนยันการสมัคร (บัญชีที่มีอยู่แล้ว กดเข้าสู่ระบบได้ทันทีโดยไม่ต้องเติม)
       </p>
       <input id="rName" placeholder="ชื่อผู้ใช้ (4-20 ตัว a-z, 0-9, _)" autocapitalize="none"
-        class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-rose-500">
+        class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-rose-500">
       <input id="rPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)"
-        class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-rose-500">
+        class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-rose-500">
       <p id="regErr" class="text-rose-400 text-sm"></p>
-      <button id="regSubmitBtn" onclick="doRegisterPage()" class="w-full bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold">
+      <button id="regSubmitBtn" onclick="doRegisterPage()" class="w-full bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold transition">
         ยืนยันสมัครสมาชิก
       </button>
-      <button onclick="openLoginModal()" class="w-full bg-[#1f1c28] hover:bg-[#292438] border border-[#2f2940] py-2 rounded-xl text-xs text-slate-300">
+      <button onclick="openLoginModal()" class="w-full bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] py-2 rounded-xl text-xs text-slate-300 transition">
         มีบัญชีอยู่แล้ว? เข้าสู่ระบบ (ไม่ต้องเติมเงิน)
       </button>
     </div>
@@ -90,15 +148,15 @@
 
   <!-- หน้าหลัก -->
   <section id="v-home" class="hidden space-y-4">
-    <div class="card rounded-2xl p-5 space-y-2">
+    <div class="card rounded-2xl p-5 space-y-2.5">
       <div class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-        ⚡ ระบบอัตโนมัติ 24 ชม.
+        <span>ระบบอัตโนมัติ 24 ชม.</span>
       </div>
       <h2 class="text-xl font-bold">NEXUSSTORE RESELLER'S</h2>
       <p class="text-sm text-slate-400">เลือกแพ็กเกจ เติมเงินไว รับคีย์อัตโนมัติทันที พร้อมประวัติคำสั่งซื้อครบถ้วน</p>
       <div class="pt-2 flex flex-wrap gap-2">
-        <button onclick="show('shop')" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold">ไปหน้าซื้อคีย์</button>
-        <button onclick="requireAuth(() => show('topup'))" class="bg-[#1f1c28] hover:bg-[#292435] border border-[#2f2940] px-4 py-2 rounded-xl text-sm font-semibold">เติมเงิน</button>
+        <button onclick="show('shop')" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold transition">ไปหน้าซื้อคีย์</button>
+        <button onclick="requireAuth(() => show('topup'))" class="bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] px-4 py-2 rounded-xl text-sm font-semibold transition">เติมเงิน</button>
       </div>
     </div>
   </section>
@@ -106,11 +164,13 @@
   <!-- หน้าซื้อคีย์ -->
   <section id="v-shop" class="hidden space-y-4">
     <div id="shopLockedCard" class="card rounded-2xl p-6 text-center space-y-3">
-      <div class="text-3xl">🔒</div>
+      <div class="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+        <svg class="ic w-5 h-5"><use href="#i-lock"/></svg>
+      </div>
       <h2 class="text-lg font-bold text-rose-300">หน้าสั่งซื้อถูกจำกัดสิทธิ์</h2>
       <p id="shopLockReason" class="text-sm text-slate-300">กรุณาเข้าสู่ระบบ หรือเติมเงิน <span class="minTopupVal">100</span> บาทเพื่อยืนยันการสมัครสมาชิกใหม่</p>
       <div class="pt-1 flex justify-center gap-2">
-        <button onclick="enforceGuard(true)" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold">ดำเนินการต่อ</button>
+        <button onclick="enforceGuard(true)" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold transition">ดำเนินการต่อ</button>
       </div>
     </div>
 
@@ -122,16 +182,15 @@
         </div>
 
         <div class="relative">
-          <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+          <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-search"/></svg>
           <input id="searchInput" type="text" oninput="renderCatalog()" placeholder="ค้นหาสินค้า"
-            class="w-full bg-[#15131b] border border-[#272334] focus:border-rose-500/70 outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+            class="w-full bg-[#131119] border border-[#262234] focus:border-rose-500/70 outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
 
         <div id="catBar" class="flex items-center gap-2 overflow-x-auto pb-1 text-xs sm:text-sm"></div>
 
         <div class="flex items-center justify-between pt-1">
           <h3 id="secTitle" class="font-bold text-base flex items-center gap-1.5">
-            <span class="text-amber-400">★</span>
             <span>สินค้ายอดนิยม</span>
           </h3>
           <span id="secCount" class="text-xs text-slate-400">0 รายการ</span>
@@ -142,8 +201,8 @@
 
       <!-- หน้าเลือกแพ็กเกจ & จำนวนคีย์ -->
       <div id="pkgView" class="hidden space-y-4">
-        <button onclick="backToCatalog()" class="inline-flex items-center gap-1.5 text-sm text-slate-300 hover:text-white bg-[#171420] border border-[#2a2538] px-3 py-1.5 rounded-xl">
-          ← กลับไปเลือกรายการ
+        <button onclick="backToCatalog()" class="inline-flex items-center gap-1.5 text-sm text-slate-300 hover:text-white bg-[#16131f] border border-[#282338] px-3 py-1.5 rounded-xl transition">
+          <span>← กลับไปเลือกรายการ</span>
         </button>
 
         <div class="card rounded-2xl px-4 py-3 flex items-center justify-between">
@@ -152,7 +211,7 @@
         </div>
 
         <div class="card rounded-2xl p-4 flex items-center gap-3.5">
-          <img id="pkgImg" src="" alt="" class="w-16 h-16 rounded-xl object-cover bg-[#1f1c28] border border-[#2d273d] shrink-0">
+          <img id="pkgImg" src="" alt="" class="w-16 h-16 rounded-xl object-cover bg-[#1b1824] border border-[#2b263c] shrink-0">
           <div class="min-w-0">
             <span id="pkgTag" class="inline-block text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 mb-1"></span>
             <h3 id="pkgTitle" class="font-bold text-base sm:text-lg truncate"></h3>
@@ -172,18 +231,18 @@
           </div>
 
           <div class="flex items-center gap-2.5">
-            <button onclick="stepQty(-1)" class="w-12 h-11 rounded-xl bg-[#171420] hover:bg-[#221e30] border border-[#2a2538] text-lg font-bold flex items-center justify-center">−</button>
+            <button onclick="stepQty(-1)" class="w-12 h-11 rounded-xl bg-[#16131f] hover:bg-[#201c2d] border border-[#282338] text-lg font-bold flex items-center justify-center transition">−</button>
             <input id="qtyInput" type="number" min="1" max="50" value="1" oninput="syncQtyInput()"
-              class="flex-1 h-11 rounded-xl bg-[#14121a] border border-[#2a2538] text-center font-bold text-base outline-none focus:border-rose-500">
-            <button onclick="stepQty(1)" class="w-12 h-11 rounded-xl bg-[#171420] hover:bg-[#221e30] border border-[#2a2538] text-lg font-bold flex items-center justify-center">+</button>
+              class="flex-1 h-11 rounded-xl bg-[#121018] border border-[#282338] text-center font-bold text-base outline-none focus:border-rose-500">
+            <button onclick="stepQty(1)" class="w-12 h-11 rounded-xl bg-[#16131f] hover:bg-[#201c2d] border border-[#282338] text-lg font-bold flex items-center justify-center transition">+</button>
           </div>
 
           <div class="grid grid-cols-5 gap-2">
-            <button onclick="setQty(1)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#2a2538] bg-[#16141d]">1</button>
-            <button onclick="setQty(5)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#2a2538] bg-[#16141d]">5</button>
-            <button onclick="setQty(10)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#2a2538] bg-[#16141d]">10</button>
-            <button onclick="setQty(25)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#2a2538] bg-[#16141d]">25</button>
-            <button onclick="setQty(50)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#2a2538] bg-[#16141d]">50</button>
+            <button onclick="setQty(1)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] transition">1</button>
+            <button onclick="setQty(5)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] transition">5</button>
+            <button onclick="setQty(10)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] transition">10</button>
+            <button onclick="setQty(25)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] transition">25</button>
+            <button onclick="setQty(50)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] transition">50</button>
           </div>
         </div>
 
@@ -192,7 +251,7 @@
             <p class="text-xs text-slate-400">ยอดชำระทั้งหมด</p>
             <p id="totalPriceText" class="text-xl font-bold text-rose-400">฿0</p>
           </div>
-          <button id="buyConfirmBtn" onclick="confirmBuy()" class="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-semibold px-6 py-3 rounded-xl text-sm">
+          <button id="buyConfirmBtn" onclick="confirmBuy()" class="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
             ซื้อคีย์ทันที
           </button>
         </div>
@@ -202,9 +261,9 @@
 
   <!-- หน้าเติมเงิน / ยืนยันการสมัคร -->
   <section id="v-topup" class="hidden space-y-4">
-    <div id="firstTopupBanner" class="hidden rounded-2xl p-4 bg-rose-500/15 border border-rose-500/40 space-y-1">
+    <div id="firstTopupBanner" class="hidden rounded-2xl p-4 bg-rose-500/12 border border-rose-500/35 space-y-1">
       <div class="flex items-center gap-2 font-bold text-rose-300 text-sm">
-        <span>🔒</span>
+        <svg class="ic w-4 h-4"><use href="#i-lock"/></svg>
         <span>ยืนยันการสมัครสมาชิก: กรุณาเติมเงินขั้นต่ำ <span class="minTopupVal">100</span> บาท</span>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed">
@@ -214,13 +273,13 @@
 
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between gap-2">
-        <h2 class="font-bold text-base">1. เติมเงินด้วยสลิปธนาคาร (ฟรีค่าธรรมเนียม)</h2>
+        <h2 class="font-bold text-base">1. เติมเงินด้วยสลิปธนาคาร</h2>
         <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
           ขั้นต่ำ <span class="minTopupVal">100</span>฿
         </span>
       </div>
       <p id="payInfo" class="text-sm text-slate-300 whitespace-pre-line"></p>
-      <label class="block w-full text-center bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+      <label class="block w-full text-center bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition">
         เลือกรูปสลิปที่โอนแล้ว
         <input id="slipFile" type="file" accept="image/*" class="hidden" onchange="uploadSlip(this)">
       </label>
@@ -235,21 +294,21 @@
         </span>
       </div>
       <p class="text-xs text-slate-400 leading-relaxed">
-        สร้างซองอั่งเปาแบบ <b>"แบ่งจำนวนเงินเท่ากัน"</b> และตั้งจำนวนคนรับ <b>1 คน</b> ยอดซองขั้นต่ำ <span class="minTopupVal">100</span> บาท (ระบบจะหักค่าธรรมเนียม 3% เช่น เติม 100฿ จะได้รับ 97฿)
+        สร้างซองอั่งเปาแบบ <b>"แบ่งจำนวนเงินเท่ากัน"</b> และตั้งจำนวนคนรับ <b>1 คน</b> ยอดซองขั้นต่ำ <span class="minTopupVal">100</span> บาท (ระบบหักค่าธรรมเนียม 3% เช่น เติม 100฿ ได้รับ 97฿)
       </p>
       <input id="angpaoLink" type="text" placeholder="วางลิงก์ซองอั่งเปา https://gift.truemoney.com/campaign/?v=..."
-        class="w-full bg-[#1f1c28] border border-[#2d273d] focus:border-rose-500/70 outline-none rounded-xl px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
-      <button id="angpaoBtn" onclick="redeemAngpao()" class="w-full bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold">
-        🧧 เติมเงินด้วยซองอั่งเปา (หัก 3%)
+        class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-rose-500/70 outline-none rounded-xl px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+      <button id="angpaoBtn" onclick="redeemAngpao()" class="w-full bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold transition">
+        เติมเงินด้วยซองอั่งเปา (หัก 3%)
       </button>
     </div>
 
     <details class="card rounded-2xl p-4">
       <summary class="text-sm cursor-pointer text-slate-300">อัปโหลดสลิปไม่ได้? แจ้งโอนให้แอดมินตรวจสอบ (ขั้นต่ำ <span class="minTopupVal">100</span>฿)</summary>
       <div class="space-y-3 mt-3">
-        <input id="tAmount" type="number" min="100" placeholder="จำนวนเงินที่โอน (ขั้นต่ำ 100 บาท)" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm">
-        <input id="tRef" placeholder="เลขอ้างอิง / เวลาที่โอน" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm">
-        <button onclick="sendTopup()" class="w-full bg-[#2a2538] hover:bg-[#352f47] py-2.5 rounded-xl text-sm font-semibold">แจ้งโอนเงิน</button>
+        <input id="tAmount" type="number" min="100" placeholder="จำนวนเงินที่โอน (ขั้นต่ำ 100 บาท)" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm">
+        <input id="tRef" placeholder="เลขอ้างอิง / เวลาที่โอน" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm">
+        <button onclick="sendTopup()" class="w-full bg-[#242033] hover:bg-[#2f2942] py-2.5 rounded-xl text-sm font-semibold transition">แจ้งโอนเงิน</button>
       </div>
     </details>
 
@@ -264,22 +323,22 @@
 </main>
 
 <!-- Bottom Navigation Bar -->
-<nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0d0b11]/95 backdrop-blur border-t border-[#242030]">
+<nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0b0a0f]/92 backdrop-blur-md border-t border-[#221e30]">
   <div id="bottomNav" class="max-w-3xl mx-auto px-2 py-1.5 grid grid-cols-4 text-center text-xs">
-    <button data-tab="home" onclick="show('home')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
-      <span class="text-base">⌂</span>
+    <button data-tab="home" onclick="show('home')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400 transition">
+      <svg class="ic w-4 h-4"><use href="#i-home"/></svg>
       <span>หน้าหลัก</span>
     </button>
-    <button data-tab="shop" onclick="show('shop')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-rose-400 font-semibold">
-      <span class="text-base">🔑</span>
+    <button data-tab="shop" onclick="show('shop')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-rose-400 font-semibold transition">
+      <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
       <span>ซื้อคีย์</span>
     </button>
-    <button data-tab="topup" onclick="requireAuth(() => show('topup'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
-      <span class="text-base">💳</span>
+    <button data-tab="topup" onclick="requireAuth(() => show('topup'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400 transition">
+      <svg class="ic w-4 h-4"><use href="#i-card"/></svg>
       <span>เติมเงิน</span>
     </button>
-    <button data-tab="orders" onclick="requireAuth(() => show('orders'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
-      <span class="text-base">🕒</span>
+    <button data-tab="orders" onclick="requireAuth(() => show('orders'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400 transition">
+      <svg class="ic w-4 h-4"><use href="#i-clock"/></svg>
       <span>ประวัติ</span>
     </button>
   </div>
@@ -290,11 +349,11 @@
   <div class="card rounded-2xl p-5 w-full max-w-sm space-y-3">
     <h2 class="font-bold text-base">เข้าสู่ระบบ</h2>
     <p class="text-xs text-slate-400">สำหรับผู้ที่มีชื่อผู้ใช้ในระบบอยู่แล้ว สามารถเข้าใช้งานได้ทันที</p>
-    <input id="uName" placeholder="ชื่อผู้ใช้" autocapitalize="none" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-    <input id="uPass" type="password" placeholder="รหัสผ่าน" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+    <input id="uName" placeholder="ชื่อผู้ใช้" autocapitalize="none" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+    <input id="uPass" type="password" placeholder="รหัสผ่าน" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
     <p id="authErr" class="text-rose-400 text-sm"></p>
-    <button onclick="doLogin()" class="w-full bg-rose-600 hover:bg-rose-500 py-2 rounded-xl text-sm font-semibold">เข้าสู่ระบบ</button>
-    <button onclick="$('modal').classList.add('hidden'); openRegisterPage()" class="w-full bg-[#1f1c28] hover:bg-[#292438] border border-[#2f2940] py-2 rounded-xl text-xs text-rose-300">
+    <button onclick="doLogin()" class="w-full bg-rose-600 hover:bg-rose-500 py-2 rounded-xl text-sm font-semibold transition">เข้าสู่ระบบ</button>
+    <button onclick="$('modal').classList.add('hidden'); openRegisterPage()" class="w-full bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] py-2 rounded-xl text-xs text-rose-300 transition">
       ยังไม่มีบัญชี? ไปหน้าสมัครสมาชิก
     </button>
     <button id="modalCloseBtn" onclick="closeAuthModal()" class="w-full text-slate-400 text-sm pt-1">ปิด</button>
@@ -303,35 +362,63 @@
 
 <!-- Quick Menu Modal -->
 <div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-start justify-start p-4">
-  <div class="card rounded-2xl p-4 w-72 space-y-2 mt-12">
-    <div class="flex items-center justify-between pb-2 border-b border-[#2a2538]">
+  <div class="card rounded-2xl p-4 w-72 space-y-1.5 mt-12">
+    <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#262334]">
       <span class="font-bold text-sm">เมนูระบบ</span>
-      <button onclick="$('menuModal').classList.add('hidden')" class="text-slate-400 text-sm">✕</button>
+      <button onclick="$('menuModal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
     </div>
-    <button onclick="$('menuModal').classList.add('hidden'); show('home')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#1f1c28] text-sm">⌂ หน้าหลัก</button>
-    <button onclick="$('menuModal').classList.add('hidden'); show('shop')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#1f1c28] text-sm">🔑 ซื้อคีย์</button>
-    <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#1f1c28] text-sm">💳 เติมเงิน</button>
-    <button onclick="$('menuModal').classList.add('hidden'); openRegisterPage()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#1f1c28] text-sm text-rose-300">✨ สมัครสมาชิก</button>
-    <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('orders'))" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#1f1c28] text-sm">🕒 ประวัติคำสั่งซื้อ</button>
-    <button id="adminMenuBtn" onclick="$('menuModal').classList.add('hidden'); show('admin')" class="hidden w-full text-left px-3 py-2 rounded-xl hover:bg-[#1f1c28] text-sm text-rose-300">🛡️ จัดการเติมเงิน (แอดมิน)</button>
+    <button onclick="$('menuModal').classList.add('hidden'); show('home')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
+      <svg class="ic w-4 h-4 text-slate-400"><use href="#i-home"/></svg>
+      <span>หน้าหลัก</span>
+    </button>
+    <button onclick="$('menuModal').classList.add('hidden'); show('shop')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
+      <svg class="ic w-4 h-4 text-rose-400"><use href="#i-key"/></svg>
+      <span>ซื้อคีย์</span>
+    </button>
+    <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
+      <svg class="ic w-4 h-4 text-slate-400"><use href="#i-card"/></svg>
+      <span>เติมเงิน</span>
+    </button>
+    <button onclick="$('menuModal').classList.add('hidden'); openRegisterPage()" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300 transition">
+      <svg class="ic w-4 h-4 text-rose-400"><use href="#i-user-plus"/></svg>
+      <span>สมัครสมาชิก</span>
+    </button>
+    <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('orders'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
+      <svg class="ic w-4 h-4 text-slate-400"><use href="#i-clock"/></svg>
+      <span>ประวัติคำสั่งซื้อ</span>
+    </button>
+    <button id="adminMenuBtn" onclick="$('menuModal').classList.add('hidden'); show('admin')" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300 transition">
+      <svg class="ic w-4 h-4 text-rose-400"><use href="#i-shield"/></svg>
+      <span>จัดการระบบ (แอดมิน)</span>
+    </button>
   </div>
 </div>
 
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ST = { pending: '⏳ รอตรวจสอบ', approved: '✅ สำเร็จ', rejected: '❌ ไม่อนุมัติ' };
-const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#28111c"/><stop offset="100%" stop-color="#121018"/></linearGradient></defs><rect width="400" height="240" fill="url(#g)"/><text x="50%" y="52%" dominant-baseline="middle" text-anchor="middle" fill="#f43f5e" font-family="sans-serif" font-size="22" font-weight="bold">NEXUS KEY</text></svg>`);
+const ST = { pending: 'รอตรวจสอบ', approved: 'สำเร็จ', rejected: 'ไม่อนุมัติ' };
+const ST_BADGE = {
+  pending: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
+  approved: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
+  rejected: 'bg-rose-500/15 text-rose-300 border-rose-400/30'
+};
+const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#24101a"/><stop offset="100%" stop-color="#110f17"/></linearGradient></defs><rect width="400" height="240" fill="url(#g)"/><text x="50%" y="52%" dominant-baseline="middle" text-anchor="middle" fill="#f43f5e" font-family="sans-serif" font-size="22" font-weight="bold">NEXUS KEY</text></svg>`);
 const ALL_VIEWS = ['register', 'home', 'shop', 'topup', 'orders', 'admin'];
 
 let token = localStorage.getItem('t') || '', me = null, cur = 'topup';
 let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
 
+function statusBadge(st) {
+  const cls = ST_BADGE[st] || 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+  return `<span class="text-[11px] px-2.5 py-0.5 rounded-full border ${cls}">${esc(ST[st] || st)}</span>`;
+}
+
 function copyKeyText(txt) {
   const val = String(txt || '');
   if (!val) return;
   if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(val).then(() => flash('📋 คัดลอกคีย์แล้ว')).catch(() => {});
+    navigator.clipboard.writeText(val).then(() => flash('คัดลอกคีย์เรียบร้อยแล้ว')).catch(() => {});
   }
 }
 
@@ -395,7 +482,7 @@ function enforceGuard(fromShopRequest = false) {
     ALL_VIEWS.forEach(k => $('v-' + k).classList.add('hidden'));
     drawTop();
     $('modal').classList.remove('hidden');
-    flash(fromShopRequest ? '🔒 ต้องเข้าสู่ระบบก่อนเข้าหน้าสั่งซื้อ' : 'กรุณาเข้าสู่ระบบเพื่อใช้งาน');
+    flash(fromShopRequest ? 'ต้องเข้าสู่ระบบก่อนเข้าหน้าสั่งซื้อ' : 'กรุณาเข้าสู่ระบบเพื่อใช้งาน');
     return false;
   }
   if (!canAccessShop()) {
@@ -404,7 +491,7 @@ function enforceGuard(fromShopRequest = false) {
     ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'topup'));
     drawTop();
     loadTopup();
-    flash(`🔒 บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`);
+    flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`);
     return false;
   }
   unlockShopDOM();
@@ -416,7 +503,7 @@ function closeAuthModal() {
   if (!me) {
     lockShopDOM();
     ALL_VIEWS.forEach(k => $('v-' + k).classList.add('hidden'));
-    flash('🔒 กรุณาเข้าสู่ระบบเพื่อเข้าใช้งานระบบ');
+    flash('กรุณาเข้าสู่ระบบเพื่อเข้าใช้งานระบบ');
   }
 }
 
@@ -549,7 +636,7 @@ async function doRegisterPage() {
   await loadMe();
   if (!canAccessShop()) {
     show('topup');
-    flash(`สมัครสมาชิกสำเร็จ! กรุณาเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัคร`);
+    flash(`สมัครสมาชิกสำเร็จ กรุณาเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัคร`);
   } else {
     show('shop');
   }
@@ -579,12 +666,12 @@ function renderCategories() {
   const extraCats = [...new Set(products.map(p => p.category).filter(Boolean))];
   const cats = [
     { id: 'all', label: `ทั้งหมด (${products.length})` },
-    { id: 'popular', label: `★ ยอดนิยม (${products.filter(p => p.popular || p.badge).length})` },
+    { id: 'popular', label: `ยอดนิยม (${products.filter(p => p.popular || p.badge).length})` },
     ...extraCats.map(c => ({ id: 'cat:' + c, label: c }))
   ];
   $('catBar').innerHTML = cats.map(c => `
     <button onclick="selectCat('${esc(c.id)}')"
-      class="px-3.5 py-1.5 rounded-full border whitespace-nowrap transition ${activeCat === c.id ? 'pill-active font-semibold' : 'bg-[#16141d] text-slate-300 border-[#2a2538] hover:border-rose-500/50'}">
+      class="px-3.5 py-1.5 rounded-full border whitespace-nowrap transition ${activeCat === c.id ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334] hover:border-rose-500/50'}">
       ${esc(c.label)}
     </button>
   `).join('');
@@ -607,9 +694,9 @@ function renderCatalog() {
     return true;
   });
 
-  $('secTitle').innerHTML = activeCat === 'popular'
-    ? '<span class="text-amber-400">★</span><span>สินค้ายอดนิยม</span>'
-    : `<span>${activeCat === 'all' ? 'รายการสินค้าทั้งหมด' : esc(activeCat.replace(/^cat:/, ''))}</span>`;
+  $('secTitle').textContent = activeCat === 'popular'
+    ? 'สินค้ายอดนิยม'
+    : (activeCat === 'all' ? 'รายการสินค้าทั้งหมด' : activeCat.replace(/^cat:/, ''));
   $('secCount').textContent = `${filtered.length} รายการ`;
 
   if (!filtered.length) {
@@ -623,13 +710,13 @@ function renderCatalog() {
       <div onclick="openProduct('${esc(String(p.id))}')"
         class="card rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer hover:border-rose-500/60 transition">
         <div>
-          <div class="aspect-[4/3] bg-[#1b1824] overflow-hidden">
+          <div class="aspect-[4/3] bg-[#191622] overflow-hidden">
             <img src="${imgSrc}" onerror="this.src='${FALLBACK_IMG}'" alt="${esc(p.name)}" class="w-full h-full object-cover">
           </div>
           <div class="p-3 space-y-1.5">
             <div class="flex flex-wrap gap-1">
-              ${p.category ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-[#242030] text-slate-300 border border-[#322c42]">${esc(p.category)}</span>` : ''}
-              ${(p.badge || p.popular) ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30">★ ${esc(p.badge || 'ยอดนิยม')}</span>` : ''}
+              ${p.category ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-[#1e1a29] text-slate-300 border border-[#2d273e]">${esc(p.category)}</span>` : ''}
+              ${(p.badge || p.popular) ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">${esc(p.badge || 'ยอดนิยม')}</span>` : ''}
             </div>
             <h4 class="font-bold text-sm leading-snug line-clamp-2">${esc(p.name)}</h4>
           </div>
@@ -681,7 +768,7 @@ function renderPackages() {
     const isSel = selectedPkg && String(selectedPkg.id) === String(pk.id);
     return `
       <button type="button" onclick="selectPkg('${esc(String(pk.id))}')"
-        class="text-left p-3.5 rounded-2xl border transition ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#16141d] border-[#2a2538] hover:border-rose-500/40'}">
+        class="text-left p-3.5 rounded-2xl border transition ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334] hover:border-rose-500/40'}">
         <div class="font-bold text-sm text-white">${esc(pk.label)}</div>
         <div class="mt-1.5 flex items-center justify-between text-xs">
           <span class="text-slate-400">เหลือ ${esc(pk.stock)}</span>
@@ -729,8 +816,8 @@ function updateQtyUI() {
     const v = Number(b.textContent.trim());
     const active = v === qty;
     b.classList.toggle('pill-active', active);
-    b.classList.toggle('bg-[#16141d]', !active);
-    b.classList.toggle('border-[#2a2538]', !active);
+    b.classList.toggle('bg-[#13121a]', !active);
+    b.classList.toggle('border-[#262334]', !active);
   });
 
   const unitPrice = Number(selectedPkg?.price ?? selectedProd?.startPrice ?? 0);
@@ -766,7 +853,7 @@ async function confirmBuy() {
 
   if (d.success) {
     copyKeyText(d.order.key);
-    alert('✅ สำเร็จ\nสินค้าของคุณ:\n' + d.order.key);
+    alert('สั่งซื้อสำเร็จ\nสินค้าของคุณ:\n' + d.order.key);
     await loadMe();
     drawTop();
     if (!canAccessShop()) return enforceGuard(true);
@@ -791,7 +878,7 @@ async function loadTopup() {
         ${t.fee ? `<span class="text-xs text-slate-400"> (จากซอง ${esc(t.grossAmount)}฿ หัก 3%)</span>` : ''}
         <span class="block text-xs text-slate-500">${new Date(t.at).toLocaleString('th-TH')}</span>
       </div>
-      <span>${ST[t.status] || esc(t.status)}</span>
+      ${statusBadge(t.status)}
     </div>`).join('');
 }
 
@@ -828,11 +915,11 @@ async function uploadSlip(input) {
     await loadMe();
     drawTop();
     if (wasLocked && canAccessShop()) {
-      alert('✅ ยืนยันการสมัครและเติมเงินสำเร็จ +' + d.amount + ' บาท ปลดล็อกหน้าซื้อคีย์แล้ว!');
+      alert('ยืนยันการสมัครและเติมเงินสำเร็จ +' + d.amount + ' บาท ปลดล็อกหน้าซื้อคีย์แล้ว');
       show('shop');
       return;
     }
-    flash('✅ เติมเงินสำเร็จ +' + d.amount + ' บาท');
+    flash('เติมเงินสำเร็จ +' + d.amount + ' บาท');
     loadTopup();
   } else flash(d.message);
 }
@@ -850,13 +937,13 @@ async function redeemAngpao() {
     const wasLocked = !canAccessShop();
     await loadMe();
     drawTop();
-    const summary = `เติมเงินซองอั่งเปาสำเร็จ! ยอดซอง ${d.grossAmount} บาท (หักค่าธรรมเนียม 3% = ${d.fee} บาท) ได้รับเครดิต +${d.amount} บาท`;
+    const summary = `เติมเงินซองอั่งเปาสำเร็จ ยอดซอง ${d.grossAmount} บาท (หักค่าธรรมเนียม 3% = ${d.fee} บาท) ได้รับเครดิต +${d.amount} บาท`;
     if (wasLocked && canAccessShop()) {
-      alert('✅ ' + summary + '\nยืนยันการสมัครเรียบร้อย ปลดล็อกหน้าซื้อคีย์แล้ว!');
+      alert(summary + '\nยืนยันการสมัครเรียบร้อย ปลดล็อกหน้าซื้อคีย์แล้ว');
       show('shop');
       return;
     }
-    flash('✅ ' + summary);
+    flash(summary);
     loadTopup();
   } else {
     flash(d.message);
@@ -877,10 +964,13 @@ async function loadOrders() {
         <span>${esc(o.name)}${o.qty ? ` ×${esc(o.qty)}` : ''}</span>
         <span class="text-rose-400">฿${esc(o.price)}</span>
       </div>
-      <pre class="text-rose-200 bg-[#1e1a29] border border-[#2d273d] rounded-lg p-2.5 text-xs whitespace-pre-wrap break-all">${esc(o.key)}</pre>
+      <pre class="text-rose-200 bg-[#1a1624] border border-[#2b263c] rounded-lg p-2.5 text-xs whitespace-pre-wrap break-all">${esc(o.key)}</pre>
       <div class="flex items-center justify-between pt-0.5">
         <span class="text-xs text-slate-500">${new Date(o.at).toLocaleString('th-TH')}</span>
-        <button onclick="copyKeyText(${JSON.stringify(String(o.key || ''))})" class="text-xs px-2.5 py-1 rounded-lg bg-[#242030] hover:bg-[#2f2940] text-rose-300">คัดลอกคีย์</button>
+        <button onclick="copyKeyText(${JSON.stringify(String(o.key || ''))})" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-[#221d30] hover:bg-[#2d2740] text-rose-300 transition">
+          <svg class="ic w-3.5 h-3.5"><use href="#i-copy"/></svg>
+          <span>คัดลอกคีย์</span>
+        </button>
       </div>
     </div>`).join('') || '<p class="text-slate-400 text-sm">ยังไม่มีประวัติ</p>';
 }
@@ -898,21 +988,21 @@ async function loadAdmin() {
       <p class="text-xs text-slate-400">ปลดล็อกบัญชีสมัครใหม่ให้เข้าหน้าซื้อคีย์ได้ทันทีโดยไม่ต้องเติมขั้นต่ำ หรือสั่งล็อกกลับเป็น pending</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input id="verUser" placeholder="ชื่อผู้ใช้ที่ต้องการปลดล็อก" autocapitalize="none"
-          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <select id="verAction" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <select id="verAction" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
           <option value="unlock">อนุมัติปลดล็อก (verified)</option>
           <option value="lock">ล็อกกลับให้ยืนยัน (pending)</option>
         </select>
       </div>
       <input id="verNote" placeholder="เหตุผล / หมายเหตุ (ไม่บังคับ)"
-        class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-      <button id="verSubmitBtn" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl text-sm font-semibold">
+        class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+      <button id="verSubmitBtn" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl text-sm font-semibold transition">
         บันทึกสถานะปลดล็อกรายคน
       </button>
       <div class="space-y-1.5 pt-1">
         <div class="text-xs font-semibold text-slate-300">ประวัติการปลดล็อก / ล็อกรายคนล่าสุด</div>
         ${(verifyRes.logs || []).map(v => `
-          <div class="border-t border-[#262133] pt-2 text-xs flex justify-between items-center gap-2">
+          <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
             <div>
               <b class="text-slate-200">${esc(v.u)}</b>
               <span class="${v.action === 'unlock' ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
@@ -934,19 +1024,19 @@ async function loadAdmin() {
       <p class="text-xs text-slate-400">ใส่เลขบวกเพื่อเพิ่มเงิน หรือใส่เครื่องหมายลบ (-) เพื่อหักเงิน หรือเลือก "ตั้งยอดคงเหลือใหม่"</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input id="admUser" placeholder="ชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
-          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <select id="admMode" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <select id="admMode" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
           <option value="adjust">บวกเพิ่ม / หักออก (+/-)</option>
           <option value="set">ตั้งยอดคงเหลือใหม่ (บาท)</option>
         </select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input id="admAmount" type="number" step="1" placeholder="จำนวนเงิน (เช่น 100 หรือ -50)"
-          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
         <input id="admNote" placeholder="หมายเหตุ (ไม่บังคับ)"
-          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
       </div>
-      <button id="admBalBtn" onclick="submitAdminBalance()" class="w-full bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold">
+      <button id="admBalBtn" onclick="submitAdminBalance()" class="w-full bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold transition">
         บันทึกการปรับยอดเงิน
       </button>
     </div>
@@ -956,7 +1046,7 @@ async function loadAdmin() {
     <div class="card rounded-2xl p-4 space-y-2">
       <h3 class="font-bold text-sm">ประวัติการปรับยอดเงินล่าสุด</h3>
       ${(logRes.logs || []).map(l => `
-        <div class="border-t border-[#262133] pt-2 text-xs flex justify-between items-center gap-2">
+        <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
           <div>
             <b class="text-slate-200">${esc(l.u)}</b>
             <span class="${Number(l.delta) >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
@@ -976,11 +1066,11 @@ async function loadAdmin() {
       <h3 class="font-bold text-sm px-1">รายการแจ้งเติมเงิน</h3>
       ${(topupRes.topups || []).map(t => `
         <div class="card rounded-xl p-3.5 text-sm space-y-2">
-          <div class="flex justify-between"><b>${esc(t.u)}</b><span>฿${esc(t.amount)} · ${ST[t.status] || esc(t.status)}</span></div>
+          <div class="flex justify-between items-center gap-2"><b>${esc(t.u)}</b><span class="flex items-center gap-2">฿${esc(t.amount)} ${statusBadge(t.status)}</span></div>
           <p class="text-slate-400 break-all">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
           ${t.status === 'pending' ? `<div class="flex gap-2">
-            <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 py-1.5 rounded-xl font-semibold">อนุมัติ</button>
-            <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 py-1.5 rounded-xl font-semibold">ปฏิเสธ</button></div>` : ''}
+            <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-1.5 rounded-xl font-semibold transition">อนุมัติ</button>
+            <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 hover:bg-rose-500 py-1.5 rounded-xl font-semibold transition">ปฏิเสธ</button></div>` : ''}
         </div>`).join('') || '<p class="text-slate-400 text-sm">ไม่มีรายการ</p>'}
     </div>
   `;
@@ -1006,8 +1096,8 @@ async function submitAdminVerifyUnlock() {
   }
   flash(
     d.action === 'unlock'
-      ? `✅ ปลดล็อกการเติมเงินขั้นต่ำให้บัญชี ${d.username} แล้ว`
-      : `🔒 ล็อกบัญชี ${d.username} กลับให้ยืนยันการเติมเงินขั้นต่ำแล้ว`
+      ? `ปลดล็อกการเติมเงินขั้นต่ำให้บัญชี ${d.username} แล้ว`
+      : `ล็อกบัญชี ${d.username} กลับให้ยืนยันการเติมเงินขั้นต่ำแล้ว`
   );
   loadAdmin();
 }
@@ -1030,7 +1120,7 @@ async function submitAdminBalance() {
     await loadMe();
     drawTop();
   }
-  flash(`✅ ปรับยอดเงินของ ${d.username} สำเร็จ (คงเหลือ ฿${Number(d.balance).toLocaleString()})`);
+  flash(`ปรับยอดเงินของ ${d.username} สำเร็จ (คงเหลือ ฿${Number(d.balance).toLocaleString()})`);
   loadAdmin();
 }
 
@@ -1061,7 +1151,7 @@ window.addEventListener('popstate', () => {
     enforceGuard(wantsShop);
   } else if (!canAccessShop()) {
     show('topup');
-    if (wantsShop) flash(`🔒 บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`);
+    if (wantsShop) flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`);
   } else {
     show('shop');
   }
