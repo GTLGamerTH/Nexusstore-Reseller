@@ -24,9 +24,15 @@ const db = async (...cmd) => {
   return data.result;
 };
 
+const TOKEN = (E.SUPPLIER_API_TOKEN || '').trim();
 const supplier = axios.create({
-  baseURL: E.SUPPLIER_API_URL,
-  headers: { Authorization: `Bearer ${E.SUPPLIER_API_TOKEN}` },
+  baseURL: (E.SUPPLIER_API_URL || '').trim(),
+  headers: {
+    Authorization: `Bearer ${TOKEN}`,
+    'X-API-Key': TOKEN,
+    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/1.0)',
+    Accept: 'application/json'
+  },
   timeout: 10000
 });
 
