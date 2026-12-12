@@ -72,14 +72,10 @@ function extractVoucherCode(input) {
   const s = String(input || '').trim();
   if (!s) return '';
   const vParam = s.match(/[?&]v=([a-zA-Z0-9_-]+)/);
-  if (vParam && vParam[1].length >= 6) return vParam[1];
+  if (vParam && vParam[1]) return vParam[1];
   const voucherPath = s.match(/vouchers\/([a-zA-Z0-9_-]+)/);
-  if (voucherPath && voucherPath[1].length >= 6) return voucherPath[1];
-  const giftHash = s.match(/gift\.truemoney\.com\/campaign\/\?[^#\s]*v=([a-zA-Z0-9_-]+)/i);
-  if (giftHash && giftHash[1].length >= 6) return giftHash[1];
-  const plainCode = s.match(/^[a-zA-Z0-9_-]{8,64}$/);
-  if (plainCode) return plainCode[0];
-  return '';
+  if (voucherPath && voucherPath[1]) return voucherPath[1];
+  return s.slice(0, 64);
 }
 
 async function getUserAccess(u) {
@@ -122,15 +118,14 @@ app.post('/api/register', h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const pw = String(req.body.password || '');
   const pwConfirm = String(req.body.passwordConfirm ?? pw);
-  const voucherCode = extractVoucherCode(req.body.voucherLink);
+  const rawVoucher = String(req.body.voucherLink || '').trim();
+  const voucherCode = extractVoucherCode(rawVoucher);
 
   if (!SECRET) return res.status(500).json({ success: false, message: 'ระบบยังไม่ได้ตั้งค่าความปลอดภัย' });
   if (!/^[a-z0-9_]{4,20}$/.test(u) || pw.length < 6)
     return res.status(400).json({ success: false, message: 'กรุณากรอกชื่อผู้ใช้ 4-20 ตัวอักษร (a-z, 0-9, _) และรหัสผ่านอย่างน้อย 6 ตัวอักษร' });
   if (req.body.passwordConfirm !== undefined && pw !== pwConfirm)
     return res.status(400).json({ success: false, message: 'รหัสผ่านทั้งสองช่องไม่ตรงกัน' });
-  if (!voucherCode)
-    return res.status(400).json({ success: false, message: 'กรุณาวางลิงก์ซอง TrueMoney ที่ถูกต้องก่อนสมัครตัวแทน' });
 
   const salt = crypto.randomBytes(16).toString('hex');
   const ok = await db('SETNX', 'user:' + u, JSON.stringify({ salt, hash: hashPw(pw, salt) }));
@@ -139,7 +134,9 @@ app.post('/api/register', h(async (req, res) => {
   await db('SADD', 'users:all', u).catch(() => {});
   const isAdminUser = ADMIN && u === ADMIN;
   await db('SET', 'reg_verify:' + u, isAdminUser ? 'verified' : 'pending');
-  await db('SET', 'reg_voucher:' + u, JSON.stringify({ code: voucherCode, raw: String(req.body.voucherLink || '').trim(), at: Date.now() })).catch(() => {});
+  if (rawVoucher) {
+    await db('SET', 'reg_voucher:' + u, JSON.stringify({ code: voucherCode, raw: rawVoucher, at: Date.now() })).catch(() => {});
+  }
 
   res.json({
     success: true,
