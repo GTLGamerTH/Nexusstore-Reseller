@@ -625,36 +625,12 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
   const existing = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
   const count = Array.isArray(existing) ? existing.length : 0;
   if (count >= 3) {
-    return res.status(400).json({ success: false, message: 'สร้างครบ 3 คีย์แล้ว กรุณาลบคีย์เก่าก่อนสร้างใหม่' });
+    return res.status(400).json({ success: false, message: 'สร้างครบ 3 คีย์แล้ว' });
   }
   const newKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
   await db('SET', 'apikey:' + newKey, u);
   await db('SADD', 'apikeys:' + u, newKey);
   res.json({ success: true, apiKey: newKey });
-}));
-
-app.delete('/api/my-api-key', auth, h(async (req, res) => {
-  const key = String(
-    req.body?.apiKey ||
-    req.body?.key ||
-    req.query?.apiKey ||
-    req.query?.key ||
-    req.headers['x-target-api-key'] ||
-    ''
-  ).trim();
-  if (!key) return res.status(400).json({ success: false, message: 'กรุณาระบุ API Key ที่ต้องการยกเลิก' });
-
-  const owner = await db('GET', 'apikey:' + key);
-  const memberList = await db('SMEMBERS', 'apikeys:' + req.user).catch(() => []);
-  const inUserSet = Array.isArray(memberList) && memberList.map(String).includes(key);
-
-  if (owner && owner !== req.user && !inUserSet) {
-    return res.status(403).json({ success: false, message: 'ไม่พบ API Key ของบัญชีนี้' });
-  }
-
-  await db('DEL', 'apikey:' + key).catch(() => {});
-  await db('SREM', 'apikeys:' + req.user, key).catch(() => {});
-  res.json({ success: true, revokedKey: key });
 }));
 
 app.get('/api/v1/balance', apiKeyAuth, h(async (req, res) => {
@@ -682,6 +658,30 @@ app.post('/api/v1/order', apiKeyAuth, h(async (req, res) => {
 }));
 
 // ---------- เมนูแอดมิน ----------
+app.post('/api/admin/clear-tokens', auth, admin, h(async (req, res) => {
+  const targetUser = cleanUser(req.body.username);
+  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
+    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  }
+  const exists = await db('GET', 'user:' + targetUser);
+  if (!exists) {
+    return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
+  }
+
+  const rawKeys = await db('SMEMBERS', 'apikeys:' + targetUser).catch(() => []);
+  const keys = Array.isArray(rawKeys) ? rawKeys.map(String).filter(Boolean) : [];
+  for (const k of keys) {
+    await db('DEL', 'apikey:' + k).catch(() => {});
+  }
+  await db('DEL', 'apikeys:' + targetUser).catch(() => {});
+
+  res.json({
+    success: true,
+    username: targetUser,
+    clearedCount: keys.length
+  });
+}));
+
 app.get('/api/admin/topups', auth, admin, h(async (req, res) => {
   res.json({ success: true, topups: await listTopups('tl:all') });
 }));
