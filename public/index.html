@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>NexusStore Reseller's</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
 <nav class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
@@ -20,16 +21,29 @@
 <main class="max-w-4xl mx-auto p-4">
   <p id="msg" class="hidden mb-3 text-sm text-yellow-400"></p>
   <section id="v-shop" class="grid md:grid-cols-2 gap-4"></section>
+
   <section id="v-topup" class="hidden space-y-4">
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-      <h2 class="font-semibold">เติมเงิน</h2>
+      <h2 class="font-semibold">เติมเงินอัตโนมัติ (อัปโหลดสลิป)</h2>
       <p id="payInfo" class="text-sm text-slate-300 whitespace-pre-line"></p>
-      <input id="tAmount" type="number" placeholder="จำนวนเงินที่โอน (บาท)" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
-      <input id="tRef" placeholder="เลขอ้างอิง / เวลาที่โอน" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
-      <button onclick="sendTopup()" class="w-full bg-indigo-600 py-2 rounded-lg text-sm">แจ้งโอนเงิน</button>
+      <label class="block w-full text-center bg-indigo-600 py-2 rounded-lg text-sm cursor-pointer">
+        เลือกรูปสลิปที่โอนแล้ว
+        <input id="slipFile" type="file" accept="image/*" class="hidden" onchange="uploadSlip(this)">
+      </label>
+      <p class="text-xs text-slate-400">ใช้สลิปจากแอปธนาคารที่มี QR Code ชัดเจน (สลิปที่โอนภายใน 24 ชม.)</p>
     </div>
+
+    <details class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      <summary class="text-sm cursor-pointer text-slate-300">อัปโหลดสลิปไม่ได้? แจ้งโอนให้แอดมินตรวจสอบ</summary>
+      <div class="space-y-3 mt-3">
+        <input id="tAmount" type="number" placeholder="จำนวนเงินที่โอน (บาท)" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
+        <input id="tRef" placeholder="เลขอ้างอิง / เวลาที่โอน" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
+        <button onclick="sendTopup()" class="w-full bg-slate-700 py-2 rounded-lg text-sm">แจ้งโอนเงิน</button>
+      </div>
+    </details>
     <div id="topupList" class="space-y-2"></div>
   </section>
+
   <section id="v-orders" class="hidden space-y-2"></section>
   <section id="v-admin" class="hidden space-y-2"></section>
 </main>
@@ -125,12 +139,46 @@ $('v-shop').addEventListener('click', async e => {
 });
 
 async function loadTopup() {
-  $('payInfo').textContent = me.payInfo || 'โอนเงินแล้วกรอกข้อมูลด้านล่าง';
+  $('payInfo').textContent = me.payInfo || 'โอนเงินแล้วอัปโหลดสลิปด้านล่าง';
   const d = await api('topups');
   $('topupList').innerHTML = (d.topups || []).map(t => `
     <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 text-sm flex justify-between">
       <span>฿${esc(t.amount)} · ${new Date(t.at).toLocaleString('th-TH')}</span><span>${ST[t.status]}</span>
     </div>`).join('');
+}
+
+// อ่าน QR จากรูปสลิป (ลองหลายขนาดเพราะ QR บนสลิปเล็ก)
+async function readQR(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => {
+      const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url;
+    });
+    for (const max of [1600, 1000, 2400, 700]) {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const px = ctx.getImageData(0, 0, c.width, c.height);
+      const r = jsQR(px.data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+      if (r && r.data) return r.data;
+    }
+    return null;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function uploadSlip(input) {
+  const f = input.files[0]; input.value = '';
+  if (!f) return;
+  flash('กำลังตรวจสอบสลิป...');
+  let qr;
+  try { qr = await readQR(f); } catch { qr = null; }
+  if (!qr) return flash('อ่าน QR บนสลิปไม่ได้ ลองใช้ภาพที่ชัดและเห็น QR ครบ หรือใช้แจ้งโอนให้แอดมิน');
+  const d = await api('topup/slip', { qr });
+  if (d.success) {
+    flash('✅ เติมเงินสำเร็จ +' + d.amount + ' บาท');
+    await loadMe(); drawTop(); loadTopup();
+  } else flash(d.message);
 }
 async function sendTopup() {
   const d = await api('topup', { amount: $('tAmount').value, ref: $('tRef').value });
@@ -153,7 +201,7 @@ async function loadAdmin() {
   $('v-admin').innerHTML = (d.topups || []).map(t => `
     <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 text-sm space-y-2">
       <div class="flex justify-between"><b>${esc(t.u)}</b><span>฿${esc(t.amount)} · ${ST[t.status]}</span></div>
-      <p class="text-slate-400">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
+      <p class="text-slate-400 break-all">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
       ${t.status === 'pending' ? `<div class="flex gap-2">
         <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 py-1.5 rounded-lg">อนุมัติ</button>
         <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-red-600 py-1.5 rounded-lg">ปฏิเสธ</button></div>` : ''}
@@ -168,4 +216,4 @@ async function decide(id, action) {
 (async () => { await loadMe(); show('shop'); })();
 </script>
 </body>
-  </html>
+</html>
