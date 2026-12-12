@@ -133,9 +133,9 @@
       <button onclick="openQuickMenu()" aria-label="เปิดเมนูนำทาง" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 hover:border-rose-500/60 transition">
         <svg class="ic w-4 h-4"><use href="#i-menu"/></svg>
       </button>
-      <img id="brandLogo" src="/logo.png" alt="NexusStore Logo"
+      <img id="brandLogo" src="/logo.png?v=2" alt="NexusStore Logo"
         onerror="this.classList.add('hidden'); $('brandFallback').classList.remove('hidden');"
-        class="w-9 h-9 rounded-full object-cover border border-rose-500/50 bg-[#1a1624] shrink-0">
+        class="w-9 h-9 rounded-full object-cover border border-rose-500/60 bg-[#1a1624] shrink-0">
       <div id="brandFallback" class="hidden w-9 h-9 rounded-full bg-rose-600/15 border border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-xs tracking-wider shrink-0">
         NX
       </div>
@@ -458,7 +458,7 @@
   </div>
 </div>
 
-<!-- Quick Menu Modal (ไม่มีปุ่มสมัครสมาชิกตามที่กำหนด) -->
+<!-- Quick Menu Modal -->
 <div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-start justify-start p-4">
   <div class="card view-enter rounded-2xl p-4 w-72 space-y-1.5 mt-12">
     <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#262334]">
@@ -632,9 +632,16 @@ function closeAuthModal() {
 async function api(path, body, methodOverride) {
   try {
     const method = methodOverride || (body ? 'POST' : 'GET');
-    const r = await fetch('/api/' + path, {
+    const url = method === 'DELETE' && body?.apiKey
+      ? `/api/${path}?apiKey=${encodeURIComponent(body.apiKey)}`
+      : `/api/${path}`;
+    const r = await fetch(url, {
       method,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+        ...(method === 'DELETE' && body?.apiKey ? { 'x-target-api-key': body.apiKey } : {})
+      },
       body: body ? JSON.stringify(body) : undefined
     });
     return await r.json();
@@ -1109,6 +1116,9 @@ function renderOrdersSummary() {
 
 function renderResellerKeys() {
   const box = $('resellerKeyList');
+  $('genApiKeyBtn').disabled = resellerKeys.length >= 3;
+  $('genApiKeyBtn').classList.toggle('opacity-50', resellerKeys.length >= 3);
+
   if (!resellerKeys.length) {
     box.innerHTML = '<p class="text-xs text-slate-400">ยังไม่มี API Key สำหรับตัวแทน สามารถกดสร้างได้สูงสุด 3 คีย์</p>';
     return;
@@ -1340,7 +1350,7 @@ async function loadAdmin() {
           <p class="text-slate-400 break-all">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
           ${t.status === 'pending' ? `<div class="flex gap-2">
             <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-1.5 rounded-xl font-semibold transition">อนุมัติรายการ</button>
-            <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 hover:bg-rose-500 py-1.5 rounded-xl font-semibold transition">ปฏิเสธรักษา</button></div>` : ''}
+            <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 hover:bg-rose-500 py-1.5 rounded-xl font-semibold transition">ปฏิเสธรายการ</button></div>` : ''}
         </div>`).join('') || '<p class="text-slate-400 text-sm">ไม่มีรายการแจ้งโอนเงิน</p>'}
     </div>
   `;
