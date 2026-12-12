@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Digital Store - ระบบอัตโนมัติ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <nav class="bg-slate-900 border-b border-slate-800 px-6 py-4">
+    <h1 class="text-xl font-bold text-indigo-400">DIGITAL STORE</h1>
+  </nav>
+
+  <main class="max-w-4xl mx-auto p-6">
+    <h2 class="text-lg font-semibold mb-4">รายการสินค้า</h2>
+    <div id="product-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <p class="text-slate-400">กำลังโหลดข้อมูล...</p>
+    </div>
+  </main>
+
+  <script>
+    async function loadStore() {
+      const res = await fetch('/api/products');
+      const data = await res.json();
+      const list = document.getElementById('product-list');
+
+      list.innerHTML = data.products.map(p => `
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+          <div>
+            <h3 class="font-semibold text-base">${p.name}</h3>
+            <p class="text-xs text-slate-400 mt-1">คงเหลือ: ${p.stock}</p>
+            <p class="text-xl font-bold text-indigo-400 my-3">${p.price} ฿</p>
+          </div>
+          <button onclick="buyProduct('${p.id}', '${p.name}', ${p.price})"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition">
+            สั่งซื้อทันที
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function buyProduct(id, name, price) {
+      if (!confirm(`ยืนยันการซื้อ "${name}" ราคา ${price} บาท?`)) return;
+
+      const res = await fetch('/api/buy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId: id, productName: name, price })
+      });
+      const result = await res.json();
+
+      if (result.success) {
+        alert(`✅ ทำรายการสำเร็จ\nสินค้าของคุณคือ: ${result.order.key}`);
+      } else {
+        alert(`❌ ${result.message}`);
+      }
+    }
+
+    loadStore();
+  </script>
+</body>
+</html>
