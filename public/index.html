@@ -13,46 +13,79 @@
 
   <main class="max-w-4xl mx-auto p-6">
     <h2 class="text-lg font-semibold mb-4">รายการสินค้า</h2>
+    <p id="notice" class="hidden text-yellow-400 text-sm mb-3"></p>
     <div id="product-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <p class="text-slate-400">กำลังโหลดข้อมูล...</p>
     </div>
   </main>
 
   <script>
-    async function loadStore() {
-      const res = await fetch('/api/products');
-      const data = await res.json();
-      const list = document.getElementById('product-list');
+    const list = document.getElementById('product-list');
+    const notice = document.getElementById('notice');
+    let isMock = false;
 
-      list.innerHTML = data.products.map(p => `
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
-          <div>
-            <h3 class="font-semibold text-base">${p.name}</h3>
-            <p class="text-xs text-slate-400 mt-1">คงเหลือ: ${p.stock}</p>
-            <p class="text-xl font-bold text-indigo-400 my-3">${p.price} ฿</p>
-          </div>
-          <button onclick="buyProduct('${p.id}', '${p.name}', ${p.price})"
-            class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition">
-            สั่งซื้อทันที
-          </button>
-        </div>
-      `).join('');
+    function esc(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
     }
 
+    async function loadStore() {
+      try {
+        const res = await fetch('/api/products');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        isMock = !!data.isMock;
+
+        if (isMock) {
+          notice.textContent = 'ระบบกำลังแสดงข้อมูลตัวอย่าง (เชื่อมต่อผู้ขายไม่ได้)';
+          notice.classList.remove('hidden');
+        }
+
+        list.innerHTML = data.products.map(p => `
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+            <div>
+              <h3 class="font-semibold text-base">${esc(p.name)}</h3>
+              <p class="text-xs text-slate-400 mt-1">คงเหลือ: ${esc(p.stock)}</p>
+              <p class="text-xl font-bold text-indigo-400 my-3">${esc(p.price)} ฿</p>
+            </div>
+            <button data-id="${esc(p.id)}" data-name="${esc(p.name)}" data-price="${esc(p.price)}"
+              class="buy-btn w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition">
+              สั่งซื้อทันที
+            </button>
+          </div>
+        `).join('');
+      } catch (e) {
+        console.error(e);
+        list.innerHTML = '<p class="text-red-400">โหลดสินค้าไม่สำเร็จ กรุณาลองใหม่</p>';
+      }
+    }
+
+    list.addEventListener('click', e => {
+      const btn = e.target.closest('.buy-btn');
+      if (!btn) return;
+      buyProduct(btn.dataset.id, btn.dataset.name, btn.dataset.price);
+    });
+
     async function buyProduct(id, name, price) {
+      if (isMock) return alert('ข้อมูลตัวอย่าง ไม่สามารถสั่งซื้อได้');
       if (!confirm(`ยืนยันการซื้อ "${name}" ราคา ${price} บาท?`)) return;
 
-      const res = await fetch('/api/buy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: id, productName: name, price })
-      });
-      const result = await res.json();
+      try {
+        const res = await fetch('/api/buy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ productId: id })
+        });
+        const result = await res.json();
 
-      if (result.success) {
-        alert(`✅ ทำรายการสำเร็จ\nสินค้าของคุณคือ: ${result.order.key}`);
-      } else {
-        alert(`❌ ${result.message}`);
+        if (result.success) {
+          alert(`✅ ทำรายการสำเร็จ\nสินค้าของคุณคือ: ${result.order.key}`);
+        } else {
+          alert(`❌ ${result.message}`);
+        }
+      } catch (e) {
+        alert('❌ เชื่อมต่อไม่ได้ กรุณาลองใหม่');
       }
     }
 
