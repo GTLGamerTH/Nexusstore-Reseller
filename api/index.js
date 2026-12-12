@@ -36,7 +36,7 @@ const supplier = axios.create({
     'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/1.0)',
     Accept: 'application/json'
   },
-  timeout: 12000
+  timeout: 15000
 });
 
 const h = fn => (req, res) =>
@@ -158,6 +158,8 @@ function normalizePackages(item, basePrice, baseStock) {
   if (Array.isArray(rawPkgs) && rawPkgs.length) {
     return rawPkgs.map((pkg, idx) => ({
       id: pkg.id ?? pkg.code ?? `${item.id}-pkg-${idx}`,
+      rawId: pkg.id ?? null,
+      rawCode: pkg.code ?? null,
       label: pkg.name || pkg.label || pkg.duration || `แพ็กเกจ ${idx + 1}`,
       stock: Number(pkg.stock ?? pkg.qty ?? baseStock ?? 99),
       price: Math.ceil(Number(pkg.price ?? basePrice) + MARGIN)
@@ -165,6 +167,8 @@ function normalizePackages(item, basePrice, baseStock) {
   }
   return [{
     id: item.id,
+    rawId: item.id ?? null,
+    rawCode: item.code ?? null,
     label: item.package_label || item.duration || 'มาตรฐาน',
     stock: Number(baseStock ?? 99),
     price: Math.ceil(Number(basePrice) + MARGIN)
@@ -204,11 +208,34 @@ async function getProducts() {
 }
 
 function extractKeysFromOrderResponse(payload) {
+  if (!payload) return [];
   const d = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-  if (Array.isArray(d?.keys) && d.keys.length) return d.keys.map(String).filter(Boolean);
-  if (Array.isArray(payload?.keys) && payload.keys.length) return payload.keys.map(String).filter(Boolean);
-  const single = d?.key || payload?.key || d?.code || payload?.code || d?.serial || payload?.license;
+  if (Array.isArray(d?.keys) && d.keys.length) return d.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
+  if (Array.isArray(payload?.keys) && payload.keys.length) return payload.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
+  if (Array.isArray(d?.items) && d.items.length) return d.items.map(x => typeof x === 'object' ? (x.key || x.code || x.serial || '') : String(x)).filter(Boolean);
+  const single = d?.key || payload?.key || d?.code || payload?.code || d?.serial || payload?.license || d?.token || d?.account;
   return single ? [String(single)] : [];
+}
+
+async function callSupplierOrder(product, pkg, quantity) {
+  const pkgIdValue = pkg.rawId ?? pkg.id;
+  const payload = {
+    product_id: product.id,
+    package_id: pkgIdValue,
+    variant_id: pkgIdValue,
+    quantity
+  };
+  if (pkg.rawCode) payload.package_code = pkg.rawCode;
+
+  const res = await supplier.post(P_ORDER, payload, { validateStatus: () => true });
+  const body = res.data || {};
+  const isHttpOk = res.status >= 200 && res.status < 300;
+  const isExplicitFail = body.success === false || String(body.status || '').toLowerCase() === 'error' || String(body.status || '').toLowerCase() === 'failed';
+  if (!isHttpOk || isExplicitFail) {
+    const errMsg = body.message || body.error || `HTTP ${res.status}`;
+    throw new Error(`supplier(${res.status}): ${errMsg}`);
+  }
+  return body;
 }
 
 async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '' }) {
@@ -218,7 +245,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
   }
 
   const lockKey = 'buylock:' + u;
-  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 15);
+  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 10);
   if (!acquired) {
     return { status: 429, body: { success: false, message: 'กำลังดำเนินการสั่งซื้อ กรุณารอสักครู่' } };
   }
@@ -242,13 +269,9 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     const keys = [];
     try {
       for (let i = 0; i < qty; i++) {
-        const o = await supplier.post(P_ORDER, {
-          product_id: p.id,
-          package_id: pkg.id,
-          quantity: 1
-        });
-        const foundKeys = extractKeysFromOrderResponse(o.data);
-        if (!foundKeys.length) throw new Error('missing supplier key');
+        const orderBody = await callSupplierOrder(p, pkg, 1);
+        const foundKeys = extractKeysFromOrderResponse(orderBody);
+        if (!foundKeys.length) throw new Error('missing key in supplier response');
         keys.push(...foundKeys);
         if (keys.length >= qty) break;
       }
@@ -585,8 +608,9 @@ function getResellerProducts(rawProducts) {
 }
 
 app.get('/api/my-api-key', auth, h(async (req, res) => {
-  const keys = await db('SMEMBERS', 'apikeys:' + req.user);
-  res.json({ success: true, keys: Array.isArray(keys) ? keys : [] });
+  const rawKeys = await db('SMEMBERS', 'apikeys:' + req.user).catch(() => []);
+  const keys = Array.isArray(rawKeys) ? rawKeys.map(String).filter(Boolean) : [];
+  res.json({ success: true, keys });
 }));
 
 app.post('/api/my-api-key', auth, h(async (req, res) => {
@@ -598,9 +622,10 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
       message: `กรุณายืนยันการสมัครด้วยการเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทก่อนสร้าง API Key`
     });
   }
-  const existing = await db('SMEMBERS', 'apikeys:' + u);
-  if (Array.isArray(existing) && existing.length >= 3) {
-    return res.status(400).json({ success: false, message: 'สามารถสร้าง API Key ได้สูงสุด 3 รายการต่อบัญชี' });
+  const existing = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
+  const count = Array.isArray(existing) ? existing.length : 0;
+  if (count >= 3) {
+    return res.status(400).json({ success: false, message: 'สร้างครบ 3 คีย์แล้ว กรุณาลบคีย์เก่าก่อนสร้างใหม่' });
   }
   const newKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
   await db('SET', 'apikey:' + newKey, u);
@@ -609,15 +634,27 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
 }));
 
 app.delete('/api/my-api-key', auth, h(async (req, res) => {
-  const key = String(req.body?.apiKey || '').trim();
+  const key = String(
+    req.body?.apiKey ||
+    req.body?.key ||
+    req.query?.apiKey ||
+    req.query?.key ||
+    req.headers['x-target-api-key'] ||
+    ''
+  ).trim();
   if (!key) return res.status(400).json({ success: false, message: 'กรุณาระบุ API Key ที่ต้องการยกเลิก' });
+
   const owner = await db('GET', 'apikey:' + key);
-  if (owner !== req.user) {
+  const memberList = await db('SMEMBERS', 'apikeys:' + req.user).catch(() => []);
+  const inUserSet = Array.isArray(memberList) && memberList.map(String).includes(key);
+
+  if (owner && owner !== req.user && !inUserSet) {
     return res.status(403).json({ success: false, message: 'ไม่พบ API Key ของบัญชีนี้' });
   }
-  await db('DEL', 'apikey:' + key);
-  await db('SREM', 'apikeys:' + req.user, key);
-  res.json({ success: true });
+
+  await db('DEL', 'apikey:' + key).catch(() => {});
+  await db('SREM', 'apikeys:' + req.user, key).catch(() => {});
+  res.json({ success: true, revokedKey: key });
 }));
 
 app.get('/api/v1/balance', apiKeyAuth, h(async (req, res) => {
@@ -637,7 +674,7 @@ app.post('/api/v1/order', apiKeyAuth, h(async (req, res) => {
   const result = await executePurchase({
     u: req.user,
     productId: req.body.product_id ?? req.body.productId,
-    packageId: req.body.package_id ?? req.body.packageId,
+    packageId: req.body.package_id ?? req.body.packageId ?? req.body.variant_id,
     quantity: req.body.quantity,
     sourceLabel: 'API'
   });
