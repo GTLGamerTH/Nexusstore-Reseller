@@ -18,19 +18,19 @@
   }
   body {
     font-family: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
-    background: radial-gradient(circle at 50% -12%, #2c101e 0%, var(--bg-main) 56%);
+    background: radial-gradient(circle at 50% -14%, #2c101e 0%, var(--bg-main) 58%);
     color: #f5f4f8;
     padding-bottom: 92px;
   }
   .card {
-    background: linear-gradient(180deg, rgba(24, 21, 32, 0.96) 0%, rgba(17, 15, 24, 0.98) 100%);
+    background: linear-gradient(180deg, rgba(22, 19, 30, 0.96) 0%, rgba(16, 14, 22, 0.98) 100%);
     border: 1px solid var(--line);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
-    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   }
   .card-hover:hover {
     transform: translateY(-2px);
-    border-color: rgba(244, 63, 94, 0.58);
+    border-color: rgba(244, 63, 94, 0.55);
     box-shadow: 0 14px 32px rgba(225, 29, 72, 0.14);
   }
   .pill-active {
@@ -52,7 +52,7 @@
     transform: scale(0.98);
   }
   .logo-glow {
-    box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.2), 0 12px 28px rgba(225, 29, 72, 0.28);
+    box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.22), 0 12px 28px rgba(225, 29, 72, 0.28);
     animation: logoFloat 3.4s ease-in-out infinite;
   }
   @keyframes logoFloat {
@@ -76,7 +76,7 @@
     }
   }
   .view-enter {
-    animation: fadeSlideIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: fadeSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
   @keyframes pulseRing {
     0% { transform: scale(0.92); opacity: 0.85; }
@@ -93,6 +93,30 @@
   }
   .pop-success {
     animation: popSuccess 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Modern 1.5s Route Transition Loader */
+  @keyframes spinCW {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes spinCCW {
+    from { transform: rotate(360deg); }
+    to { transform: rotate(0deg); }
+  }
+  @keyframes navProgressFill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  .nav-ring-outer {
+    animation: spinCW 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  .nav-ring-inner {
+    animation: spinCCW 0.85s linear infinite;
+  }
+  .nav-progress-bar {
+    transform-origin: left center;
+    animation: navProgressFill 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 </style>
 </head>
@@ -121,6 +145,23 @@
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="12" cy="12" r="9"/>
     <path d="M12 7v5l3 2"/>
+  </symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="9" cy="20" r="1.5"/>
+    <circle cx="18" cy="20" r="1.5"/>
+    <path d="M2 3h3l2.2 11.5a2 2 0 0 0 2 1.5h8.8a2 2 0 0 0 2-1.6L22 7H6"/>
+  </symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 7h12l1 13H5L6 7z"/>
+    <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+  </symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/>
+    <path d="M7 6H4a2 2 0 0 0 0 4h3M17 6h3a2 2 0 0 1 0 4h-3"/>
+  </symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+    <circle cx="12" cy="12" r="3"/>
   </symbol>
   <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
     <circle cx="11" cy="11" r="7"/>
@@ -154,8 +195,27 @@
   </symbol>
 </svg>
 
+<!-- 1.5s Modern Page Transition Loader -->
+<div id="routeLoader" class="hidden fixed inset-0 z-40 bg-[#08070c]/75 backdrop-blur-md flex flex-col items-center justify-center p-6 pointer-events-auto">
+  <div class="card rounded-3xl px-7 py-6 flex flex-col items-center gap-4 border-rose-500/35 max-w-xs w-full">
+    <div class="relative w-20 h-20 flex items-center justify-center">
+      <div class="nav-ring-outer absolute inset-0 rounded-full border-2 border-transparent border-t-rose-500 border-r-rose-400/50"></div>
+      <div class="nav-ring-inner absolute inset-2 rounded-full border-2 border-transparent border-b-rose-400 border-l-amber-400/50"></div>
+      <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore"
+        class="w-12 h-12 rounded-full object-cover border border-rose-500/60">
+    </div>
+    <div class="text-center space-y-1">
+      <p id="routeLoaderTitle" class="text-sm font-bold text-white tracking-wide">กำลังเข้าสู่หน้าเมนู</p>
+      <p class="text-[11px] text-slate-400">nexusstorereseller · ซิงค์ข้อมูลล่าสุด</p>
+    </div>
+    <div class="w-full h-1.5 rounded-full bg-[#1c1826] overflow-hidden">
+      <div id="routeProgressBar" class="nav-progress-bar h-full w-full bg-gradient-to-r from-rose-600 via-rose-400 to-amber-400 rounded-full"></div>
+    </div>
+  </div>
+</div>
+
 <!-- Top Navbar -->
-<header class="sticky top-0 z-30 bg-[#0b0a0f]/90 backdrop-blur-md border-b border-[#221e30]">
+<header class="sticky top-0 z-30 bg-[#0b0a0f]/92 backdrop-blur-md border-b border-[#221e30]">
   <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
       <button onclick="openQuickMenu()" aria-label="เปิดเมนูนำทาง" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 hover:border-rose-500/60 transition">
@@ -185,7 +245,7 @@
 <main class="max-w-3xl mx-auto px-4 pt-6">
   <div id="msg" class="hidden view-enter mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-sm text-rose-200"></div>
 
-  <!-- หน้าเข้าสู่ระบบ (โลโก้กลมอย่างเดียว ไม่มีแบนเนอร์ใหญ่) -->
+  <!-- หน้าเข้าสู่ระบบ -->
   <section id="v-login" class="hidden view-enter">
     <div class="max-w-md mx-auto space-y-4">
       <div class="flex flex-col items-center text-center space-y-2 pt-1">
@@ -220,7 +280,7 @@
     </div>
   </section>
 
-  <!-- หน้าสมัครตัวแทน (โลโก้กลมอย่างเดียว ไม่มีแบนเนอร์ใหญ่) -->
+  <!-- หน้าสมัครตัวแทน -->
   <section id="v-register" class="hidden view-enter">
     <div class="max-w-md mx-auto space-y-4">
       <div class="flex flex-col items-center text-center space-y-2 pt-1">
@@ -276,25 +336,130 @@
     </div>
   </section>
 
-  <!-- หน้าหลัก (โลโก้กลมอย่างเดียว ไม่มีแบนเนอร์ใหญ่) -->
+  <!-- หน้าหลัก (สไตล์ Dashboard ตัวแทนจำหน่าย nexusstorereseller) -->
   <section id="v-home" class="hidden view-enter space-y-4">
-    <div class="card rounded-2xl p-5 space-y-4">
-      <div class="flex items-center gap-3.5">
-        <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore"
-          class="logo-glow w-16 h-16 rounded-full object-cover border-2 border-rose-500/70 bg-[#1a1624] shrink-0">
-        <div class="space-y-1 min-w-0">
-          <span class="inline-flex items-center text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-            บริการอัตโนมัติ 24 ชม.
-          </span>
-          <h2 class="text-xl font-bold truncate">nexusstorereseller</h2>
+    <div class="space-y-2.5 pt-1">
+      <h2 id="homeGreeting" class="text-2xl sm:text-3xl font-bold tracking-tight text-white">สวัสดีตัวแทน</h2>
+      <p class="text-sm text-slate-400">ซื้อคีย์ราคาส่ง เติมเงิน และดูประวัติได้จากที่นี่</p>
+      <div class="pt-1">
+        <button onclick="show('shop')" class="btn-crimson inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
+          <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
+          <span>ซื้อคีย์</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 4 Stat Cards -->
+    <div class="grid grid-cols-2 gap-3.5">
+      <div onclick="show('topup')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">ยอดเงินคงเหลือ</span>
+          <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-wallet"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statBal" class="text-2xl font-bold text-white">฿0</p>
+          <p class="text-xs text-slate-400 mt-0.5">ใช้ซื้อคีย์ได้ทันที</p>
         </div>
       </div>
-      <p class="text-sm text-slate-400 leading-relaxed">
-        เลือกแพ็กเกจ เติมเงินผ่านซอง TrueMoney และรับรายการสินค้าอัตโนมัติได้ทันที พร้อมประวัติการทำรายการและระบบ API สำหรับตัวแทน
+
+      <div onclick="show('orders')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">คีย์ที่ซื้อแล้ว</span>
+          <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statKeys" class="text-2xl font-bold text-white">0</p>
+          <p class="text-xs text-slate-400 mt-0.5">คีย์</p>
+        </div>
+      </div>
+
+      <div onclick="show('orders')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">คำสั่งซื้อ</span>
+          <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-300 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-cart"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statOrders" class="text-2xl font-bold text-white">0</p>
+          <p class="text-xs text-slate-400 mt-0.5">รายการ</p>
+        </div>
+      </div>
+
+      <div onclick="show('orders')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">ยอดซื้อสะสม</span>
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-bag"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statSpent" class="text-2xl font-bold text-white">฿0</p>
+          <p class="text-xs text-slate-400 mt-0.5">ตั้งแต่สมัคร</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- คำสั่งซื้อล่าสุด -->
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">คำสั่งซื้อล่าสุด</h3>
+        <button onclick="show('orders')" class="text-xs text-slate-300 hover:text-rose-300 font-medium transition">
+          ดูทั้งหมด →
+        </button>
+      </div>
+      <div id="homeRecentOrders" class="divide-y divide-[#231f31]">
+        <p class="text-xs text-slate-400 py-3 text-center">กำลังโหลดรายการคำสั่งซื้อ...</p>
+      </div>
+    </div>
+
+    <!-- ตัวแทนยอดสูงสุด -->
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <svg class="ic w-4 h-4 text-rose-400"><use href="#i-trophy"/></svg>
+          <h3 class="font-bold text-base text-white">ตัวแทนยอดสูงสุด</h3>
+        </div>
+        <button onclick="show('orders')" class="text-xs text-slate-400 hover:text-slate-200 transition">
+          ดูอันดับ
+        </button>
+      </div>
+      <div id="homeLeaderboard" class="space-y-2">
+        <p class="text-xs text-slate-400 py-2 text-center">กำลังโหลดอันดับตัวแทน...</p>
+      </div>
+    </div>
+
+    <!-- ส่วนท้ายของ nexusstorereseller -->
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center gap-3">
+        <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore"
+          class="w-11 h-11 rounded-full object-cover border border-rose-500/60 bg-[#1a1624] shrink-0">
+        <div>
+          <h4 class="font-bold text-sm text-white">nexusstorereseller</h4>
+          <p class="text-xs text-slate-400">พอร์ทัลตัวแทนจำหน่าย</p>
+        </div>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        ระบบเบิกคีย์และจัดการสต็อกอัตโนมัติสำหรับตัวแทนจำหน่าย พร้อมตรวจสอบยอดเงินและประวัติคำสั่งซื้อแบบเรียลไทม์
       </p>
-      <div class="pt-1 flex flex-wrap gap-2">
-        <button onclick="show('shop')" class="btn-crimson px-4 py-2.5 rounded-xl text-sm font-semibold text-white">ไปหน้าสั่งซื้อสินค้า</button>
-        <button onclick="requireAuth(() => show('topup'))" class="bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] px-4 py-2.5 rounded-xl text-sm font-semibold transition">เติมเงินด้วยซองวอ</button>
+      <div class="pt-0.5">
+        <span class="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-[#191623] border border-[#2a253a] text-slate-200">
+          <svg class="ic w-3.5 h-3.5 text-rose-400"><use href="#i-shield"/></svg>
+          <span>ส่งคีย์อัตโนมัติ 24 ชม.</span>
+        </span>
+      </div>
+      <div class="pt-2 border-t border-[#231f31] space-y-2">
+        <p class="text-xs font-semibold text-slate-400">เมนูหลัก</p>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button onclick="show('home')" class="text-slate-300 hover:text-rose-300 px-2.5 py-1 rounded-lg bg-[#181522] transition">หน้าหลัก</button>
+          <button onclick="show('shop')" class="text-slate-300 hover:text-rose-300 px-2.5 py-1 rounded-lg bg-[#181522] transition">ซื้อคีย์</button>
+          <button onclick="show('topup')" class="text-slate-300 hover:text-rose-300 px-2.5 py-1 rounded-lg bg-[#181522] transition">เติมเงิน</button>
+          <button onclick="show('orders')" class="text-slate-300 hover:text-rose-300 px-2.5 py-1 rounded-lg bg-[#181522] transition">ประวัติ</button>
+        </div>
       </div>
     </div>
   </section>
@@ -544,7 +709,7 @@
 </div>
 
 <!-- Bottom Navigation Bar -->
-<nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0b0a0f]/92 backdrop-blur-md border-t border-[#221e30]">
+<nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0b0a0f]/94 backdrop-blur-md border-t border-[#221e30]">
   <div id="bottomNav" class="max-w-3xl mx-auto px-2 py-1.5 grid grid-cols-4 text-center text-xs">
     <button data-tab="home" onclick="show('home')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400 transition">
       <svg class="ic w-4 h-4"><use href="#i-home"/></svg>
@@ -552,11 +717,11 @@
     </button>
     <button data-tab="shop" onclick="show('shop')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-rose-400 font-semibold transition">
       <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
-      <span>สั่งซื้อ</span>
+      <span>ซื้อคีย์</span>
     </button>
     <button data-tab="topup" onclick="requireAuth(() => show('topup'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400 transition">
       <svg class="ic w-4 h-4"><use href="#i-card"/></svg>
-      <span>เติมซองวอ</span>
+      <span>เติมเงิน</span>
     </button>
     <button data-tab="orders" onclick="requireAuth(() => show('orders'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400 transition">
       <svg class="ic w-4 h-4"><use href="#i-clock"/></svg>
@@ -578,7 +743,7 @@
     </button>
     <button onclick="$('menuModal').classList.add('hidden'); show('shop')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
       <svg class="ic w-4 h-4 text-rose-400"><use href="#i-key"/></svg>
-      <span>สั่งซื้อสินค้า</span>
+      <span>ซื้อคีย์ / สั่งซื้อสินค้า</span>
     </button>
     <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-card"/></svg>
@@ -616,10 +781,46 @@ const ST_BADGE = {
 const LOGO_URL = 'https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp';
 const FALLBACK_IMG = LOGO_URL;
 const ALL_VIEWS = ['login', 'register', 'home', 'shop', 'topup', 'orders', 'admin'];
+const ROUTE_DELAY_MS = 1500;
+const ROUTE_LABELS = {
+  home: 'กำลังเข้าสู่หน้าหลัก',
+  shop: 'กำลังเข้าสู่หน้าซื้อคีย์',
+  topup: 'กำลังเข้าสู่หน้าเติมเงิน',
+  orders: 'กำลังเข้าสู่หน้าประวัติ',
+  admin: 'กำลังเข้าสู่เมนูผู้ดูแลระบบ'
+};
 
 let token = localStorage.getItem('t') || '', me = null, cur = 'login';
 let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
 let userOrders = [], resellerKeys = [], pendingShopAfterTopup = false;
+let routeTimer = null, isTransitioning = false;
+
+function sleep(ms) {
+  return new Promise(resolve => {
+    routeTimer = setTimeout(resolve, ms);
+  });
+}
+
+async function runRouteTransition(targetView, onReady) {
+  if (isTransitioning) return;
+  isTransitioning = true;
+  clearTimeout(routeTimer);
+
+  const bar = $('routeProgressBar');
+  $('routeLoaderTitle').textContent = ROUTE_LABELS[targetView] || 'กำลังเปลี่ยนหน้าเมนู';
+  bar.classList.remove('nav-progress-bar');
+  void bar.offsetWidth;
+  bar.classList.add('nav-progress-bar');
+  $('routeLoader').classList.remove('hidden');
+
+  await sleep(ROUTE_DELAY_MS);
+  try {
+    await onReady();
+  } finally {
+    $('routeLoader').classList.add('hidden');
+    isTransitioning = false;
+  }
+}
 
 function initStoreImages() {
   document.querySelectorAll('img[data-role="logo"]').forEach(img => {
@@ -886,23 +1087,16 @@ function drawTop() {
   });
 }
 
-function show(v) {
-  if (v === 'register') return openRegisterPage();
-  if (v === 'login') return openLoginPage();
-  if (v === 'shop' || v === 'home') {
-    if (!enforceGuard(true)) return;
-  } else if (!me) {
-    return enforceGuard(false);
-  }
-
-  if (v === 'admin' && !me?.admin) return enforceGuard(true);
+function applyViewState(v) {
   cur = v;
   flash('');
   ALL_VIEWS.forEach(k => {
     $('v-' + k).classList.toggle('hidden', k !== v);
   });
   drawTop();
-  if (v === 'shop') {
+  if (v === 'home') {
+    loadHomeDashboard();
+  } else if (v === 'shop') {
     unlockShopDOM();
     if (!selectedProd) backToCatalog();
     loadShop();
@@ -915,6 +1109,143 @@ function show(v) {
   }
 }
 
+function show(v, skipDelay = false) {
+  if (v === 'register') return openRegisterPage();
+  if (v === 'login') return openLoginPage();
+  if (v === 'shop' || v === 'home') {
+    if (!enforceGuard(true)) return;
+  } else if (!me) {
+    return enforceGuard(false);
+  }
+
+  if (v === 'admin' && !me?.admin) return enforceGuard(true);
+
+  if (skipDelay || cur === v) {
+    applyViewState(v);
+    return;
+  }
+
+  runRouteTransition(v, () => {
+    applyViewState(v);
+  });
+}
+
+function maskUsername(u) {
+  const s = String(u || 'user');
+  if (s.length <= 3) return s[0] + '***';
+  return s.slice(0, 3) + '***';
+}
+
+function openOrderKeyPreview(orderId) {
+  const found = userOrders.find(o => String(o.id) === String(orderId));
+  if (found) {
+    showOrderSuccessModal(found);
+  } else {
+    show('orders');
+  }
+}
+
+async function loadHomeDashboard() {
+  if (!me) return;
+  $('homeGreeting').textContent = `สวัสดี ${me.username}`;
+  $('statBal').textContent = `฿${Number(me.balance || 0).toLocaleString()}`;
+
+  const ordRes = await api('orders');
+  userOrders = Array.isArray(ordRes.orders) ? ordRes.orders : [];
+
+  const totalKeys = userOrders.reduce((sum, o) => {
+    const kCount = Array.isArray(o.keys) && o.keys.length
+      ? o.keys.length
+      : String(o.key || '').split('\n').filter(Boolean).length;
+    return sum + (kCount || Number(o.qty) || 1);
+  }, 0);
+  const totalOrders = userOrders.length;
+  const totalSpent = userOrders.reduce((sum, o) => sum + (Number(o.price) || 0), 0);
+
+  $('statKeys').textContent = totalKeys.toLocaleString();
+  $('statOrders').textContent = totalOrders.toLocaleString();
+  $('statSpent').textContent = `฿${totalSpent.toLocaleString()}`;
+
+  const recent = userOrders.slice(0, 5);
+  if (!recent.length) {
+    $('homeRecentOrders').innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีรายการคำสั่งซื้อล่าสุด กดปุ่ม "ซื้อคีย์" เพื่อเริ่มทำรายการได้เลย</p>';
+  } else {
+    $('homeRecentOrders').innerHTML = recent.map(o => {
+      const kCount = Array.isArray(o.keys) && o.keys.length
+        ? o.keys.length
+        : String(o.key || '').split('\n').filter(Boolean).length;
+      const dt = new Date(o.at).toLocaleString('th-TH', {
+        day: 'numeric',
+        month: 'short',
+        year: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      return `
+        <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-bold text-sm text-white truncate">${esc(o.name)}</p>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">ปกติ</span>
+              <span class="text-xs text-slate-400">${esc(dt)}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <div class="text-right">
+              <p class="font-bold text-sm text-white">฿${Number(o.price || 0).toLocaleString()}</p>
+              <p class="text-xs text-slate-400">${Math.max(1, kCount)} คีย์</p>
+            </div>
+            <button type="button" onclick="openOrderKeyPreview(${JSON.stringify(String(o.id || ''))})"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1724] hover:bg-[#242032] border border-[#2c273d] text-xs font-medium text-slate-200 transition">
+              <svg class="ic w-3.5 h-3.5 text-slate-300"><use href="#i-eye"/></svg>
+              <span>ดูคีย์ (${Math.max(1, kCount)})</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  let leaders = [];
+  if (me.admin) {
+    const over = await api('admin/overview');
+    const allOrders = Array.isArray(over.orders) ? over.orders : [];
+    const byUser = new Map();
+    for (const u of (over.users || [])) {
+      byUser.set(u.username, { username: u.username, spent: 0, bal: Number(u.balance) || 0 });
+    }
+    for (const o of allOrders) {
+      if (!o.user) continue;
+      const curRow = byUser.get(o.user) || { username: o.user, spent: 0, bal: 0 };
+      curRow.spent += Number(o.price) || 0;
+      byUser.set(o.user, curRow);
+    }
+    leaders = [...byUser.values()]
+      .sort((a, b) => (b.spent - a.spent) || (b.bal - a.bal))
+      .slice(0, 5)
+      .map(row => ({
+        label: maskUsername(row.username),
+        value: row.spent > 0 ? row.spent : row.bal
+      }));
+  } else {
+    leaders = [
+      { label: maskUsername(me.username), value: totalSpent > 0 ? totalSpent : Number(me.balance || 0) }
+    ];
+  }
+
+  $('homeLeaderboard').innerHTML = leaders.map((item, idx) => `
+    <div class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-[#171420] border border-[#252133]">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${
+          idx === 0 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-[#221e30] text-slate-300'
+        }">${idx + 1}</span>
+        <span class="text-sm font-semibold text-slate-100 truncate">${esc(item.label)}</span>
+      </div>
+      <span class="text-sm font-bold text-rose-400 shrink-0">฿${Number(item.value || 0).toLocaleString()}</span>
+    </div>
+  `).join('');
+}
+
 async function doLogin() {
   $('authErr').textContent = '';
   const d = await api('login', { username: $('uName').value, password: $('uPass').value });
@@ -922,9 +1253,9 @@ async function doLogin() {
   token = d.token; localStorage.setItem('t', token);
   await loadMe();
   if (!canAccessShop()) {
-    show('topup');
+    show('topup', true);
   } else {
-    show('shop');
+    show('home', true);
   }
 }
 
@@ -955,10 +1286,10 @@ async function doRegisterPage() {
   $('rName').value = ''; $('rPass').value = ''; $('rPassConfirm').value = ''; $('rVoucher').value = '';
   await loadMe();
   if (!canAccessShop()) {
-    show('topup');
+    show('topup', true);
     flash(`สมัครตัวแทนสำเร็จ กรุณาเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชี`);
   } else {
-    show('shop');
+    show('home', true);
   }
 }
 
@@ -1640,10 +1971,10 @@ window.addEventListener('popstate', () => {
     openLoginPage();
     if (wantsShop) flash('กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า');
   } else if (!canAccessShop()) {
-    show('topup');
+    show('topup', true);
     if (wantsShop) flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชีก่อนเข้าใช้งานหน้าสั่งซื้อ`);
   } else {
-    show('shop');
+    show('home', true);
   }
 })();
 </script>
