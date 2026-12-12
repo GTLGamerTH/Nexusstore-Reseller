@@ -70,11 +70,15 @@ const cleanUser = v => String(v || '').toLowerCase().trim();
 
 function extractVoucherCode(input) {
   const s = String(input || '').trim();
-  const m = s.match(/[?&]v=([a-zA-Z0-9]+)/);
-  if (m) return m[1];
-  const pathMatch = s.match(/vouchers\/([a-zA-Z0-9]+)/);
-  if (pathMatch) return pathMatch[1];
-  if (/^[a-zA-Z0-9]{10,40}$/.test(s)) return s;
+  if (!s) return '';
+  const vParam = s.match(/[?&]v=([a-zA-Z0-9_-]+)/);
+  if (vParam && vParam[1].length >= 6) return vParam[1];
+  const voucherPath = s.match(/vouchers\/([a-zA-Z0-9_-]+)/);
+  if (voucherPath && voucherPath[1].length >= 6) return voucherPath[1];
+  const giftHash = s.match(/gift\.truemoney\.com\/campaign\/\?[^#\s]*v=([a-zA-Z0-9_-]+)/i);
+  if (giftHash && giftHash[1].length >= 6) return giftHash[1];
+  const plainCode = s.match(/^[a-zA-Z0-9_-]{8,64}$/);
+  if (plainCode) return plainCode[0];
   return '';
 }
 
@@ -126,7 +130,7 @@ app.post('/api/register', h(async (req, res) => {
   if (req.body.passwordConfirm !== undefined && pw !== pwConfirm)
     return res.status(400).json({ success: false, message: 'รหัสผ่านทั้งสองช่องไม่ตรงกัน' });
   if (!voucherCode)
-    return res.status(400).json({ success: false, message: 'กรุณาวางลิงก์ซองอั่งเปา TrueMoney ที่ถูกต้องก่อนสมัครตัวแทน' });
+    return res.status(400).json({ success: false, message: 'กรุณาวางลิงก์ซอง TrueMoney ที่ถูกต้องก่อนสมัครตัวแทน' });
 
   const salt = crypto.randomBytes(16).toString('hex');
   const ok = await db('SETNX', 'user:' + u, JSON.stringify({ salt, hash: hashPw(pw, salt) }));
@@ -135,7 +139,7 @@ app.post('/api/register', h(async (req, res) => {
   await db('SADD', 'users:all', u).catch(() => {});
   const isAdminUser = ADMIN && u === ADMIN;
   await db('SET', 'reg_verify:' + u, isAdminUser ? 'verified' : 'pending');
-  await db('SET', 'reg_voucher:' + u, JSON.stringify({ code: voucherCode, at: Date.now() })).catch(() => {});
+  await db('SET', 'reg_voucher:' + u, JSON.stringify({ code: voucherCode, raw: String(req.body.voucherLink || '').trim(), at: Date.now() })).catch(() => {});
 
   res.json({
     success: true,
