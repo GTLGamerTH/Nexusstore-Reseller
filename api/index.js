@@ -104,12 +104,151 @@ const requireShopAccess = async (req, res, next) => {
   }
 };
 
+function extractVoucherCode(input) {
+  const s = String(input || '').trim();
+  if (!s) return '';
+  const m = s.match(/[?&]v=([a-zA-Z0-9]+)/);
+  if (m) return m[1];
+  const pathMatch = s.match(/vouchers\/([a-zA-Z0-9]+)/);
+  if (pathMatch) return pathMatch[1];
+  if (/^[a-zA-Z0-9]{10,40}$/.test(s)) return s;
+  return '';
+}
+
+async function redeemAngpaoForUser(u, rawLink) {
+  const phone = (E.TRUEMONEY_PHONE || '').trim();
+  const customGateway = (E.ANGPAO_API_URL || '').trim();
+  if (!phone && !customGateway) {
+    return { ok: false, status: 500, message: 'ระบบรับซองอั่งเปายังไม่ได้ตั้งค่าเบอร์รับเงิน' };
+  }
+
+  const code = extractVoucherCode(rawLink);
+  if (!code) {
+    return { ok: false, status: 400, message: 'รูปแบบลิงก์หรือรหัสซองอั่งเปาไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง' };
+  }
+
+  const used = await db('GET', 'angpao:' + code);
+  if (used) {
+    return { ok: false, status: 409, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' };
+  }
+
+  let rawAmount = 0;
+  try {
+    if (customGateway) {
+      const resp = await axios.post(
+        customGateway,
+        {
+          phone,
+          mobile: phone,
+          voucher: `https://gift.truemoney.com/campaign/?v=${code}`,
+          voucher_code: code
+        },
+        {
+          headers: E.ANGPAO_API_KEY ? { Authorization: `Bearer ${E.ANGPAO_API_KEY}`, 'X-API-Key': E.ANGPAO_API_KEY } : {},
+          timeout: 15000,
+          validateStatus: () => true
+        }
+      );
+      const body = resp.data || {};
+      const ok = body.success === true || body.status === 'SUCCESS' || body.code === 'SUCCESS' || body.data?.voucher;
+      if (!ok) {
+        return {
+          ok: false,
+          status: 400,
+          message: body.message || body.reason || 'รับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+        };
+      }
+      rawAmount = Number(
+        body.amount ??
+        body.data?.amount ??
+        body.data?.my_ticket?.amount_baht ??
+        body.data?.voucher?.redeemed_amount_baht ??
+        0
+      );
+    } else {
+      const resp = await axios.post(
+        `https://gift.truemoney.com/campaign/vouchers/${code}/redeem`,
+        { mobile: phone, voucher_hash: code },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Origin: 'https://gift.truemoney.com',
+            Referer: `https://gift.truemoney.com/campaign/?v=${code}`,
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+          },
+          timeout: 15000,
+          validateStatus: () => true
+        }
+      );
+      const body = resp.data || {};
+      if (body.status?.code !== 'SUCCESS') {
+        const codeMsgMap = {
+          VOUCHER_OUT_OF_STOCK: 'ซองอั่งเปานี้ถูกกดรับครบจำนวนแล้ว',
+          VOUCHER_EXPIRED: 'ซองอั่งเปาหมดอายุแล้ว',
+          VOUCHER_NOT_FOUND: 'ไม่พบข้อมูลซองอั่งเปานี้',
+          CANNOT_GET_OWN_VOUCHER: 'ไม่สามารถรับซองของเบอร์ผู้รับเงินได้',
+          TARGET_USER_NOT_FOUND: 'ไม่พบเบอร์ผู้รับเงินในระบบ TrueMoney'
+        };
+        const errCode = body.status?.code || '';
+        return {
+          ok: false,
+          status: 400,
+          message: codeMsgMap[errCode] || body.status?.message || 'รับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+        };
+      }
+      rawAmount = Number(body.data?.my_ticket?.amount_baht || body.data?.voucher?.redeemed_amount_baht || 0);
+    }
+  } catch (e) {
+    console.error('angpao error:', e.message);
+    return { ok: false, status: 502, message: 'เชื่อมต่อระบบซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' };
+  }
+
+  const grossAmount = Math.floor(rawAmount);
+  await db('SET', 'angpao:' + code, JSON.stringify({ u, grossAmount, at: Date.now() }));
+
+  if (!(grossAmount >= MIN_TOPUP && grossAmount <= 50000)) {
+    return {
+      ok: false,
+      status: 400,
+      message: `ยอดในซอง ${grossAmount} บาท น้อยกว่าเกณฑ์เติมเงินขั้นต่ำ ${MIN_TOPUP} บาท กรุณาติดต่อผู้ดูแลระบบ`
+    };
+  }
+
+  const fee = Math.ceil(grossAmount * ANGPAO_FEE_RATE);
+  const netAmount = Math.max(1, grossAmount - fee);
+
+  const balance = await db('INCRBY', 'bal:' + u, netAmount);
+  const unlocked = await markVerifiedIfQualified(u, grossAmount);
+  const t = {
+    id: crypto.randomUUID(),
+    u,
+    amount: netAmount,
+    grossAmount,
+    fee,
+    ref: `angpao:${code} (${grossAmount}฿ หัก 3% = ${netAmount}฿)`,
+    status: 'approved',
+    at: Date.now()
+  };
+  await db('SET', 'topup:' + t.id, JSON.stringify(t));
+  await db('LPUSH', 'tl:' + u, t.id);
+  await db('LPUSH', 'tl:all', t.id);
+
+  return { ok: true, status: 200, grossAmount, fee, amount: netAmount, balance, unlocked };
+}
+
 app.post('/api/register', h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const pw = String(req.body.password || '');
+  const pwConfirm = req.body.passwordConfirm !== undefined ? String(req.body.passwordConfirm || '') : pw;
+  const angpaoLink = String(req.body.angpaoLink || '').trim();
+
   if (!SECRET) return res.status(500).json({ success: false, message: 'ระบบยังไม่ได้ตั้งค่าความปลอดภัย' });
   if (!/^[a-z0-9_]{4,20}$/.test(u) || pw.length < 6)
-    return res.status(400).json({ success: false, message: 'กรุณากรอกชื่อผู้ใช้ 4-20 ตัวอักษร (a-z, 0-9, _) และรหัสผ่านอย่างน้อย 6 ตัวอักษร' });
+    return res.status(400).json({ success: false, message: 'กรุณากรอกชื่อผู้ใช้ 4-20 ตัวอักษร (ภาษาอังกฤษ/ตัวเลข) และรหัสผ่านอย่างน้อย 6 ตัวอักษร' });
+  if (pw !== pwConfirm)
+    return res.status(400).json({ success: false, message: 'รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน' });
+
   const salt = crypto.randomBytes(16).toString('hex');
   const ok = await db('SETNX', 'user:' + u, JSON.stringify({ salt, hash: hashPw(pw, salt) }));
   if (!ok) return res.status(409).json({ success: false, message: 'ชื่อผู้ใช้นี้ถูกใช้งานแล้ว' });
@@ -117,13 +256,22 @@ app.post('/api/register', h(async (req, res) => {
   await db('SADD', 'users:all', u).catch(() => {});
   const isAdminUser = ADMIN && u === ADMIN;
   await db('SET', 'reg_verify:' + u, isAdminUser ? 'verified' : 'pending');
+
+  let angpaoResult = null;
+  let angpaoError = '';
+  if (angpaoLink) {
+    const r = await redeemAngpaoForUser(u, angpaoLink);
+    if (r.ok) angpaoResult = r;
+    else angpaoError = r.message;
+  }
+
+  const access = await getUserAccess(u);
   res.json({
     success: true,
     token: makeToken(u),
-    unlocked: isAdminUser,
-    needsVerify: !isAdminUser,
-    balance: 0,
-    minTopup: MIN_TOPUP
+    ...access,
+    angpaoResult,
+    angpaoError
   });
 }));
 
@@ -414,133 +562,26 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
 }));
 
 // ---------- เติมเงินผ่านซองอั่งเปา TrueMoney (หักค่าธรรมเนียม 3%, ขั้นต่ำ 100 บาท) ----------
-function extractVoucherCode(input) {
-  const s = String(input || '').trim();
-  const m = s.match(/[?&]v=([a-zA-Z0-9]+)/);
-  if (m) return m[1];
-  const pathMatch = s.match(/vouchers\/([a-zA-Z0-9]+)/);
-  if (pathMatch) return pathMatch[1];
-  if (/^[a-zA-Z0-9]{10,40}$/.test(s)) return s;
-  return '';
-}
-
 app.post('/api/topup/angpao', auth, h(async (req, res) => {
   const u = req.user;
-  const phone = (E.TRUEMONEY_PHONE || '').trim();
-  const customGateway = (E.ANGPAO_API_URL || '').trim();
-  if (!phone && !customGateway)
-    return res.status(500).json({ success: false, message: 'ระบบรับซองอั่งเปายังไม่ได้ตั้งค่าเบอร์รับเงิน' });
-
-  const code = extractVoucherCode(req.body.link);
-  if (!code)
+  if (!extractVoucherCode(req.body.link))
     return res.status(400).json({ success: false, message: 'รูปแบบลิงก์หรือรหัสซองอั่งเปาไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง' });
 
   const n = await db('INCR', 'rl:' + u);
   if (n === 1) await db('EXPIRE', 'rl:' + u, 60);
   if (n > 5) return res.status(429).json({ success: false, message: 'ทำรายการบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่อีกครั้ง' });
 
-  const used = await db('GET', 'angpao:' + code);
-  if (used) return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
+  const r = await redeemAngpaoForUser(u, req.body.link);
+  if (!r.ok) return res.status(r.status).json({ success: false, message: r.message });
 
-  let rawAmount = 0;
-  try {
-    if (customGateway) {
-      const resp = await axios.post(
-        customGateway,
-        {
-          phone,
-          mobile: phone,
-          voucher: `https://gift.truemoney.com/campaign/?v=${code}`,
-          voucher_code: code
-        },
-        {
-          headers: E.ANGPAO_API_KEY ? { Authorization: `Bearer ${E.ANGPAO_API_KEY}`, 'X-API-Key': E.ANGPAO_API_KEY } : {},
-          timeout: 15000,
-          validateStatus: () => true
-        }
-      );
-      const body = resp.data || {};
-      const ok = body.success === true || body.status === 'SUCCESS' || body.code === 'SUCCESS' || body.data?.voucher;
-      if (!ok) {
-        return res.status(400).json({
-          success: false,
-          message: body.message || body.reason || 'รับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
-        });
-      }
-      rawAmount = Number(
-        body.amount ??
-        body.data?.amount ??
-        body.data?.my_ticket?.amount_baht ??
-        body.data?.voucher?.redeemed_amount_baht ??
-        0
-      );
-    } else {
-      const resp = await axios.post(
-        `https://gift.truemoney.com/campaign/vouchers/${code}/redeem`,
-        { mobile: phone, voucher_hash: code },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            Origin: 'https://gift.truemoney.com',
-            Referer: `https://gift.truemoney.com/campaign/?v=${code}`,
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
-          },
-          timeout: 15000,
-          validateStatus: () => true
-        }
-      );
-      const body = resp.data || {};
-      if (body.status?.code !== 'SUCCESS') {
-        const codeMsgMap = {
-          VOUCHER_OUT_OF_STOCK: 'ซองอั่งเปานี้ถูกกดรับครบจำนวนแล้ว',
-          VOUCHER_EXPIRED: 'ซองอั่งเปาหมดอายุแล้ว',
-          VOUCHER_NOT_FOUND: 'ไม่พบข้อมูลซองอั่งเปานี้',
-          CANNOT_GET_OWN_VOUCHER: 'ไม่สามารถรับซองของเบอร์ผู้รับเงินได้',
-          TARGET_USER_NOT_FOUND: 'ไม่พบเบอร์ผู้รับเงินในระบบ TrueMoney'
-        };
-        const errCode = body.status?.code || '';
-        return res.status(400).json({
-          success: false,
-          message: codeMsgMap[errCode] || body.status?.message || 'รับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
-        });
-      }
-      rawAmount = Number(body.data?.my_ticket?.amount_baht || body.data?.voucher?.redeemed_amount_baht || 0);
-    }
-  } catch (e) {
-    console.error('angpao error:', e.message);
-    return res.status(502).json({ success: false, message: 'เชื่อมต่อระบบซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
-  }
-
-  const grossAmount = Math.floor(rawAmount);
-  await db('SET', 'angpao:' + code, JSON.stringify({ u, grossAmount, at: Date.now() }));
-
-  if (!(grossAmount >= MIN_TOPUP && grossAmount <= 50000)) {
-    return res.status(400).json({
-      success: false,
-      message: `ยอดในซอง ${grossAmount} บาท น้อยกว่าเกณฑ์เติมเงินขั้นต่ำ ${MIN_TOPUP} บาท กรุณาติดต่อผู้ดูแลระบบ`
-    });
-  }
-
-  const fee = Math.ceil(grossAmount * ANGPAO_FEE_RATE);
-  const netAmount = Math.max(1, grossAmount - fee);
-
-  const balance = await db('INCRBY', 'bal:' + u, netAmount);
-  const unlocked = await markVerifiedIfQualified(u, grossAmount);
-  const t = {
-    id: crypto.randomUUID(),
-    u,
-    amount: netAmount,
-    grossAmount,
-    fee,
-    ref: `angpao:${code} (${grossAmount}฿ หัก 3% = ${netAmount}฿)`,
-    status: 'approved',
-    at: Date.now()
-  };
-  await db('SET', 'topup:' + t.id, JSON.stringify(t));
-  await db('LPUSH', 'tl:' + u, t.id);
-  await db('LPUSH', 'tl:all', t.id);
-  res.json({ success: true, grossAmount, fee, amount: netAmount, balance, unlocked });
+  res.json({
+    success: true,
+    grossAmount: r.grossAmount,
+    fee: r.fee,
+    amount: r.amount,
+    balance: r.balance,
+    unlocked: r.unlocked
+  });
 }));
 
 // ---------- แจ้งโอนแบบเดิม (แอดมินอนุมัติ) ขั้นต่ำ 100 บาท ----------
