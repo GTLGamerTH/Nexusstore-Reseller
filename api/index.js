@@ -114,6 +114,7 @@ app.post('/api/register', h(async (req, res) => {
   const ok = await db('SETNX', 'user:' + u, JSON.stringify({ salt, hash: hashPw(pw, salt) }));
   if (!ok) return res.status(409).json({ success: false, message: 'ชื่อผู้ใช้นี้ถูกใช้งานแล้ว' });
 
+  await db('SADD', 'users:all', u).catch(() => {});
   const isAdminUser = ADMIN && u === ADMIN;
   await db('SET', 'reg_verify:' + u, isAdminUser ? 'verified' : 'pending');
   res.json({
@@ -131,6 +132,7 @@ app.post('/api/login', h(async (req, res) => {
   const raw = await db('GET', 'user:' + u);
   const bad = () => res.status(401).json({ success: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   if (!raw) return bad();
+  await db('SADD', 'users:all', u).catch(() => {});
   const { salt, hash } = JSON.parse(raw);
   const a = Buffer.from(hashPw(String(req.body.password || ''), salt));
   if (!crypto.timingSafeEqual(a, Buffer.from(hash))) return bad();
@@ -139,6 +141,7 @@ app.post('/api/login', h(async (req, res) => {
 }));
 
 app.get('/api/me', auth, h(async (req, res) => {
+  await db('SADD', 'users:all', req.user).catch(() => {});
   const access = await getUserAccess(req.user);
   res.json({
     success: true,
@@ -262,6 +265,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     const left = Number(await db('DECRBY', 'bal:' + u, totalPrice));
     const order = {
       id: crypto.randomUUID(),
+      user: u,
       name: `${p.name} (${pkg.label})${sourceLabel ? ` [${sourceLabel}]` : ''}`,
       qty,
       price: totalPrice,
@@ -270,6 +274,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
       at: Date.now()
     };
     await db('LPUSH', 'orders:' + u, JSON.stringify(order));
+    await db('LPUSH', 'orders:all', JSON.stringify(order));
 
     return {
       status: 200,
@@ -311,7 +316,7 @@ app.post('/api/buy', auth, requireShopAccess, h(async (req, res) => {
 }));
 
 app.get('/api/orders', auth, h(async (req, res) => {
-  const rows = await db('LRANGE', 'orders:' + req.user, 0, 29);
+  const rows = await db('LRANGE', 'orders:' + req.user, 0, 49);
   res.json({ success: true, orders: rows.map(JSON.parse) });
 }));
 
@@ -776,6 +781,36 @@ app.post('/api/admin/verify-unlock', auth, admin, h(async (req, res) => {
 app.get('/api/admin/verify-logs', auth, admin, h(async (req, res) => {
   const rows = await db('LRANGE', 'verify_logs:all', 0, 29);
   res.json({ success: true, logs: rows.map(JSON.parse) });
+}));
+
+app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
+  const memberSet = await db('SMEMBERS', 'users:all').catch(() => []);
+  const users = [...new Set([ADMIN, ...(Array.isArray(memberSet) ? memberSet : [])].filter(Boolean))];
+
+  const balances = await Promise.all(
+    users.map(async u => {
+      const bal = Number(await db('GET', 'bal:' + u)) || 0;
+      const st = await db('GET', 'reg_verify:' + u);
+      const keys = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
+      return {
+        username: u,
+        balance: bal,
+        verified: ADMIN && u === ADMIN ? true : st !== 'pending',
+        apiKeyCount: Array.isArray(keys) ? keys.length : 0
+      };
+    })
+  );
+
+  balances.sort((a, b) => b.balance - a.balance);
+  const allOrderRows = await db('LRANGE', 'orders:all', 0, 99).catch(() => []);
+  const allOrders = allOrderRows.map(JSON.parse);
+
+  res.json({
+    success: true,
+    users: balances,
+    totalBalance: balances.reduce((sum, x) => sum + x.balance, 0),
+    orders: allOrders
+  });
 }));
 
 if (require.main === module) {
