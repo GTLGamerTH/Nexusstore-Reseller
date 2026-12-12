@@ -13,6 +13,8 @@ const DB_TOKEN = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
 const SECRET = E.SECRET || '';
 const MARGIN = Number(E.PROFIT_MARGIN) || 10;
 const ADMIN = (E.ADMIN_USER || '').toLowerCase();
+const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
+const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 
 const db = async (...cmd) => {
   const { data } = await axios.post(DB_URL, cmd, {
@@ -86,7 +88,7 @@ app.get('/api/me', auth, h(async (req, res) => {
 }));
 
 async function getProducts() {
-  const r = await supplier.get('/products');
+  const r = await supplier.get(P_PRODUCTS);
   const raw = r.data.data || r.data;
   return raw.map(i => ({
     id: i.id,
@@ -117,7 +119,7 @@ app.post('/api/buy', auth, h(async (req, res) => {
     return res.status(402).json({ success: false, message: 'ยอดเงินไม่พอ กรุณาเติมเงิน' });
   }
   try {
-    const o = await supplier.post('/order', { product_id: p.id, quantity: 1 });
+    const o = await supplier.post(P_ORDER, { product_id: p.id, quantity: 1 });
     const key = o.data.key || o.data.data?.key;
     if (!key) throw new Error('no key');
     const order = { id: crypto.randomUUID(), name: p.name, price: p.price, key, at: Date.now() };
@@ -142,6 +144,60 @@ const listTopups = async key => {
   return rows.filter(Boolean).map(JSON.parse);
 };
 
+// ---------- เติมเงินอัตโนมัติด้วยสลิป (Slip2Go) ----------
+app.post('/api/topup/slip', auth, h(async (req, res) => {
+  const u = req.user;
+  const qr = String(req.body.qr || '').trim();
+  if (!qr || qr.length > 600)
+    return res.status(400).json({ success: false, message: 'อ่าน QR บนสลิปไม่ได้' });
+  if (!E.SLIP2GO_API_URL || !E.SLIP2GO_SECRET || !E.SLIP_ACCOUNT_NUMBER)
+    return res.status(500).json({ success: false, message: 'ระบบตรวจสลิปยังตั้งค่าไม่ครบ' });
+
+  const n = await db('INCR', 'rl:' + u);
+  if (n === 1) await db('EXPIRE', 'rl:' + u, 60);
+  if (n > 5) return res.status(429).json({ success: false, message: 'ลองบ่อยเกินไป รอสักครู่' });
+
+  const receiver = { accountNumber: E.SLIP_ACCOUNT_NUMBER };
+  if (E.SLIP_ACCOUNT_TYPE) receiver.accountType = E.SLIP_ACCOUNT_TYPE;
+
+  let r;
+  try {
+    const resp = await axios.post(
+      E.SLIP2GO_API_URL.replace(/\/$/, '') + '/api/verify-slip/qr-code/info',
+      { payload: { qrCode: qr, checkCondition: { checkDuplicate: true, checkReceiver: [receiver] } } },
+      { headers: { Authorization: 'Bearer ' + E.SLIP2GO_SECRET }, timeout: 15000, validateStatus: () => true }
+    );
+    r = resp.data;
+  } catch (e) {
+    console.error('slip2go error:', e.message);
+    return res.status(502).json({ success: false, message: 'ระบบตรวจสลิปไม่ตอบสนอง ลองใหม่หรือใช้แจ้งโอนแบบเดิม' });
+  }
+
+  console.log('slip2go:', r && r.code, r && r.message);
+  const ok = r && ['200000', '200200'].includes(String(r.code)) && r.data;
+  if (!ok)
+    return res.status(400).json({ success: false, message: 'สลิปไม่ผ่านการตรวจสอบ' + (r && r.message ? ' (' + r.message + ')' : '') });
+
+  const d = r.data;
+  const amount = Math.floor(Number(d.amount));
+  if (!(amount >= 1 && amount <= 50000))
+    return res.status(400).json({ success: false, message: 'ยอดเงินในสลิปไม่ถูกต้อง' });
+  if (!d.dateTime || Date.now() - new Date(d.dateTime).getTime() > 864e5)
+    return res.status(400).json({ success: false, message: 'สลิปเก่าเกิน 24 ชั่วโมง' });
+
+  const slipId = String(d.transRef || d.referenceId);
+  const fresh = await db('SETNX', 'slip:' + slipId, u);
+  if (!fresh) return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้ไปแล้ว' });
+
+  const balance = await db('INCRBY', 'bal:' + u, amount);
+  const t = { id: crypto.randomUUID(), u, amount, ref: 'slip:' + slipId, status: 'approved', at: Date.now() };
+  await db('SET', 'topup:' + t.id, JSON.stringify(t));
+  await db('LPUSH', 'tl:' + u, t.id);
+  await db('LPUSH', 'tl:all', t.id);
+  res.json({ success: true, amount, balance });
+}));
+
+// ---------- แจ้งโอนแบบเดิม (แอดมินอนุมัติ) ----------
 app.post('/api/topup', auth, h(async (req, res) => {
   const amount = Math.floor(Number(req.body.amount));
   const ref = String(req.body.ref || '').slice(0, 100);
