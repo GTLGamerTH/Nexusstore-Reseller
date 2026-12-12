@@ -78,6 +78,34 @@ function extractVoucherCode(input) {
   return s.slice(0, 64);
 }
 
+async function getStoreSettings() {
+  const envPhone = (E.TRUEMONEY_PHONE || '').trim();
+  const envAngpaoUrl = (E.ANGPAO_API_URL || '').trim();
+  const envAngpaoKey = (E.ANGPAO_API_KEY || '').trim();
+  const envAdminNote = (E.PAY_INFO || '').trim();
+
+  let saved = {};
+  try {
+    const raw = await db('GET', 'store:settings');
+    if (raw) saved = JSON.parse(raw);
+  } catch {}
+
+  const truemoneyPhone = String(saved.truemoneyPhone ?? envPhone ?? '').trim();
+  const angpaoApiUrl = String(saved.angpaoApiUrl ?? envAngpaoUrl ?? '').trim();
+  const angpaoApiKey = String(saved.angpaoApiKey ?? envAngpaoKey ?? '').trim();
+  const adminNote = String(saved.adminNote ?? envAdminNote ?? '').trim();
+
+  return {
+    truemoneyPhone,
+    angpaoApiUrl,
+    angpaoApiKey,
+    adminNote,
+    angpaoEnabled: Boolean(truemoneyPhone || angpaoApiUrl),
+    updatedAt: saved.updatedAt || null,
+    updatedBy: saved.updatedBy || null
+  };
+}
+
 async function getUserAccess(u) {
   const balance = Number(await db('GET', 'bal:' + u)) || 0;
   if (ADMIN && u === ADMIN) {
@@ -164,14 +192,14 @@ app.post('/api/login', h(async (req, res) => {
 
 app.get('/api/me', auth, h(async (req, res) => {
   await db('SADD', 'users:all', req.user).catch(() => {});
-  const access = await getUserAccess(req.user);
+  const [access, cfg] = await Promise.all([getUserAccess(req.user), getStoreSettings()]);
   res.json({
     success: true,
     username: req.user,
     ...access,
     admin: req.user === ADMIN,
-    angpaoEnabled: Boolean((E.TRUEMONEY_PHONE || '').trim() || (E.ANGPAO_API_URL || '').trim()),
-    payInfo: E.PAY_INFO || ''
+    angpaoEnabled: cfg.angpaoEnabled,
+    payInfo: cfg.adminNote
   });
 }));
 
@@ -381,67 +409,16 @@ async function markVerifiedIfQualified(u, amount) {
   return st !== 'pending';
 }
 
-// ---------- เติมเงินอัตโนมัติด้วยสลิป (Slip2Go) ขั้นต่ำ 100 บาท ----------
-app.post('/api/topup/slip', auth, h(async (req, res) => {
-  const u = req.user;
-  const qr = String(req.body.qr || '').trim();
-  if (!qr || qr.length > 600)
-    return res.status(400).json({ success: false, message: 'ไม่สามารถอ่านข้อมูล QR บนสลิปได้ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง' });
-  if (!E.SLIP2GO_API_URL || !E.SLIP2GO_SECRET || !E.SLIP_ACCOUNT_NUMBER)
-    return res.status(500).json({ success: false, message: 'ระบบตรวจสอบสลิปยังตั้งค่าไม่ครบถ้วน' });
-
-  const n = await db('INCR', 'rl:' + u);
-  if (n === 1) await db('EXPIRE', 'rl:' + u, 60);
-  if (n > 5) return res.status(429).json({ success: false, message: 'ทำรายการบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่อีกครั้ง' });
-
-  const receiver = { accountNumber: E.SLIP_ACCOUNT_NUMBER };
-  if (E.SLIP_ACCOUNT_TYPE) receiver.accountType = E.SLIP_ACCOUNT_TYPE;
-
-  let r;
-  try {
-    const resp = await axios.post(
-      E.SLIP2GO_API_URL.replace(/\/$/, '') + '/api/verify-slip/qr-code/info',
-      { payload: { qrCode: qr, checkCondition: { checkDuplicate: true, checkReceiver: [receiver] } } },
-      { headers: { Authorization: 'Bearer ' + E.SLIP2GO_SECRET }, timeout: 15000, validateStatus: () => true }
-    );
-    r = resp.data;
-  } catch (e) {
-    console.error('slip2go error:', e.message);
-    return res.status(502).json({ success: false, message: 'ระบบตรวจสอบสลิปขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง' });
-  }
-
-  console.log('slip2go:', r && r.code, r && r.message);
-  const ok = r && ['200000', '200200'].includes(String(r.code)) && r.data;
-  if (!ok)
-    return res.status(400).json({ success: false, message: 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' + (r && r.message ? ' (' + r.message + ')' : '') });
-
-  const d = r.data;
-  const amount = Math.floor(Number(d.amount));
-  if (!(amount >= MIN_TOPUP && amount <= 50000))
-    return res.status(400).json({ success: false, message: `ยอดเติมเงินขั้นต่ำ ${MIN_TOPUP} บาท (ยอดในสลิป ${amount} บาท)` });
-  if (!d.dateTime || Date.now() - new Date(d.dateTime).getTime() > 864e5)
-    return res.status(400).json({ success: false, message: 'สลิปมีอายุเกิน 24 ชั่วโมง ไม่สามารถใช้งานได้' });
-
-  const slipId = String(d.transRef || d.referenceId);
-  const fresh = await db('SETNX', 'slip:' + slipId, u);
-  if (!fresh) return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานในระบบแล้ว' });
-
-  const balance = await db('INCRBY', 'bal:' + u, amount);
-  const unlocked = await markVerifiedIfQualified(u, amount);
-  const t = { id: crypto.randomUUID(), u, amount, ref: 'slip:' + slipId, status: 'approved', at: Date.now() };
-  await db('SET', 'topup:' + t.id, JSON.stringify(t));
-  await db('LPUSH', 'tl:' + u, t.id);
-  await db('LPUSH', 'tl:all', t.id);
-  res.json({ success: true, amount, balance, unlocked });
-}));
-
-// ---------- เติมเงินผ่านซองอั่งเปา TrueMoney (หักค่าธรรมเนียม 3%, ขั้นต่ำ 100 บาท) ----------
+// ---------- เติมเงินผ่านซองอั่งเปา TrueMoney เท่านั้น (หักค่าธรรมเนียม 3%, ขั้นต่ำ 100 บาท) ----------
 app.post('/api/topup/angpao', auth, h(async (req, res) => {
   const u = req.user;
-  const phone = (E.TRUEMONEY_PHONE || '').trim();
-  const customGateway = (E.ANGPAO_API_URL || '').trim();
+  const cfg = await getStoreSettings();
+  const phone = cfg.truemoneyPhone;
+  const customGateway = cfg.angpaoApiUrl;
+  const gatewayKey = cfg.angpaoApiKey;
+
   if (!phone && !customGateway)
-    return res.status(500).json({ success: false, message: 'ระบบรับซองอั่งเปายังไม่ได้ตั้งค่าเบอร์รับเงิน' });
+    return res.status(400).json({ success: false, message: 'ยังไม่ได้ตั้งค่าเบอร์รับซอง TrueMoney ในเมนูผู้ดูแลระบบ' });
 
   const code = extractVoucherCode(req.body.link);
   if (!code)
@@ -466,7 +443,7 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
           voucher_code: code
         },
         {
-          headers: E.ANGPAO_API_KEY ? { Authorization: `Bearer ${E.ANGPAO_API_KEY}`, 'X-API-Key': E.ANGPAO_API_KEY } : {},
+          headers: gatewayKey ? { Authorization: `Bearer ${gatewayKey}`, 'X-API-Key': gatewayKey } : {},
           timeout: 15000,
           validateStatus: () => true
         }
@@ -553,19 +530,6 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
   await db('LPUSH', 'tl:' + u, t.id);
   await db('LPUSH', 'tl:all', t.id);
   res.json({ success: true, grossAmount, fee, amount: netAmount, balance, unlocked });
-}));
-
-// ---------- แจ้งโอนแบบเดิม (แอดมินอนุมัติ) ขั้นต่ำ 100 บาท ----------
-app.post('/api/topup', auth, h(async (req, res) => {
-  const amount = Math.floor(Number(req.body.amount));
-  const ref = String(req.body.ref || '').slice(0, 100);
-  if (!(amount >= MIN_TOPUP && amount <= 50000))
-    return res.status(400).json({ success: false, message: `ยอดเติมเงินต้องอยู่ระหว่าง ${MIN_TOPUP} ถึง 50,000 บาท` });
-  const t = { id: crypto.randomUUID(), u: req.user, amount, ref, status: 'pending', at: Date.now() };
-  await db('SET', 'topup:' + t.id, JSON.stringify(t));
-  await db('LPUSH', 'tl:' + req.user, t.id);
-  await db('LPUSH', 'tl:all', t.id);
-  res.json({ success: true });
 }));
 
 app.get('/api/topups', auth, h(async (req, res) => {
@@ -669,7 +633,62 @@ app.post('/api/v1/order', apiKeyAuth, h(async (req, res) => {
   res.status(result.status).json(result.body);
 }));
 
-// ---------- เมนูแอดมิน ----------
+// ---------- เมนูแอดมิน: ตั้งค่าบัญชี & เบอร์รับซองวอ ----------
+app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
+  const cfg = await getStoreSettings();
+  res.json({
+    success: true,
+    settings: {
+      truemoneyPhone: cfg.truemoneyPhone,
+      angpaoApiUrl: cfg.angpaoApiUrl,
+      angpaoApiKey: cfg.angpaoApiKey,
+      adminNote: cfg.adminNote,
+      angpaoEnabled: cfg.angpaoEnabled,
+      updatedAt: cfg.updatedAt,
+      updatedBy: cfg.updatedBy
+    }
+  });
+}));
+
+app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
+  const rawPhone = String(req.body.truemoneyPhone ?? '').replace(/[^\d]/g, '').slice(0, 15);
+  const rawAngpaoUrl = String(req.body.angpaoApiUrl ?? '').trim().slice(0, 300);
+  const rawAngpaoKey = String(req.body.angpaoApiKey ?? '').trim().slice(0, 300);
+  const rawAdminNote = String(req.body.adminNote ?? '').trim().slice(0, 500);
+
+  if (rawPhone && !/^0\d{8,10}$/.test(rawPhone)) {
+    return res.status(400).json({ success: false, message: 'รูปแบบเบอร์รับซอง TrueMoney ไม่ถูกต้อง (ต้องขึ้นต้นด้วย 0 และมี 9-11 หลัก)' });
+  }
+  if (rawAngpaoUrl && !/^https?:\/\//i.test(rawAngpaoUrl)) {
+    return res.status(400).json({ success: false, message: 'URL Gateway ซองอั่งเปาต้องขึ้นต้นด้วย http:// หรือ https://' });
+  }
+
+  const nextCfg = {
+    truemoneyPhone: rawPhone,
+    angpaoApiUrl: rawAngpaoUrl,
+    angpaoApiKey: rawAngpaoKey,
+    adminNote: rawAdminNote,
+    updatedAt: Date.now(),
+    updatedBy: req.user
+  };
+
+  await db('SET', 'store:settings', JSON.stringify(nextCfg));
+  const current = await getStoreSettings();
+
+  res.json({
+    success: true,
+    settings: {
+      truemoneyPhone: current.truemoneyPhone,
+      angpaoApiUrl: current.angpaoApiUrl,
+      angpaoApiKey: current.angpaoApiKey,
+      adminNote: current.adminNote,
+      angpaoEnabled: current.angpaoEnabled,
+      updatedAt: current.updatedAt,
+      updatedBy: current.updatedBy
+    }
+  });
+}));
+
 app.post('/api/admin/clear-tokens', auth, admin, h(async (req, res) => {
   const targetUser = cleanUser(req.body.username);
   if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
@@ -696,23 +715,6 @@ app.post('/api/admin/clear-tokens', auth, admin, h(async (req, res) => {
 
 app.get('/api/admin/topups', auth, admin, h(async (req, res) => {
   res.json({ success: true, topups: await listTopups('tl:all') });
-}));
-
-app.post('/api/admin/topup/:id', auth, admin, h(async (req, res) => {
-  const id = req.params.id;
-  const got = await db('SETNX', 'lock:' + id, '1');
-  if (!got) return res.json({ success: false, message: 'รายการนี้ถูกดำเนินการไปแล้ว' });
-  const raw = await db('GET', 'topup:' + id);
-  if (!raw) return res.status(404).json({ success: false, message: 'ไม่พบรายการแจ้งโอนนี้' });
-  const t = JSON.parse(raw);
-  const ok = req.body.action === 'approve';
-  t.status = ok ? 'approved' : 'rejected';
-  await db('SET', 'topup:' + id, JSON.stringify(t));
-  if (ok) {
-    await db('INCRBY', 'bal:' + t.u, t.amount);
-    await markVerifiedIfQualified(t.u, t.grossAmount || t.amount);
-  }
-  res.json({ success: true });
 }));
 
 app.post('/api/admin/balance', auth, admin, h(async (req, res) => {
