@@ -93,7 +93,7 @@
 <header class="sticky top-0 z-30 bg-[#0b0a0f]/90 backdrop-blur-md border-b border-[#221e30]">
   <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
-      <button onclick="openQuickMenu()" aria-label="เมนู" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 hover:border-rose-500/60 transition">
+      <button onclick="openQuickMenu()" aria-label="เปิดเมนูระบบ" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 hover:border-rose-500/60 transition">
         <svg class="ic w-4 h-4"><use href="#i-menu"/></svg>
       </button>
       <div class="w-8 h-8 rounded-lg bg-rose-600/15 border border-rose-500/40 flex items-center justify-center text-rose-400 font-bold text-xs tracking-wider shrink-0">
@@ -121,27 +121,27 @@
 <main class="max-w-3xl mx-auto px-4 pt-4">
   <div id="msg" class="hidden mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-sm text-rose-200"></div>
 
-  <!-- หน้าสมัครสมาชิกเฉพาะ -->
+  <!-- หน้าสมัครสมาชิก -->
   <section id="v-register" class="hidden space-y-4">
     <div class="card rounded-2xl p-5 max-w-md mx-auto space-y-3.5">
       <div class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
         <svg class="ic w-3.5 h-3.5"><use href="#i-user-plus"/></svg>
-        <span>สมัครสมาชิกใหม่</span>
+        <span>ลงทะเบียนบัญชีใหม่</span>
       </div>
       <h2 class="text-xl font-bold">สมัครสมาชิก</h2>
       <p class="text-xs text-slate-400 leading-relaxed">
-        หลังสมัครสมาชิกเสร็จ จะพาไปหน้าเติมเงิน <span class="minTopupVal">100</span> บาทเพื่อยืนยันการสมัคร (บัญชีที่มีอยู่แล้ว กดเข้าสู่ระบบได้ทันทีโดยไม่ต้องเติม)
+        หลังจากสมัครสมาชิก ระบบจะนำท่านไปยังหน้าเติมเงินขั้นต่ำ <span class="minTopupVal">100</span> บาทเพื่อยืนยันบัญชี สำหรับผู้ที่มีบัญชีอยู่แล้วสามารถเข้าสู่ระบบได้ทันที
       </p>
-      <input id="rName" placeholder="ชื่อผู้ใช้ (4-20 ตัว a-z, 0-9, _)" autocapitalize="none"
+      <input id="rName" placeholder="ชื่อผู้ใช้ (4-20 ตัวอักษร a-z, 0-9, _)" autocapitalize="none"
         class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-rose-500">
-      <input id="rPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)"
+      <input id="rPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)"
         class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-rose-500">
       <p id="regErr" class="text-rose-400 text-sm"></p>
       <button id="regSubmitBtn" onclick="doRegisterPage()" class="w-full bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold transition">
-        ยืนยันสมัครสมาชิก
+        ยืนยันการสมัครสมาชิก
       </button>
       <button onclick="openLoginModal()" class="w-full bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] py-2 rounded-xl text-xs text-slate-300 transition">
-        มีบัญชีอยู่แล้ว? เข้าสู่ระบบ (ไม่ต้องเติมเงิน)
+        มีบัญชีอยู่แล้ว? เข้าสู่ระบบ
       </button>
     </div>
   </section>
@@ -150,25 +150,25 @@
   <section id="v-home" class="hidden space-y-4">
     <div class="card rounded-2xl p-5 space-y-2.5">
       <div class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-        <span>ระบบอัตโนมัติ 24 ชม.</span>
+        <span>บริการอัตโนมัติตลอด 24 ชั่วโมง</span>
       </div>
       <h2 class="text-xl font-bold">NEXUSSTORE RESELLER'S</h2>
-      <p class="text-sm text-slate-400">เลือกแพ็กเกจ เติมเงินไว รับคีย์อัตโนมัติทันที พร้อมประวัติคำสั่งซื้อครบถ้วน</p>
+      <p class="text-sm text-slate-400">เลือกแพ็กเกจ เติมเงิน และรับรายการสินค้าอัตโนมัติได้ทันที พร้อมประวัติการทำรายการย้อนหลัง</p>
       <div class="pt-2 flex flex-wrap gap-2">
-        <button onclick="show('shop')" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold transition">ไปหน้าซื้อคีย์</button>
-        <button onclick="requireAuth(() => show('topup'))" class="bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] px-4 py-2 rounded-xl text-sm font-semibold transition">เติมเงิน</button>
+        <button onclick="show('shop')" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold transition">ไปหน้าสั่งซื้อสินค้า</button>
+        <button onclick="requireAuth(() => show('topup'))" class="bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] px-4 py-2 rounded-xl text-sm font-semibold transition">เติมเงินเข้าบัญชี</button>
       </div>
     </div>
   </section>
 
-  <!-- หน้าซื้อคีย์ -->
+  <!-- หน้าสั่งซื้อสินค้า -->
   <section id="v-shop" class="hidden space-y-4">
     <div id="shopLockedCard" class="card rounded-2xl p-6 text-center space-y-3">
       <div class="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
         <svg class="ic w-5 h-5"><use href="#i-lock"/></svg>
       </div>
-      <h2 class="text-lg font-bold text-rose-300">หน้าสั่งซื้อถูกจำกัดสิทธิ์</h2>
-      <p id="shopLockReason" class="text-sm text-slate-300">กรุณาเข้าสู่ระบบ หรือเติมเงิน <span class="minTopupVal">100</span> บาทเพื่อยืนยันการสมัครสมาชิกใหม่</p>
+      <h2 class="text-lg font-bold text-rose-300">หน้าสั่งซื้ออยู่ระหว่างการจำกัดสิทธิ์</h2>
+      <p id="shopLockReason" class="text-sm text-slate-300">กรุณาเข้าสู่ระบบ หรือเติมเงินขั้นต่ำ <span class="minTopupVal">100</span> บาทเพื่อยืนยันบัญชีใหม่</p>
       <div class="pt-1 flex justify-center gap-2">
         <button onclick="enforceGuard(true)" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold transition">ดำเนินการต่อ</button>
       </div>
@@ -177,13 +177,13 @@
     <div id="shopUnlockedWrap" class="hidden space-y-4">
       <div id="shopCatalog" class="space-y-4">
         <div>
-          <h2 class="text-2xl font-bold tracking-tight">ซื้อคีย์</h2>
-          <p class="text-sm text-slate-400 mt-0.5">เลือกสินค้า เลือกแพ็กเกจ แล้วกดซื้อ ได้คีย์ทันที</p>
+          <h2 class="text-2xl font-bold tracking-tight">รายการสินค้า</h2>
+          <p class="text-sm text-slate-400 mt-0.5">เลือกสินค้าและแพ็กเกจที่ต้องการ ระบบจะจัดส่งรายการทันทีหลังทำรายการสำเร็จ</p>
         </div>
 
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-search"/></svg>
-          <input id="searchInput" type="text" oninput="renderCatalog()" placeholder="ค้นหาสินค้า"
+          <input id="searchInput" type="text" oninput="renderCatalog()" placeholder="ค้นหารายการสินค้า"
             class="w-full bg-[#131119] border border-[#262234] focus:border-rose-500/70 outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
 
@@ -199,14 +199,14 @@
         <div id="productGrid" class="grid grid-cols-2 gap-3.5"></div>
       </div>
 
-      <!-- หน้าเลือกแพ็กเกจ & จำนวนคีย์ -->
+      <!-- หน้าเลือกแพ็กเกจ & จำนวน -->
       <div id="pkgView" class="hidden space-y-4">
         <button onclick="backToCatalog()" class="inline-flex items-center gap-1.5 text-sm text-slate-300 hover:text-white bg-[#16131f] border border-[#282338] px-3 py-1.5 rounded-xl transition">
-          <span>← กลับไปเลือกรายการ</span>
+          <span>← กลับไปหน้ารายการสินค้า</span>
         </button>
 
         <div class="card rounded-2xl px-4 py-3 flex items-center justify-between">
-          <span class="text-sm text-slate-400">ยอดเงินคงเหลือ</span>
+          <span class="text-sm text-slate-400">ยอดเงินคงเหลือในระบบ</span>
           <span id="pkgBalance" class="text-lg font-bold text-rose-400">฿0</span>
         </div>
 
@@ -220,13 +220,13 @@
         </div>
 
         <div class="space-y-2.5">
-          <h4 class="font-semibold text-sm text-slate-200">แพ็กเกจ</h4>
+          <h4 class="font-semibold text-sm text-slate-200">เลือกแพ็กเกจ</h4>
           <div id="pkgGrid" class="grid grid-cols-2 gap-2.5"></div>
         </div>
 
         <div class="space-y-2.5">
           <div class="flex items-center justify-between">
-            <h4 class="font-semibold text-sm text-slate-200">จำนวนคีย์</h4>
+            <h4 class="font-semibold text-sm text-slate-200">ระบุจำนวน</h4>
             <span id="pkgStockHint" class="text-xs text-slate-400"></span>
           </div>
 
@@ -248,67 +248,67 @@
 
         <div class="card rounded-2xl p-4 flex items-center justify-between gap-3">
           <div>
-            <p class="text-xs text-slate-400">ยอดชำระทั้งหมด</p>
+            <p class="text-xs text-slate-400">ยอดชำระสุทธิ</p>
             <p id="totalPriceText" class="text-xl font-bold text-rose-400">฿0</p>
           </div>
           <button id="buyConfirmBtn" onclick="confirmBuy()" class="bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-semibold px-6 py-3 rounded-xl text-sm transition">
-            ซื้อคีย์ทันที
+            ยืนยันการสั่งซื้อ
           </button>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- หน้าเติมเงิน / ยืนยันการสมัคร -->
+  <!-- หน้าเติมเงิน / ยืนยันบัญชี -->
   <section id="v-topup" class="hidden space-y-4">
     <div id="firstTopupBanner" class="hidden rounded-2xl p-4 bg-rose-500/12 border border-rose-500/35 space-y-1">
       <div class="flex items-center gap-2 font-bold text-rose-300 text-sm">
         <svg class="ic w-4 h-4"><use href="#i-lock"/></svg>
-        <span>ยืนยันการสมัครสมาชิก: กรุณาเติมเงินขั้นต่ำ <span class="minTopupVal">100</span> บาท</span>
+        <span>ยืนยันบัญชีใหม่: กรุณาเติมเงินขั้นต่ำ <span class="minTopupVal">100</span> บาท</span>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed">
-        บัญชีสมัครใหม่ต้องเติมเงินอย่างน้อย <span class="minTopupVal">100</span> บาทเพื่อยืนยันตัวตนและปลดล็อกหน้าซื้อคีย์ (หากมีบัญชีเก่าอยู่แล้ว สามารถกดเข้าสู่ระบบได้เลย)
+        บัญชีที่สมัครใหม่ต้องเติมเงินขั้นต่ำ <span class="minTopupVal">100</span> บาทเพื่อยืนยันตัวตนและเปิดใช้งานหน้าสั่งซื้อสินค้า
       </p>
     </div>
 
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between gap-2">
-        <h2 class="font-bold text-base">1. เติมเงินด้วยสลิปธนาคาร</h2>
+        <h2 class="font-bold text-base">1. เติมเงินผ่านสลิปธนาคาร</h2>
         <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
           ขั้นต่ำ <span class="minTopupVal">100</span>฿
         </span>
       </div>
       <p id="payInfo" class="text-sm text-slate-300 whitespace-pre-line"></p>
       <label class="block w-full text-center bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition">
-        เลือกรูปสลิปที่โอนแล้ว
+        อัปโหลดรูปภาพสลิปโอนเงิน
         <input id="slipFile" type="file" accept="image/*" class="hidden" onchange="uploadSlip(this)">
       </label>
-      <p class="text-xs text-slate-400">ยอดเติมขั้นต่ำ <span class="minTopupVal">100</span> บาท · ใช้สลิปที่มี QR Code ชัดเจน (ภายใน 24 ชม.)</p>
+      <p class="text-xs text-slate-400">ยอดเติมขั้นต่ำ <span class="minTopupVal">100</span> บาท · กรุณาใช้สลิปที่มี QR Code ชัดเจนและออกภายใน 24 ชั่วโมง</p>
     </div>
 
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <h2 class="font-bold text-base">2. เติมเงินผ่านซองอั่งเปา TrueMoney</h2>
         <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-          หักค่าธรรมเนียม 3%
+          ค่าธรรมเนียม 3%
         </span>
       </div>
       <p class="text-xs text-slate-400 leading-relaxed">
-        สร้างซองอั่งเปาแบบ <b>"แบ่งจำนวนเงินเท่ากัน"</b> และตั้งจำนวนคนรับ <b>1 คน</b> ยอดซองขั้นต่ำ <span class="minTopupVal">100</span> บาท (ระบบหักค่าธรรมเนียม 3% เช่น เติม 100฿ ได้รับ 97฿)
+        สร้างซองอั่งเปาแบบ <b>"แบ่งจำนวนเงินเท่ากัน"</b> จำนวนผู้รับ <b>1 คน</b> ยอดขั้นต่ำ <span class="minTopupVal">100</span> บาท ระบบจะหักค่าธรรมเนียม 3% ก่อนเพิ่มยอดเครดิตให้ในระบบ
       </p>
       <input id="angpaoLink" type="text" placeholder="วางลิงก์ซองอั่งเปา https://gift.truemoney.com/campaign/?v=..."
         class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-rose-500/70 outline-none rounded-xl px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
       <button id="angpaoBtn" onclick="redeemAngpao()" class="w-full bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold transition">
-        เติมเงินด้วยซองอั่งเปา (หัก 3%)
+        รับซองอั่งเปาและเติมเครดิต
       </button>
     </div>
 
     <details class="card rounded-2xl p-4">
-      <summary class="text-sm cursor-pointer text-slate-300">อัปโหลดสลิปไม่ได้? แจ้งโอนให้แอดมินตรวจสอบ (ขั้นต่ำ <span class="minTopupVal">100</span>฿)</summary>
+      <summary class="text-sm cursor-pointer text-slate-300">แจ้งโอนเงินให้ผู้ดูแลระบบตรวจสอบ (ขั้นต่ำ <span class="minTopupVal">100</span>฿)</summary>
       <div class="space-y-3 mt-3">
         <input id="tAmount" type="number" min="100" placeholder="จำนวนเงินที่โอน (ขั้นต่ำ 100 บาท)" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm">
-        <input id="tRef" placeholder="เลขอ้างอิง / เวลาที่โอน" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm">
-        <button onclick="sendTopup()" class="w-full bg-[#242033] hover:bg-[#2f2942] py-2.5 rounded-xl text-sm font-semibold transition">แจ้งโอนเงิน</button>
+        <input id="tRef" placeholder="เลขอ้างอิงหรือวันเวลาที่โอน" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm">
+        <button onclick="sendTopup()" class="w-full bg-[#242033] hover:bg-[#2f2942] py-2.5 rounded-xl text-sm font-semibold transition">ส่งข้อมูลการแจ้งโอน</button>
       </div>
     </details>
 
@@ -318,7 +318,7 @@
   <!-- หน้าประวัติ -->
   <section id="v-orders" class="hidden space-y-2.5"></section>
 
-  <!-- หน้าแอดมิน -->
+  <!-- หน้าผู้ดูแลระบบ -->
   <section id="v-admin" class="hidden space-y-2.5"></section>
 </main>
 
@@ -331,7 +331,7 @@
     </button>
     <button data-tab="shop" onclick="show('shop')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-rose-400 font-semibold transition">
       <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
-      <span>ซื้อคีย์</span>
+      <span>สั่งซื้อ</span>
     </button>
     <button data-tab="topup" onclick="requireAuth(() => show('topup'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400 transition">
       <svg class="ic w-4 h-4"><use href="#i-card"/></svg>
@@ -348,23 +348,23 @@
 <div id="modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
   <div class="card rounded-2xl p-5 w-full max-w-sm space-y-3">
     <h2 class="font-bold text-base">เข้าสู่ระบบ</h2>
-    <p class="text-xs text-slate-400">สำหรับผู้ที่มีชื่อผู้ใช้ในระบบอยู่แล้ว สามารถเข้าใช้งานได้ทันที</p>
+    <p class="text-xs text-slate-400">กรอกชื่อผู้ใช้และรหัสผ่านเพื่อเข้าใช้งานระบบ</p>
     <input id="uName" placeholder="ชื่อผู้ใช้" autocapitalize="none" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
     <input id="uPass" type="password" placeholder="รหัสผ่าน" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
     <p id="authErr" class="text-rose-400 text-sm"></p>
     <button onclick="doLogin()" class="w-full bg-rose-600 hover:bg-rose-500 py-2 rounded-xl text-sm font-semibold transition">เข้าสู่ระบบ</button>
     <button onclick="$('modal').classList.add('hidden'); openRegisterPage()" class="w-full bg-[#1b1824] hover:bg-[#252033] border border-[#2d273e] py-2 rounded-xl text-xs text-rose-300 transition">
-      ยังไม่มีบัญชี? ไปหน้าสมัครสมาชิก
+      ยังไม่มีบัญชี? สมัครสมาชิก
     </button>
-    <button id="modalCloseBtn" onclick="closeAuthModal()" class="w-full text-slate-400 text-sm pt-1">ปิด</button>
+    <button id="modalCloseBtn" onclick="closeAuthModal()" class="w-full text-slate-400 text-sm pt-1">ปิดหน้าต่าง</button>
   </div>
 </div>
 
-<!-- Quick Menu Modal -->
+<!-- Quick Menu Modal (ไม่มีปุ่มสมัครสมาชิกตามที่ต้องการ) -->
 <div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-start justify-start p-4">
   <div class="card rounded-2xl p-4 w-72 space-y-1.5 mt-12">
     <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#262334]">
-      <span class="font-bold text-sm">เมนูระบบ</span>
+      <span class="font-bold text-sm">เมนูนำทาง</span>
       <button onclick="$('menuModal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
     </div>
     <button onclick="$('menuModal').classList.add('hidden'); show('home')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
@@ -373,15 +373,11 @@
     </button>
     <button onclick="$('menuModal').classList.add('hidden'); show('shop')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
       <svg class="ic w-4 h-4 text-rose-400"><use href="#i-key"/></svg>
-      <span>ซื้อคีย์</span>
+      <span>สั่งซื้อสินค้า</span>
     </button>
     <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-card"/></svg>
-      <span>เติมเงิน</span>
-    </button>
-    <button onclick="$('menuModal').classList.add('hidden'); openRegisterPage()" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300 transition">
-      <svg class="ic w-4 h-4 text-rose-400"><use href="#i-user-plus"/></svg>
-      <span>สมัครสมาชิก</span>
+      <span>เติมเงินเข้าบัญชี</span>
     </button>
     <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('orders'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm transition">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-clock"/></svg>
@@ -389,7 +385,7 @@
     </button>
     <button id="adminMenuBtn" onclick="$('menuModal').classList.add('hidden'); show('admin')" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300 transition">
       <svg class="ic w-4 h-4 text-rose-400"><use href="#i-shield"/></svg>
-      <span>จัดการระบบ (แอดมิน)</span>
+      <span>จัดการระบบ (ผู้ดูแล)</span>
     </button>
   </div>
 </div>
@@ -418,7 +414,7 @@ function copyKeyText(txt) {
   const val = String(txt || '');
   if (!val) return;
   if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(val).then(() => flash('คัดลอกคีย์เรียบร้อยแล้ว')).catch(() => {});
+    navigator.clipboard.writeText(val).then(() => flash('คัดลอกข้อมูลเรียบร้อยแล้ว')).catch(() => {});
   }
 }
 
@@ -441,8 +437,8 @@ function lockShopDOM() {
   $('shopUnlockedWrap').classList.add('hidden');
   $('shopLockedCard').classList.remove('hidden');
   $('shopLockReason').textContent = !me
-    ? 'กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าซื้อคีย์'
-    : `บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`;
+    ? 'กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า'
+    : `บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชีก่อนเข้าใช้งานหน้าสั่งซื้อ`;
 }
 
 function unlockShopDOM() {
@@ -482,7 +478,7 @@ function enforceGuard(fromShopRequest = false) {
     ALL_VIEWS.forEach(k => $('v-' + k).classList.add('hidden'));
     drawTop();
     $('modal').classList.remove('hidden');
-    flash(fromShopRequest ? 'ต้องเข้าสู่ระบบก่อนเข้าหน้าสั่งซื้อ' : 'กรุณาเข้าสู่ระบบเพื่อใช้งาน');
+    flash(fromShopRequest ? 'กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า' : 'กรุณาเข้าสู่ระบบเพื่อใช้งาน');
     return false;
   }
   if (!canAccessShop()) {
@@ -491,7 +487,7 @@ function enforceGuard(fromShopRequest = false) {
     ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'topup'));
     drawTop();
     loadTopup();
-    flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`);
+    flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชีก่อนเข้าใช้งานหน้าสั่งซื้อ`);
     return false;
   }
   unlockShopDOM();
@@ -515,7 +511,7 @@ async function api(path, body) {
       body: body ? JSON.stringify(body) : undefined
     });
     return await r.json();
-  } catch { return { success: false, message: 'เชื่อมต่อไม่ได้' }; }
+  } catch { return { success: false, message: 'ไม่สามารถเชื่อมต่อระบบได้ กรุณาลองใหม่อีกครั้ง' }; }
 }
 
 function flash(t) {
@@ -554,7 +550,7 @@ function drawTop() {
     $('bal').textContent = '฿' + Number(me.balance || 0).toLocaleString();
     $('pkgBalance').textContent = '฿' + Number(me.balance || 0).toLocaleString();
   }
-  $('authBtn').textContent = me ? 'ออก (' + me.username + ')' : 'เข้าสู่ระบบ';
+  $('authBtn').textContent = me ? 'ออกจากระบบ (' + me.username + ')' : 'เข้าสู่ระบบ';
   $('firstTopupBanner').classList.toggle('hidden', !(me && !canAccessShop()));
   document.querySelectorAll('.minTopupVal').forEach(el => {
     el.textContent = minTopupAmount();
@@ -636,7 +632,7 @@ async function doRegisterPage() {
   await loadMe();
   if (!canAccessShop()) {
     show('topup');
-    flash(`สมัครสมาชิกสำเร็จ กรุณาเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัคร`);
+    flash(`สมัครสมาชิกสำเร็จ กรุณาเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชี`);
   } else {
     show('shop');
   }
@@ -645,7 +641,7 @@ async function doRegisterPage() {
 async function loadShop() {
   if (!enforceGuard(true)) return;
   if (!products.length) {
-    $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm">กำลังโหลดสินค้า...</p>';
+    $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm">กำลังโหลดรายการสินค้า...</p>';
   }
   const d = await api('products');
   if (d.needAuth) {
@@ -700,7 +696,7 @@ function renderCatalog() {
   $('secCount').textContent = `${filtered.length} รายการ`;
 
   if (!filtered.length) {
-    $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm py-6 text-center">ไม่พบสินค้าที่ค้นหา</p>';
+    $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm py-6 text-center">ไม่พบรายการสินค้าที่ค้นหา</p>';
     return;
   }
 
@@ -722,7 +718,7 @@ function renderCatalog() {
           </div>
         </div>
         <div class="px-3 pb-3 pt-1 flex items-end justify-between">
-          <span class="text-xs text-slate-400">เหลือ ${esc(p.stock)}</span>
+          <span class="text-xs text-slate-400">คงเหลือ ${esc(p.stock)}</span>
           <div class="text-right">
             <span class="block text-[10px] text-slate-400 leading-none">เริ่มต้น</span>
             <span class="text-base font-bold text-rose-400">฿${esc(p.startPrice)}</span>
@@ -747,9 +743,9 @@ function openProduct(prodId) {
   $('pkgBalance').textContent = '฿' + Number(me?.balance || 0).toLocaleString();
   $('pkgImg').src = p.image || FALLBACK_IMG;
   $('pkgImg').onerror = () => { $('pkgImg').src = FALLBACK_IMG; };
-  $('pkgTag').textContent = p.category || p.badge || 'KEY';
+  $('pkgTag').textContent = p.category || p.badge || 'PACKAGE';
   $('pkgTitle').textContent = p.name;
-  $('pkgDesc').textContent = p.description || 'เลือกแพ็กเกจและจำนวนคีย์ที่ต้องการ ระบบส่งคีย์ให้อัตโนมัติทันที';
+  $('pkgDesc').textContent = p.description || 'เลือกแพ็กเกจและจำนวนที่ต้องการ ระบบจะจัดส่งรายการให้ทันทีหลังทำรายการสำเร็จ';
 
   renderPackages();
   updateQtyUI();
@@ -771,7 +767,7 @@ function renderPackages() {
         class="text-left p-3.5 rounded-2xl border transition ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334] hover:border-rose-500/40'}">
         <div class="font-bold text-sm text-white">${esc(pk.label)}</div>
         <div class="mt-1.5 flex items-center justify-between text-xs">
-          <span class="text-slate-400">เหลือ ${esc(pk.stock)}</span>
+          <span class="text-slate-400">คงเหลือ ${esc(pk.stock)}</span>
           <span class="text-sm font-bold text-rose-400">฿${esc(pk.price)}</span>
         </div>
       </button>
@@ -810,7 +806,7 @@ function syncQtyInput() {
 function updateQtyUI() {
   $('qtyInput').value = qty;
   const stock = Number(selectedPkg?.stock ?? 0);
-  $('pkgStockHint').textContent = `คงเหลือในแพ็กเกจ: ${stock} คีย์`;
+  $('pkgStockHint').textContent = `คงเหลือในแพ็กเกจ: ${stock} รายการ`;
 
   document.querySelectorAll('.qbtn').forEach(b => {
     const v = Number(b.textContent.trim());
@@ -832,7 +828,7 @@ async function confirmBuy() {
 
   const unitPrice = Number(selectedPkg.price || 0);
   const total = unitPrice * qty;
-  if (!confirm(`ยืนยันซื้อ "${selectedProd.name}" แพ็กเกจ "${selectedPkg.label}" จำนวน ${qty} คีย์ รวม ฿${total.toLocaleString()}?`)) return;
+  if (!confirm(`ยืนยันสั่งซื้อ "${selectedProd.name}" แพ็กเกจ "${selectedPkg.label}" จำนวน ${qty} รายการ ยอดชำระ ฿${total.toLocaleString()}?`)) return;
 
   $('buyConfirmBtn').disabled = true;
   const d = await api('buy', {
@@ -853,13 +849,13 @@ async function confirmBuy() {
 
   if (d.success) {
     copyKeyText(d.order.key);
-    alert('สั่งซื้อสำเร็จ\nสินค้าของคุณ:\n' + d.order.key);
+    alert('ทำรายการสั่งซื้อสำเร็จ\nรายละเอียดสินค้า:\n' + d.order.key);
     await loadMe();
     drawTop();
     if (!canAccessShop()) return enforceGuard(true);
     await loadShop();
   } else {
-    flash(d.message);
+    flash(d.message || 'สั่งซื้อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
   }
 }
 
@@ -875,7 +871,7 @@ async function loadTopup() {
     <div class="card rounded-xl p-3 text-sm flex justify-between items-center gap-2">
       <div>
         <span class="font-semibold text-rose-300">+฿${esc(t.amount)}</span>
-        ${t.fee ? `<span class="text-xs text-slate-400"> (จากซอง ${esc(t.grossAmount)}฿ หัก 3%)</span>` : ''}
+        ${t.fee ? `<span class="text-xs text-slate-400"> (ยอดซอง ${esc(t.grossAmount)}฿ หัก 3%)</span>` : ''}
         <span class="block text-xs text-slate-500">${new Date(t.at).toLocaleString('th-TH')}</span>
       </div>
       ${statusBadge(t.status)}
@@ -905,17 +901,17 @@ async function readQR(file) {
 async function uploadSlip(input) {
   const f = input.files[0]; input.value = '';
   if (!f) return;
-  flash('กำลังตรวจสอบสลิป...');
+  flash('กำลังตรวจสอบข้อมูลสลิป...');
   let qr;
   try { qr = await readQR(f); } catch { qr = null; }
-  if (!qr) return flash('อ่าน QR บนสลิปไม่ได้ ลองใช้ภาพที่ชัดและเห็น QR ครบ หรือใช้แจ้งโอนให้แอดมิน');
+  if (!qr) return flash('ไม่สามารถอ่าน QR Code บนสลิปได้ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง');
   const d = await api('topup/slip', { qr });
   if (d.success) {
     const wasLocked = !canAccessShop();
     await loadMe();
     drawTop();
     if (wasLocked && canAccessShop()) {
-      alert('ยืนยันการสมัครและเติมเงินสำเร็จ +' + d.amount + ' บาท ปลดล็อกหน้าซื้อคีย์แล้ว');
+      alert('ยืนยันบัญชีและเติมเงินสำเร็จ +' + d.amount + ' บาท ระบบเปิดใช้งานหน้าสั่งซื้อสินค้าแล้ว');
       show('shop');
       return;
     }
@@ -926,9 +922,9 @@ async function uploadSlip(input) {
 
 async function redeemAngpao() {
   const link = String($('angpaoLink').value || '').trim();
-  if (!link) return flash('กรุณาวางลิงก์ซองอั่งเปาก่อน');
+  if (!link) return flash('กรุณาระบุลิงก์ซองอั่งเปาก่อนทำรายการ');
   $('angpaoBtn').disabled = true;
-  flash('กำลังตรวจสอบซองอั่งเปา...');
+  flash('กำลังตรวจสอบข้อมูลซองอั่งเปา...');
   const d = await api('topup/angpao', { link });
   $('angpaoBtn').disabled = false;
 
@@ -937,9 +933,9 @@ async function redeemAngpao() {
     const wasLocked = !canAccessShop();
     await loadMe();
     drawTop();
-    const summary = `เติมเงินซองอั่งเปาสำเร็จ ยอดซอง ${d.grossAmount} บาท (หักค่าธรรมเนียม 3% = ${d.fee} บาท) ได้รับเครดิต +${d.amount} บาท`;
+    const summary = `เติมเงินผ่านซองอั่งเปาสำเร็จ ยอดซอง ${d.grossAmount} บาท (ค่าธรรมเนียม 3% = ${d.fee} บาท) ได้รับเครดิต +${d.amount} บาท`;
     if (wasLocked && canAccessShop()) {
-      alert(summary + '\nยืนยันการสมัครเรียบร้อย ปลดล็อกหน้าซื้อคีย์แล้ว');
+      alert(summary + '\nยืนยันบัญชีเรียบร้อยแล้ว ระบบเปิดใช้งานหน้าสั่งซื้อสินค้า');
       show('shop');
       return;
     }
@@ -952,7 +948,7 @@ async function redeemAngpao() {
 
 async function sendTopup() {
   const d = await api('topup', { amount: $('tAmount').value, ref: $('tRef').value });
-  if (d.success) { $('tAmount').value = ''; $('tRef').value = ''; flash('ส่งแล้ว รอแอดมินตรวจสอบ'); loadTopup(); }
+  if (d.success) { $('tAmount').value = ''; $('tRef').value = ''; flash('ส่งข้อมูลการแจ้งโอนเรียบร้อยแล้ว กรุณารอผู้ดูแลระบบตรวจสอบ'); loadTopup(); }
   else flash(d.message);
 }
 
@@ -969,10 +965,10 @@ async function loadOrders() {
         <span class="text-xs text-slate-500">${new Date(o.at).toLocaleString('th-TH')}</span>
         <button onclick="copyKeyText(${JSON.stringify(String(o.key || ''))})" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-[#221d30] hover:bg-[#2d2740] text-rose-300 transition">
           <svg class="ic w-3.5 h-3.5"><use href="#i-copy"/></svg>
-          <span>คัดลอกคีย์</span>
+          <span>คัดลอก</span>
         </button>
       </div>
-    </div>`).join('') || '<p class="text-slate-400 text-sm">ยังไม่มีประวัติ</p>';
+    </div>`).join('') || '<p class="text-slate-400 text-sm">ยังไม่มีประวัติการสั่งซื้อ</p>';
 }
 
 async function loadAdmin() {
@@ -984,56 +980,56 @@ async function loadAdmin() {
 
   const verifyHtml = `
     <div class="card rounded-2xl p-4 space-y-3">
-      <h2 class="font-bold text-base">อนุมัติปลดล็อกเติมเงินขั้นต่ำรายคน</h2>
-      <p class="text-xs text-slate-400">ปลดล็อกบัญชีสมัครใหม่ให้เข้าหน้าซื้อคีย์ได้ทันทีโดยไม่ต้องเติมขั้นต่ำ หรือสั่งล็อกกลับเป็น pending</p>
+      <h2 class="font-bold text-base">อนุมัติปลดล็อกยอดเติมขั้นต่ำรายบุคคล</h2>
+      <p class="text-xs text-slate-400">เปิดสิทธิ์เข้าใช้งานหน้าสั่งซื้อให้บัญชีสมัครใหม่โดยไม่ต้องรอเติมขั้นต่ำ หรือปรับสถานะกลับเป็นรอการยืนยัน</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <input id="verUser" placeholder="ชื่อผู้ใช้ที่ต้องการปลดล็อก" autocapitalize="none"
+        <input id="verUser" placeholder="ระบุชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
         <select id="verAction" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-          <option value="unlock">อนุมัติปลดล็อก (verified)</option>
-          <option value="lock">ล็อกกลับให้ยืนยัน (pending)</option>
+          <option value="unlock">ปลดล็อกสิทธิ์การใช้งาน (verified)</option>
+          <option value="lock">ตั้งสถานะรอการยืนยัน (pending)</option>
         </select>
       </div>
-      <input id="verNote" placeholder="เหตุผล / หมายเหตุ (ไม่บังคับ)"
+      <input id="verNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
         class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
       <button id="verSubmitBtn" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl text-sm font-semibold transition">
-        บันทึกสถานะปลดล็อกรายคน
+        บันทึกสถานะบัญชี
       </button>
       <div class="space-y-1.5 pt-1">
-        <div class="text-xs font-semibold text-slate-300">ประวัติการปลดล็อก / ล็อกรายคนล่าสุด</div>
+        <div class="text-xs font-semibold text-slate-300">ประวัติการปรับสถานะบัญชีล่าสุด</div>
         ${(verifyRes.logs || []).map(v => `
           <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
             <div>
               <b class="text-slate-200">${esc(v.u)}</b>
               <span class="${v.action === 'unlock' ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
-                ${v.action === 'unlock' ? 'ปลดล็อกแล้ว' : 'ล็อกกลับ'}
+                ${v.action === 'unlock' ? 'ปลดล็อกแล้ว' : 'ตั้งเป็นรอการยืนยัน'}
               </span>
               <span class="text-slate-400"> (${esc(v.state)})</span>
               ${v.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(v.note)}</span>` : ''}
             </div>
             <span class="text-slate-500 shrink-0">${new Date(v.at).toLocaleString('th-TH')}</span>
           </div>
-        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปลดล็อกรายคน</p>'}
+        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปรับสถานะบัญชี</p>'}
       </div>
     </div>
   `;
 
   const formHtml = `
     <div class="card rounded-2xl p-4 space-y-3">
-      <h2 class="font-bold text-base">ปรับยอดเงินผู้ใช้</h2>
-      <p class="text-xs text-slate-400">ใส่เลขบวกเพื่อเพิ่มเงิน หรือใส่เครื่องหมายลบ (-) เพื่อหักเงิน หรือเลือก "ตั้งยอดคงเหลือใหม่"</p>
+      <h2 class="font-bold text-base">ปรับยอดเงินคงเหลือของผู้ใช้</h2>
+      <p class="text-xs text-slate-400">ระบุจำนวนเงินเป็นบวกเพื่อเพิ่มเครดิต ใส่เครื่องหมายลบ (-) เพื่อหักเครดิต หรือเลือกตั้งยอดคงเหลือใหม่</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <input id="admUser" placeholder="ชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
+        <input id="admUser" placeholder="ระบุชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
         <select id="admMode" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-          <option value="adjust">บวกเพิ่ม / หักออก (+/-)</option>
-          <option value="set">ตั้งยอดคงเหลือใหม่ (บาท)</option>
+          <option value="adjust">เพิ่มหรือลดยอดเงิน (+/-)</option>
+          <option value="set">กำหนดยอดเงินคงเหลือใหม่ (บาท)</option>
         </select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input id="admAmount" type="number" step="1" placeholder="จำนวนเงิน (เช่น 100 หรือ -50)"
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <input id="admNote" placeholder="หมายเหตุ (ไม่บังคับ)"
+        <input id="admNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
       </div>
       <button id="admBalBtn" onclick="submitAdminBalance()" class="w-full bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold transition">
@@ -1063,15 +1059,15 @@ async function loadAdmin() {
 
   const topupsHtml = `
     <div class="space-y-2">
-      <h3 class="font-bold text-sm px-1">รายการแจ้งเติมเงิน</h3>
+      <h3 class="font-bold text-sm px-1">รายการแจ้งโอนเงิน</h3>
       ${(topupRes.topups || []).map(t => `
         <div class="card rounded-xl p-3.5 text-sm space-y-2">
           <div class="flex justify-between items-center gap-2"><b>${esc(t.u)}</b><span class="flex items-center gap-2">฿${esc(t.amount)} ${statusBadge(t.status)}</span></div>
           <p class="text-slate-400 break-all">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
           ${t.status === 'pending' ? `<div class="flex gap-2">
-            <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-1.5 rounded-xl font-semibold transition">อนุมัติ</button>
-            <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 hover:bg-rose-500 py-1.5 rounded-xl font-semibold transition">ปฏิเสธ</button></div>` : ''}
-        </div>`).join('') || '<p class="text-slate-400 text-sm">ไม่มีรายการ</p>'}
+            <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-1.5 rounded-xl font-semibold transition">อนุมัติรายการ</button>
+            <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 hover:bg-rose-500 py-1.5 rounded-xl font-semibold transition">ปฏิเสธรักษา</button></div>` : ''}
+        </div>`).join('') || '<p class="text-slate-400 text-sm">ไม่มีรายการแจ้งโอนเงิน</p>'}
     </div>
   `;
 
@@ -1082,7 +1078,7 @@ async function submitAdminVerifyUnlock() {
   const username = String($('verUser').value || '').trim();
   const action = $('verAction').value;
   const note = String($('verNote').value || '').trim();
-  if (!username) return flash('กรอกชื่อผู้ใช้ที่ต้องการทำรายการ');
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการทำรายการ');
 
   $('verSubmitBtn').disabled = true;
   const d = await api('admin/verify-unlock', { username, action, note });
@@ -1096,8 +1092,8 @@ async function submitAdminVerifyUnlock() {
   }
   flash(
     d.action === 'unlock'
-      ? `ปลดล็อกการเติมเงินขั้นต่ำให้บัญชี ${d.username} แล้ว`
-      : `ล็อกบัญชี ${d.username} กลับให้ยืนยันการเติมเงินขั้นต่ำแล้ว`
+      ? `ปลดล็อกสิทธิ์การใช้งานให้บัญชี ${d.username} เรียบร้อยแล้ว`
+      : `ตั้งสถานะบัญชี ${d.username} เป็นรอการยืนยันเรียบร้อยแล้ว`
   );
   loadAdmin();
 }
@@ -1108,7 +1104,7 @@ async function submitAdminBalance() {
   const amount = Number($('admAmount').value);
   const note = String($('admNote').value || '').trim();
   if (!username || !Number.isFinite(amount)) {
-    return flash('กรอกชื่อผู้ใช้และจำนวนเงินให้ครบถ้วน');
+    return flash('กรุณากรอกชื่อผู้ใช้และจำนวนเงินให้ครบถ้วน');
   }
   $('admBalBtn').disabled = true;
   const d = await api('admin/balance', { username, mode, amount, note });
@@ -1120,7 +1116,7 @@ async function submitAdminBalance() {
     await loadMe();
     drawTop();
   }
-  flash(`ปรับยอดเงินของ ${d.username} สำเร็จ (คงเหลือ ฿${Number(d.balance).toLocaleString()})`);
+  flash(`ปรับยอดเงินของบัญชี ${d.username} สำเร็จ (ยอดคงเหลือ ฿${Number(d.balance).toLocaleString()})`);
   loadAdmin();
 }
 
@@ -1151,7 +1147,7 @@ window.addEventListener('popstate', () => {
     enforceGuard(wantsShop);
   } else if (!canAccessShop()) {
     show('topup');
-    if (wantsShop) flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`);
+    if (wantsShop) flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชีก่อนเข้าใช้งานหน้าสั่งซื้อ`);
   } else {
     show('shop');
   }
