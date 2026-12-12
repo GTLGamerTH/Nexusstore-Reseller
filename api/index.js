@@ -12,6 +12,7 @@ const DB_URL = E.KV_REST_API_URL || E.UPSTASH_REDIS_REST_URL;
 const DB_TOKEN = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
 const SECRET = E.SECRET || '';
 const MARGIN = Number(E.PROFIT_MARGIN) || 10;
+const RESELLER_MARGIN = Number(E.RESELLER_MARGIN) || 0;
 const ADMIN = (E.ADMIN_USER || '').toLowerCase();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
@@ -199,6 +200,84 @@ function extractKeysFromOrderResponse(payload) {
   return single ? [String(single)] : [];
 }
 
+async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '' }) {
+  const qty = Math.floor(Number(quantity || 1));
+  if (!(qty >= 1 && qty <= 50)) {
+    return { status: 400, body: { success: false, message: 'จำนวนคีย์ต้องอยู่ระหว่าง 1 - 50' } };
+  }
+
+  const lockKey = 'buylock:' + u;
+  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 15);
+  if (!acquired) {
+    return { status: 429, body: { success: false, message: 'กำลังทำรายการสั่งซื้ออยู่ รอสักครู่' } };
+  }
+
+  try {
+    const rawProds = await getProducts();
+    const p = rawProds.find(x => String(x.id) === String(productId));
+    if (!p) return { status: 404, body: { success: false, message: 'ไม่พบสินค้า' } };
+
+    const pkg = p.packages.find(x => String(x.id) === String(packageId)) || p.packages[0];
+    if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจ' } };
+    if (pkg.stock < qty) return { status: 400, body: { success: false, message: 'จำนวนคีย์ในแพ็กเกจไม่พอ' } };
+
+    const unitPrice = sourceLabel === 'API' ? Math.ceil(Number(pkg.price || 0) + RESELLER_MARGIN) : Number(pkg.price || 0);
+    const totalPrice = unitPrice * qty;
+    const left = await db('DECRBY', 'bal:' + u, totalPrice);
+    if (left < 0) {
+      await db('INCRBY', 'bal:' + u, totalPrice);
+      return { status: 402, body: { success: false, message: 'ยอดเงินไม่พอ กรุณาเติมเงิน' } };
+    }
+
+    try {
+      const keys = [];
+      for (let i = 0; i < qty; i++) {
+        const o = await supplier.post(P_ORDER, {
+          product_id: p.id,
+          package_id: pkg.id,
+          quantity: 1
+        });
+        const foundKeys = extractKeysFromOrderResponse(o.data);
+        if (!foundKeys.length) throw new Error('no key');
+        keys.push(...foundKeys);
+        if (keys.length >= qty) break;
+      }
+
+      const finalKeys = keys.slice(0, qty);
+      const order = {
+        id: crypto.randomUUID(),
+        name: `${p.name} (${pkg.label})${sourceLabel ? ` [${sourceLabel}]` : ''}`,
+        qty,
+        price: totalPrice,
+        key: finalKeys.join('\n'),
+        keys: finalKeys,
+        at: Date.now()
+      };
+      await db('LPUSH', 'orders:' + u, JSON.stringify(order));
+      return {
+        status: 200,
+        body: {
+          success: true,
+          order,
+          order_id: order.id,
+          product: p.name,
+          package: pkg.label,
+          quantity: qty,
+          price: totalPrice,
+          balance: left,
+          keys: finalKeys
+        }
+      };
+    } catch (e) {
+      await db('INCRBY', 'bal:' + u, totalPrice);
+      console.error('order error:', e.message);
+      return { status: 502, body: { success: false, message: 'สั่งซื้อไม่สำเร็จ คืนเงินให้แล้ว' } };
+    }
+  } finally {
+    await db('DEL', lockKey).catch(() => {});
+  }
+}
+
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
   try {
     res.json({ success: true, products: await getProducts() });
@@ -209,63 +288,14 @@ app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
 }));
 
 app.post('/api/buy', auth, requireShopAccess, h(async (req, res) => {
-  const u = req.user;
-  const qty = Math.floor(Number(req.body.quantity || 1));
-  if (!(qty >= 1 && qty <= 50))
-    return res.status(400).json({ success: false, message: 'จำนวนคีย์ต้องอยู่ระหว่าง 1 - 50' });
-
-  const lockKey = 'buylock:' + u;
-  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 15);
-  if (!acquired) {
-    return res.status(429).json({ success: false, message: 'กำลังทำรายการสั่งซื้ออยู่ รอสักครู่' });
-  }
-
-  try {
-    const p = (await getProducts()).find(x => String(x.id) === String(req.body.productId));
-    if (!p) return res.status(404).json({ success: false, message: 'ไม่พบสินค้า' });
-
-    const pkg = p.packages.find(x => String(x.id) === String(req.body.packageId)) || p.packages[0];
-    if (!pkg) return res.status(404).json({ success: false, message: 'ไม่พบแพ็กเกจ' });
-    if (pkg.stock < qty) return res.status(400).json({ success: false, message: 'จำนวนคีย์ในแพ็กเกจไม่พอ' });
-
-    const totalPrice = pkg.price * qty;
-    const left = await db('DECRBY', 'bal:' + u, totalPrice);
-    if (left < 0) {
-      await db('INCRBY', 'bal:' + u, totalPrice);
-      return res.status(402).json({ success: false, message: 'ยอดเงินไม่พอ กรุณาเติมเงิน' });
-    }
-
-    try {
-      const keys = [];
-      for (let i = 0; i < qty; i++) {
-        const payload = { product_id: p.id, package_id: pkg.id, quantity: 1 };
-        const o = await supplier.post(P_ORDER, payload);
-        const foundKeys = extractKeysFromOrderResponse(o.data);
-        if (!foundKeys.length) throw new Error('no key');
-        keys.push(...foundKeys);
-        if (keys.length >= qty) break;
-      }
-
-      const finalKeys = keys.slice(0, qty);
-      const order = {
-        id: crypto.randomUUID(),
-        name: `${p.name} (${pkg.label})`,
-        qty,
-        price: totalPrice,
-        key: finalKeys.join('\n'),
-        keys: finalKeys,
-        at: Date.now()
-      };
-      await db('LPUSH', 'orders:' + u, JSON.stringify(order));
-      res.json({ success: true, order, balance: left });
-    } catch (e) {
-      await db('INCRBY', 'bal:' + u, totalPrice);
-      console.error('order error:', e.message);
-      res.status(502).json({ success: false, message: 'สั่งซื้อไม่สำเร็จ คืนเงินให้แล้ว' });
-    }
-  } finally {
-    await db('DEL', lockKey).catch(() => {});
-  }
+  const result = await executePurchase({
+    u: req.user,
+    productId: req.body.productId,
+    packageId: req.body.packageId,
+    quantity: req.body.quantity,
+    sourceLabel: ''
+  });
+  res.status(result.status).json(result.body);
 }));
 
 app.get('/api/orders', auth, h(async (req, res) => {
@@ -490,6 +520,106 @@ app.get('/api/topups', auth, h(async (req, res) => {
   res.json({ success: true, topups: await listTopups('tl:' + req.user) });
 }));
 
+// ---------- Reseller / Customer API ----------
+function extractApiKey(req) {
+  const hKey = String(req.headers['x-api-key'] || '').trim();
+  if (hKey) return hKey;
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.startsWith('Bearer ')) return authHeader.slice(7).trim();
+  return '';
+}
+
+const apiKeyAuth = async (req, res, next) => {
+  try {
+    const key = extractApiKey(req);
+    if (!key) return res.status(401).json({ success: false, message: 'ต้องระบุ API Key' });
+    const u = await db('GET', 'apikey:' + key);
+    if (!u) return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
+    const access = await getUserAccess(u);
+    if (!access.unlocked) {
+      return res.status(403).json({
+        success: false,
+        message: `บัญชีนี้ต้องเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทเพื่อยืนยันก่อนใช้งาน API`
+      });
+    }
+    req.user = u;
+    req.apiKey = key;
+    req.balance = access.balance;
+    next();
+  } catch (e) {
+    console.error('apiKeyAuth error:', e.message);
+    res.status(500).json({ success: false, message: 'ตรวจสอบ API Key ขัดข้อง' });
+  }
+};
+
+function getResellerProducts(rawProducts) {
+  return rawProducts.map(p => ({
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    stock: p.stock,
+    packages: (p.packages || []).map(pk => ({
+      id: pk.id,
+      label: pk.label,
+      stock: pk.stock,
+      price: Math.ceil(Number(pk.price || 0) + RESELLER_MARGIN)
+    }))
+  }));
+}
+
+app.get('/api/my-api-key', auth, h(async (req, res) => {
+  const keys = await db('SMEMBERS', 'apikeys:' + req.user);
+  res.json({ success: true, keys: Array.isArray(keys) ? keys : [] });
+}));
+
+app.post('/api/my-api-key', auth, h(async (req, res) => {
+  const u = req.user;
+  const access = await getUserAccess(u);
+  if (!access.unlocked) {
+    return res.status(403).json({
+      success: false,
+      message: `ต้องยืนยันการสมัครด้วยการเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทก่อนสร้าง API Key`
+    });
+  }
+  const existing = await db('SMEMBERS', 'apikeys:' + u);
+  if (Array.isArray(existing) && existing.length >= 3) {
+    return res.status(400).json({ success: false, message: 'สร้าง API Key ได้สูงสุด 3 คีย์ต่อบัญชี' });
+  }
+  const newKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
+  await db('SET', 'apikey:' + newKey, u);
+  await db('SADD', 'apikeys:' + u, newKey);
+  res.json({ success: true, apiKey: newKey });
+}));
+
+app.delete('/api/my-api-key', auth, h(async (req, res) => {
+  const key = String(req.body?.apiKey || '').trim();
+  if (!key) return res.status(400).json({ success: false, message: 'ระบุ apiKey ที่ต้องการลบ' });
+  const owner = await db('GET', 'apikey:' + key);
+  if (owner !== req.user) {
+    return res.status(403).json({ success: false, message: 'ไม่พบ API Key ของบัญชีนี้' });
+  }
+  await db('DEL', 'apikey:' + key);
+  await db('SREM', 'apikeys:' + req.user, key);
+  res.json({ success: true });
+}));
+
+app.get('/api/v1/products', apiKeyAuth, h(async (req, res) => {
+  const list = getResellerProducts(await getProducts());
+  res.json({ success: true, products: list });
+}));
+
+app.post('/api/v1/order', apiKeyAuth, h(async (req, res) => {
+  const result = await executePurchase({
+    u: req.user,
+    productId: req.body.product_id ?? req.body.productId,
+    packageId: req.body.package_id ?? req.body.packageId,
+    quantity: req.body.quantity,
+    sourceLabel: 'API'
+  });
+  res.status(result.status).json(result.body);
+}));
+
+// ---------- เมนูแอดมิน ----------
 app.get('/api/admin/topups', auth, admin, h(async (req, res) => {
   res.json({ success: true, topups: await listTopups('tl:all') });
 }));
@@ -509,6 +639,123 @@ app.post('/api/admin/topup/:id', auth, admin, h(async (req, res) => {
     await markVerifiedIfQualified(t.u, t.grossAmount || t.amount);
   }
   res.json({ success: true });
+}));
+
+app.post('/api/admin/balance', auth, admin, h(async (req, res) => {
+  const targetUser = cleanUser(req.body.username);
+  const mode = String(req.body.mode || 'adjust').toLowerCase();
+  const rawAmount = Number(req.body.amount);
+
+  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
+    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  }
+  const exists = await db('GET', 'user:' + targetUser);
+  if (!exists) {
+    return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
+  }
+  if (!Number.isFinite(rawAmount) || Math.trunc(rawAmount) !== rawAmount || Math.abs(rawAmount) > 1000000) {
+    return res.status(400).json({ success: false, message: 'จำนวนเงินต้องเป็นจำนวนเต็ม (ไม่เกิน 1,000,000 บาท)' });
+  }
+
+  let newBalance = 0;
+  let delta = 0;
+
+  if (mode === 'set') {
+    if (rawAmount < 0) {
+      return res.status(400).json({ success: false, message: 'ยอดเงินคงเหลือต้องไม่ติดลบ' });
+    }
+    const current = Number(await db('GET', 'bal:' + targetUser)) || 0;
+    delta = rawAmount - current;
+    newBalance = rawAmount;
+    await db('SET', 'bal:' + targetUser, String(newBalance));
+  } else {
+    if (rawAmount === 0) {
+      return res.status(400).json({ success: false, message: 'ระบุจำนวนเงินที่ต้องการเพิ่มหรือลด (เช่น 100 หรือ -50)' });
+    }
+    delta = rawAmount;
+    newBalance = Number(await db('INCRBY', 'bal:' + targetUser, delta));
+    if (newBalance < 0) {
+      await db('INCRBY', 'bal:' + targetUser, -delta);
+      return res.status(400).json({ success: false, message: 'หักเงินเกินยอดคงเหลือของบัญชีนี้' });
+    }
+  }
+
+  const unlocked = await markVerifiedIfQualified(targetUser, Math.max(newBalance, delta));
+  const note = String(req.body.note || '').trim().slice(0, 100);
+  const logEntry = {
+    id: crypto.randomUUID(),
+    u: targetUser,
+    by: req.user,
+    mode,
+    delta,
+    balance: newBalance,
+    note,
+    at: Date.now()
+  };
+  await db('LPUSH', 'bal_logs:' + targetUser, JSON.stringify(logEntry));
+  await db('LPUSH', 'bal_logs:all', JSON.stringify(logEntry));
+
+  res.json({
+    success: true,
+    username: targetUser,
+    delta,
+    balance: newBalance,
+    unlocked
+  });
+}));
+
+app.get('/api/admin/balance-logs', auth, admin, h(async (req, res) => {
+  const rows = await db('LRANGE', 'bal_logs:all', 0, 29);
+  res.json({ success: true, logs: rows.map(JSON.parse) });
+}));
+
+app.post('/api/admin/verify-unlock', auth, admin, h(async (req, res) => {
+  const targetUser = cleanUser(req.body.username);
+  const action = String(req.body.action || 'unlock').toLowerCase();
+
+  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
+    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  }
+  const exists = await db('GET', 'user:' + targetUser);
+  if (!exists) {
+    return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
+  }
+  if (!['unlock', 'lock'].includes(action)) {
+    return res.status(400).json({ success: false, message: 'คำสั่งไม่ถูกต้อง (ใช้ unlock หรือ lock)' });
+  }
+
+  const nextState = action === 'lock' ? 'pending' : 'verified';
+  await db('SET', 'reg_verify:' + targetUser, nextState);
+
+  const balance = Number(await db('GET', 'bal:' + targetUser)) || 0;
+  const note = String(req.body.note || '').trim().slice(0, 100);
+  const logEntry = {
+    id: crypto.randomUUID(),
+    u: targetUser,
+    by: req.user,
+    action,
+    state: nextState,
+    balance,
+    note,
+    at: Date.now()
+  };
+  await db('LPUSH', 'verify_logs:' + targetUser, JSON.stringify(logEntry));
+  await db('LPUSH', 'verify_logs:all', JSON.stringify(logEntry));
+
+  res.json({
+    success: true,
+    username: targetUser,
+    action,
+    state: nextState,
+    unlocked: nextState === 'verified',
+    needsVerify: nextState !== 'verified',
+    balance
+  });
+}));
+
+app.get('/api/admin/verify-logs', auth, admin, h(async (req, res) => {
+  const rows = await db('LRANGE', 'verify_logs:all', 0, 29);
+  res.json({ success: true, logs: rows.map(JSON.parse) });
 }));
 
 if (require.main === module) {
