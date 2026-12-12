@@ -170,7 +170,15 @@ function normalizePackages(item, basePrice, baseStock) {
 
 async function getProducts() {
   const r = await supplier.get(P_PRODUCTS);
-  const raw = Array.isArray(r.data?.data) ? r.data.data : (Array.isArray(r.data) ? r.data : []);
+  const raw = Array.isArray(r.data?.data)
+    ? r.data.data
+    : Array.isArray(r.data?.products)
+      ? r.data.products
+      : Array.isArray(r.data?.items)
+        ? r.data.items
+        : Array.isArray(r.data)
+          ? r.data
+          : [];
   return raw.map((i, idx) => {
     const baseStock = i.stock ?? i.quantity ?? 99;
     const basePrice = Number(i.price ?? i.min_price ?? 0);
@@ -605,6 +613,14 @@ app.delete('/api/my-api-key', auth, h(async (req, res) => {
   await db('DEL', 'apikey:' + key);
   await db('SREM', 'apikeys:' + req.user, key);
   res.json({ success: true });
+}));
+
+app.get('/api/v1/balance', apiKeyAuth, h(async (req, res) => {
+  res.json({
+    success: true,
+    username: req.user,
+    balance: Number(req.balance) || 0
+  });
 }));
 
 app.get('/api/v1/products', apiKeyAuth, h(async (req, res) => {
