@@ -1,95 +1,171 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Digital Store - ระบบอัตโนมัติ</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NexusStore Reseller's</title>
+<script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
-  <nav class="bg-slate-900 border-b border-slate-800 px-6 py-4">
-    <h1 class="text-xl font-bold text-indigo-400">DIGITAL STORE</h1>
-  </nav>
+<nav class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+  <h1 class="font-bold text-indigo-400 text-sm sm:text-base">NEXUSSTORE RESELLER'S</h1>
+  <div class="flex items-center gap-3 text-sm">
+    <span id="bal" class="hidden text-emerald-400 font-semibold"></span>
+    <button id="authBtn" class="bg-indigo-600 px-3 py-1.5 rounded-lg" onclick="authClick()">เข้าสู่ระบบ</button>
+  </div>
+</nav>
 
-  <main class="max-w-4xl mx-auto p-6">
-    <h2 class="text-lg font-semibold mb-4">รายการสินค้า</h2>
-    <p id="notice" class="hidden text-yellow-400 text-sm mb-3"></p>
-    <div id="product-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <p class="text-slate-400">กำลังโหลดข้อมูล...</p>
+<div id="tabs" class="max-w-4xl mx-auto px-4 pt-4 flex gap-2 text-sm overflow-x-auto"></div>
+
+<main class="max-w-4xl mx-auto p-4">
+  <p id="msg" class="hidden mb-3 text-sm text-yellow-400"></p>
+  <section id="v-shop" class="grid md:grid-cols-2 gap-4"></section>
+  <section id="v-topup" class="hidden space-y-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+      <h2 class="font-semibold">เติมเงิน</h2>
+      <p id="payInfo" class="text-sm text-slate-300 whitespace-pre-line"></p>
+      <input id="tAmount" type="number" placeholder="จำนวนเงินที่โอน (บาท)" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
+      <input id="tRef" placeholder="เลขอ้างอิง / เวลาที่โอน" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
+      <button onclick="sendTopup()" class="w-full bg-indigo-600 py-2 rounded-lg text-sm">แจ้งโอนเงิน</button>
     </div>
-  </main>
+    <div id="topupList" class="space-y-2"></div>
+  </section>
+  <section id="v-orders" class="hidden space-y-2"></section>
+  <section id="v-admin" class="hidden space-y-2"></section>
+</main>
 
-  <script>
-    const list = document.getElementById('product-list');
-    const notice = document.getElementById('notice');
-    let isMock = false;
+<div id="modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 w-full max-w-sm space-y-3">
+    <h2 class="font-semibold">เข้าสู่ระบบ / สมัครสมาชิก</h2>
+    <input id="uName" placeholder="ชื่อผู้ใช้" autocapitalize="none" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
+    <input id="uPass" type="password" placeholder="รหัสผ่าน" class="w-full bg-slate-800 rounded-lg px-3 py-2 text-sm">
+    <p id="authErr" class="text-red-400 text-sm"></p>
+    <div class="flex gap-2">
+      <button onclick="doAuth('login')" class="flex-1 bg-indigo-600 py-2 rounded-lg text-sm">เข้าสู่ระบบ</button>
+      <button onclick="doAuth('register')" class="flex-1 bg-slate-700 py-2 rounded-lg text-sm">สมัคร</button>
+    </div>
+    <button onclick="$('modal').classList.add('hidden')" class="w-full text-slate-400 text-sm">ปิด</button>
+  </div>
+</div>
 
-    function esc(s) {
-      const d = document.createElement('div');
-      d.textContent = s;
-      return d.innerHTML;
-    }
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TABS = { shop: 'สินค้า', topup: 'เติมเงิน', orders: 'ประวัติ', admin: 'แอดมิน' };
+const ST = { pending: '⏳ รอตรวจสอบ', approved: '✅ สำเร็จ', rejected: '❌ ไม่อนุมัติ' };
+let token = localStorage.getItem('t') || '', me = null, cur = 'shop';
 
-    async function loadStore() {
-      try {
-        const res = await fetch('/api/products');
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const data = await res.json();
-        isMock = !!data.isMock;
-
-        if (isMock) {
-          notice.textContent = 'ระบบกำลังแสดงข้อมูลตัวอย่าง (เชื่อมต่อผู้ขายไม่ได้)';
-          notice.classList.remove('hidden');
-        }
-
-        list.innerHTML = data.products.map(p => `
-          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
-            <div>
-              <h3 class="font-semibold text-base">${esc(p.name)}</h3>
-              <p class="text-xs text-slate-400 mt-1">คงเหลือ: ${esc(p.stock)}</p>
-              <p class="text-xl font-bold text-indigo-400 my-3">${esc(p.price)} ฿</p>
-            </div>
-            <button data-id="${esc(p.id)}" data-name="${esc(p.name)}" data-price="${esc(p.price)}"
-              class="buy-btn w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg text-sm transition">
-              สั่งซื้อทันที
-            </button>
-          </div>
-        `).join('');
-      } catch (e) {
-        console.error(e);
-        list.innerHTML = '<p class="text-red-400">โหลดสินค้าไม่สำเร็จ กรุณาลองใหม่</p>';
-      }
-    }
-
-    list.addEventListener('click', e => {
-      const btn = e.target.closest('.buy-btn');
-      if (!btn) return;
-      buyProduct(btn.dataset.id, btn.dataset.name, btn.dataset.price);
+async function api(path, body) {
+  try {
+    const r = await fetch('/api/' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: body ? JSON.stringify(body) : undefined
     });
+    return await r.json();
+  } catch { return { success: false, message: 'เชื่อมต่อไม่ได้' }; }
+}
+function flash(t) { const m = $('msg'); m.textContent = t; m.classList.toggle('hidden', !t); }
 
-    async function buyProduct(id, name, price) {
-      if (isMock) return alert('ข้อมูลตัวอย่าง ไม่สามารถสั่งซื้อได้');
-      if (!confirm(`ยืนยันการซื้อ "${name}" ราคา ${price} บาท?`)) return;
+async function loadMe() {
+  if (!token) { me = null; return; }
+  const d = await api('me');
+  if (d.success) me = d; else { me = null; token = ''; localStorage.removeItem('t'); }
+}
+function drawTop() {
+  $('bal').classList.toggle('hidden', !me);
+  if (me) $('bal').textContent = '฿' + me.balance;
+  $('authBtn').textContent = me ? 'ออก (' + me.username + ')' : 'เข้าสู่ระบบ';
+  const ks = ['shop', ...(me ? ['topup', 'orders'] : []), ...(me?.admin ? ['admin'] : [])];
+  $('tabs').innerHTML = ks.map(k => `<button onclick="show('${k}')" class="px-3 py-1.5 rounded-lg whitespace-nowrap ${k === cur ? 'bg-indigo-600' : 'bg-slate-800'}">${TABS[k]}</button>`).join('');
+}
+function show(v) {
+  cur = v; flash('');
+  Object.keys(TABS).forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  drawTop();
+  ({ shop: loadShop, topup: loadTopup, orders: loadOrders, admin: loadAdmin })[v]();
+}
 
-      try {
-        const res = await fetch('/api/buy', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ productId: id })
-        });
-        const result = await res.json();
+function authClick() {
+  if (me) { token = ''; me = null; localStorage.removeItem('t'); show('shop'); }
+  else $('modal').classList.remove('hidden');
+}
+async function doAuth(mode) {
+  const d = await api(mode, { username: $('uName').value, password: $('uPass').value });
+  if (!d.success) { $('authErr').textContent = d.message; return; }
+  token = d.token; localStorage.setItem('t', token);
+  $('modal').classList.add('hidden'); $('authErr').textContent = '';
+  await loadMe(); show('shop');
+}
 
-        if (result.success) {
-          alert(`✅ ทำรายการสำเร็จ\nสินค้าของคุณคือ: ${result.order.key}`);
-        } else {
-          alert(`❌ ${result.message}`);
-        }
-      } catch (e) {
-        alert('❌ เชื่อมต่อไม่ได้ กรุณาลองใหม่');
-      }
-    }
+async function loadShop() {
+  $('v-shop').innerHTML = '<p class="text-slate-400">กำลังโหลด...</p>';
+  const d = await api('products');
+  if (!d.success) flash(d.message);
+  $('v-shop').innerHTML = d.products.length ? d.products.map(p => `
+    <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+      <div>
+        <h3 class="font-semibold">${esc(p.name)}</h3>
+        <p class="text-xs text-slate-400 mt-1">คงเหลือ: ${esc(p.stock)}</p>
+        <p class="text-xl font-bold text-indigo-400 my-3">${esc(p.price)} ฿</p>
+      </div>
+      <button data-id="${esc(p.id)}" data-name="${esc(p.name)}" data-price="${esc(p.price)}"
+        class="buy w-full bg-indigo-600 hover:bg-indigo-500 py-2 rounded-lg text-sm">ซื้อทันที</button>
+    </div>`).join('') : '<p class="text-slate-400">ยังไม่มีสินค้า</p>';
+}
+$('v-shop').addEventListener('click', async e => {
+  const b = e.target.closest('.buy'); if (!b) return;
+  if (!me) return $('modal').classList.remove('hidden');
+  if (!confirm(`ซื้อ "${b.dataset.name}" ราคา ${b.dataset.price} บาท?`)) return;
+  b.disabled = true;
+  const d = await api('buy', { productId: b.dataset.id });
+  b.disabled = false;
+  if (d.success) { alert('✅ สำเร็จ\nสินค้าของคุณ: ' + d.order.key); await loadMe(); drawTop(); }
+  else flash(d.message);
+});
 
-    loadStore();
-  </script>
+async function loadTopup() {
+  $('payInfo').textContent = me.payInfo || 'โอนเงินแล้วกรอกข้อมูลด้านล่าง';
+  const d = await api('topups');
+  $('topupList').innerHTML = (d.topups || []).map(t => `
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 text-sm flex justify-between">
+      <span>฿${esc(t.amount)} · ${new Date(t.at).toLocaleString('th-TH')}</span><span>${ST[t.status]}</span>
+    </div>`).join('');
+}
+async function sendTopup() {
+  const d = await api('topup', { amount: $('tAmount').value, ref: $('tRef').value });
+  if (d.success) { $('tAmount').value = ''; $('tRef').value = ''; flash('ส่งแล้ว รอแอดมินตรวจสอบ'); loadTopup(); }
+  else flash(d.message);
+}
+
+async function loadOrders() {
+  const d = await api('orders');
+  $('v-orders').innerHTML = (d.orders || []).map(o => `
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 text-sm">
+      <div class="flex justify-between"><b>${esc(o.name)}</b><span>฿${esc(o.price)}</span></div>
+      <p class="text-indigo-300 break-all mt-1">${esc(o.key)}</p>
+      <p class="text-xs text-slate-500">${new Date(o.at).toLocaleString('th-TH')}</p>
+    </div>`).join('') || '<p class="text-slate-400">ยังไม่มีประวัติ</p>';
+}
+
+async function loadAdmin() {
+  const d = await api('admin/topups');
+  $('v-admin').innerHTML = (d.topups || []).map(t => `
+    <div class="bg-slate-900 border border-slate-800 rounded-lg p-3 text-sm space-y-2">
+      <div class="flex justify-between"><b>${esc(t.u)}</b><span>฿${esc(t.amount)} · ${ST[t.status]}</span></div>
+      <p class="text-slate-400">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
+      ${t.status === 'pending' ? `<div class="flex gap-2">
+        <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 py-1.5 rounded-lg">อนุมัติ</button>
+        <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-red-600 py-1.5 rounded-lg">ปฏิเสธ</button></div>` : ''}
+    </div>`).join('') || '<p class="text-slate-400">ไม่มีรายการ</p>';
+}
+async function decide(id, action) {
+  const d = await api('admin/topup/' + id, { action });
+  if (!d.success) flash(d.message);
+  loadAdmin();
+}
+
+(async () => { await loadMe(); show('shop'); })();
+</script>
 </body>
-</html>
+  </html>
