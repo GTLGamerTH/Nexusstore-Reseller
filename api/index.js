@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const path = require('path');
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
 const E = process.env;
@@ -33,7 +33,7 @@ const supplier = axios.create({
     'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/1.0)',
     Accept: 'application/json'
   },
-  timeout: 10000
+  timeout: 12000
 });
 
 const h = fn => (req, res) =>
@@ -93,15 +93,46 @@ app.get('/api/me', auth, h(async (req, res) => {
   res.json({ success: true, username: req.user, balance, admin: req.user === ADMIN, payInfo: E.PAY_INFO || '' });
 }));
 
+function normalizePackages(item, basePrice, baseStock) {
+  const rawPkgs = item.packages || item.variants || item.options || item.plans;
+  if (Array.isArray(rawPkgs) && rawPkgs.length) {
+    return rawPkgs.map((pkg, idx) => ({
+      id: pkg.id ?? pkg.code ?? `${item.id}-pkg-${idx}`,
+      label: pkg.name || pkg.label || pkg.duration || `แพ็กเกจ ${idx + 1}`,
+      stock: Number(pkg.stock ?? pkg.qty ?? baseStock ?? 99),
+      price: Math.ceil(Number(pkg.price ?? basePrice) + MARGIN)
+    }));
+  }
+  return [{
+    id: item.id,
+    label: item.package_label || item.duration || 'มาตรฐาน',
+    stock: Number(baseStock ?? 99),
+    price: Math.ceil(Number(basePrice) + MARGIN)
+  }];
+}
+
 async function getProducts() {
   const r = await supplier.get(P_PRODUCTS);
-  const raw = r.data.data || r.data;
-  return raw.map(i => ({
-    id: i.id,
-    name: i.name,
-    stock: i.stock ?? 99,
-    price: Math.ceil(Number(i.price) + MARGIN)
-  }));
+  const raw = Array.isArray(r.data?.data) ? r.data.data : (Array.isArray(r.data) ? r.data : []);
+  return raw.map((i, idx) => {
+    const baseStock = i.stock ?? i.quantity ?? 99;
+    const basePrice = Number(i.price ?? i.min_price ?? 0);
+    const packages = normalizePackages(i, basePrice, baseStock);
+    const totalStock = packages.reduce((sum, pk) => sum + Math.max(0, Number(pk.stock) || 0), 0);
+    const minPrice = Math.min(...packages.map(pk => pk.price));
+    return {
+      id: i.id ?? idx,
+      name: i.name || 'สินค้าไม่มีชื่อ',
+      description: i.description || i.detail || i.subtitle || '',
+      image: i.image || i.thumbnail || i.cover || i.img || '',
+      badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
+      category: i.category || i.platform || 'ทั่วไป',
+      popular: Boolean(i.popular || i.is_popular || i.featured),
+      stock: totalStock,
+      startPrice: Number.isFinite(minPrice) ? minPrice : Math.ceil(basePrice + MARGIN),
+      packages
+    };
+  });
 }
 
 app.get('/api/products', h(async (req, res) => {
@@ -115,24 +146,50 @@ app.get('/api/products', h(async (req, res) => {
 
 app.post('/api/buy', auth, h(async (req, res) => {
   const u = req.user;
+  const qty = Math.floor(Number(req.body.quantity || 1));
+  if (!(qty >= 1 && qty <= 50))
+    return res.status(400).json({ success: false, message: 'จำนวนคีย์ต้องอยู่ระหว่าง 1 - 50' });
+
   const p = (await getProducts()).find(x => String(x.id) === String(req.body.productId));
   if (!p) return res.status(404).json({ success: false, message: 'ไม่พบสินค้า' });
-  if (p.stock <= 0) return res.status(400).json({ success: false, message: 'สินค้าหมด' });
 
-  const left = await db('DECRBY', 'bal:' + u, p.price);
+  const pkg = p.packages.find(x => String(x.id) === String(req.body.packageId)) || p.packages[0];
+  if (!pkg) return res.status(404).json({ success: false, message: 'ไม่พบแพ็กเกจ' });
+  if (pkg.stock < qty) return res.status(400).json({ success: false, message: 'จำนวนคีย์ในแพ็กเกจไม่พอ' });
+
+  const totalPrice = pkg.price * qty;
+  const left = await db('DECRBY', 'bal:' + u, totalPrice);
   if (left < 0) {
-    await db('INCRBY', 'bal:' + u, p.price);
+    await db('INCRBY', 'bal:' + u, totalPrice);
     return res.status(402).json({ success: false, message: 'ยอดเงินไม่พอ กรุณาเติมเงิน' });
   }
+
   try {
-    const o = await supplier.post(P_ORDER, { product_id: p.id, quantity: 1 });
-    const key = o.data.key || o.data.data?.key;
-    if (!key) throw new Error('no key');
-    const order = { id: crypto.randomUUID(), name: p.name, price: p.price, key, at: Date.now() };
+    const keys = [];
+    for (let i = 0; i < qty; i++) {
+      const payload = { product_id: p.id, package_id: pkg.id, quantity: 1 };
+      const o = await supplier.post(P_ORDER, payload);
+      const foundKeys = Array.isArray(o.data?.keys)
+        ? o.data.keys
+        : (o.data?.key || o.data?.data?.key ? [o.data.key || o.data.data.key] : []);
+      if (!foundKeys.length) throw new Error('no key');
+      keys.push(...foundKeys);
+      if (keys.length >= qty) break;
+    }
+
+    const order = {
+      id: crypto.randomUUID(),
+      name: `${p.name} (${pkg.label})`,
+      qty,
+      price: totalPrice,
+      key: keys.slice(0, qty).join('\n'),
+      keys: keys.slice(0, qty),
+      at: Date.now()
+    };
     await db('LPUSH', 'orders:' + u, JSON.stringify(order));
     res.json({ success: true, order, balance: left });
   } catch (e) {
-    await db('INCRBY', 'bal:' + u, p.price); // คืนเงิน
+    await db('INCRBY', 'bal:' + u, totalPrice);
     console.error('order error:', e.message);
     res.status(502).json({ success: false, message: 'สั่งซื้อไม่สำเร็จ คืนเงินให้แล้ว' });
   }
