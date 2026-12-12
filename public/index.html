@@ -212,7 +212,6 @@
       </p>
     </div>
 
-    <!-- ช่องทาง 1: อัปโหลดสลิปธนาคาร / พร้อมเพย์ -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <h2 class="font-bold text-base">1. เติมเงินด้วยสลิปธนาคาร (ฟรีค่าธรรมเนียม)</h2>
@@ -228,7 +227,6 @@
       <p class="text-xs text-slate-400">ยอดเติมขั้นต่ำ <span class="minTopupVal">100</span> บาท · ใช้สลิปที่มี QR Code ชัดเจน (ภายใน 24 ชม.)</p>
     </div>
 
-    <!-- ช่องทาง 2: ซองอั่งเปา TrueMoney Wallet -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <h2 class="font-bold text-base">2. เติมเงินผ่านซองอั่งเปา TrueMoney</h2>
@@ -246,7 +244,6 @@
       </button>
     </div>
 
-    <!-- ช่องทาง 3: แจ้งโอนแอดมิน -->
     <details class="card rounded-2xl p-4">
       <summary class="text-sm cursor-pointer text-slate-300">อัปโหลดสลิปไม่ได้? แจ้งโอนให้แอดมินตรวจสอบ (ขั้นต่ำ <span class="minTopupVal">100</span>฿)</summary>
       <div class="space-y-3 mt-3">
@@ -889,15 +886,152 @@ async function loadOrders() {
 }
 
 async function loadAdmin() {
-  const d = await api('admin/topups');
-  $('v-admin').innerHTML = (d.topups || []).map(t => `
-    <div class="card rounded-xl p-3.5 text-sm space-y-2">
-      <div class="flex justify-between"><b>${esc(t.u)}</b><span>฿${esc(t.amount)} · ${ST[t.status] || esc(t.status)}</span></div>
-      <p class="text-slate-400 break-all">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
-      ${t.status === 'pending' ? `<div class="flex gap-2">
-        <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 py-1.5 rounded-xl font-semibold">อนุมัติ</button>
-        <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 py-1.5 rounded-xl font-semibold">ปฏิเสธ</button></div>` : ''}
-    </div>`).join('') || '<p class="text-slate-400 text-sm">ไม่มีรายการ</p>';
+  const [topupRes, logRes, verifyRes] = await Promise.all([
+    api('admin/topups'),
+    api('admin/balance-logs'),
+    api('admin/verify-logs')
+  ]);
+
+  const verifyHtml = `
+    <div class="card rounded-2xl p-4 space-y-3">
+      <h2 class="font-bold text-base">อนุมัติปลดล็อกเติมเงินขั้นต่ำรายคน</h2>
+      <p class="text-xs text-slate-400">ปลดล็อกบัญชีสมัครใหม่ให้เข้าหน้าซื้อคีย์ได้ทันทีโดยไม่ต้องเติมขั้นต่ำ หรือสั่งล็อกกลับเป็น pending</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <input id="verUser" placeholder="ชื่อผู้ใช้ที่ต้องการปลดล็อก" autocapitalize="none"
+          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <select id="verAction" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          <option value="unlock">อนุมัติปลดล็อก (verified)</option>
+          <option value="lock">ล็อกกลับให้ยืนยัน (pending)</option>
+        </select>
+      </div>
+      <input id="verNote" placeholder="เหตุผล / หมายเหตุ (ไม่บังคับ)"
+        class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+      <button id="verSubmitBtn" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-xl text-sm font-semibold">
+        บันทึกสถานะปลดล็อกรายคน
+      </button>
+      <div class="space-y-1.5 pt-1">
+        <div class="text-xs font-semibold text-slate-300">ประวัติการปลดล็อก / ล็อกรายคนล่าสุด</div>
+        ${(verifyRes.logs || []).map(v => `
+          <div class="border-t border-[#262133] pt-2 text-xs flex justify-between items-center gap-2">
+            <div>
+              <b class="text-slate-200">${esc(v.u)}</b>
+              <span class="${v.action === 'unlock' ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
+                ${v.action === 'unlock' ? 'ปลดล็อกแล้ว' : 'ล็อกกลับ'}
+              </span>
+              <span class="text-slate-400"> (${esc(v.state)})</span>
+              ${v.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(v.note)}</span>` : ''}
+            </div>
+            <span class="text-slate-500 shrink-0">${new Date(v.at).toLocaleString('th-TH')}</span>
+          </div>
+        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปลดล็อกรายคน</p>'}
+      </div>
+    </div>
+  `;
+
+  const formHtml = `
+    <div class="card rounded-2xl p-4 space-y-3">
+      <h2 class="font-bold text-base">ปรับยอดเงินผู้ใช้</h2>
+      <p class="text-xs text-slate-400">ใส่เลขบวกเพื่อเพิ่มเงิน หรือใส่เครื่องหมายลบ (-) เพื่อหักเงิน หรือเลือก "ตั้งยอดคงเหลือใหม่"</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <input id="admUser" placeholder="ชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
+          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <select id="admMode" class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          <option value="adjust">บวกเพิ่ม / หักออก (+/-)</option>
+          <option value="set">ตั้งยอดคงเหลือใหม่ (บาท)</option>
+        </select>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <input id="admAmount" type="number" step="1" placeholder="จำนวนเงิน (เช่น 100 หรือ -50)"
+          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <input id="admNote" placeholder="หมายเหตุ (ไม่บังคับ)"
+          class="w-full bg-[#1f1c28] border border-[#2d273d] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+      </div>
+      <button id="admBalBtn" onclick="submitAdminBalance()" class="w-full bg-rose-600 hover:bg-rose-500 py-2.5 rounded-xl text-sm font-semibold">
+        บันทึกการปรับยอดเงิน
+      </button>
+    </div>
+  `;
+
+  const logsHtml = `
+    <div class="card rounded-2xl p-4 space-y-2">
+      <h3 class="font-bold text-sm">ประวัติการปรับยอดเงินล่าสุด</h3>
+      ${(logRes.logs || []).map(l => `
+        <div class="border-t border-[#262133] pt-2 text-xs flex justify-between items-center gap-2">
+          <div>
+            <b class="text-slate-200">${esc(l.u)}</b>
+            <span class="${Number(l.delta) >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
+              ${Number(l.delta) >= 0 ? '+' : ''}${esc(l.delta)}฿
+            </span>
+            <span class="text-slate-400"> → คงเหลือ ฿${esc(l.balance)}</span>
+            ${l.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(l.note)}</span>` : ''}
+          </div>
+          <span class="text-slate-500 shrink-0">${new Date(l.at).toLocaleString('th-TH')}</span>
+        </div>
+      `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปรับยอดเงิน</p>'}
+    </div>
+  `;
+
+  const topupsHtml = `
+    <div class="space-y-2">
+      <h3 class="font-bold text-sm px-1">รายการแจ้งเติมเงิน</h3>
+      ${(topupRes.topups || []).map(t => `
+        <div class="card rounded-xl p-3.5 text-sm space-y-2">
+          <div class="flex justify-between"><b>${esc(t.u)}</b><span>฿${esc(t.amount)} · ${ST[t.status] || esc(t.status)}</span></div>
+          <p class="text-slate-400 break-all">อ้างอิง: ${esc(t.ref)} · ${new Date(t.at).toLocaleString('th-TH')}</p>
+          ${t.status === 'pending' ? `<div class="flex gap-2">
+            <button onclick="decide('${esc(t.id)}','approve')" class="flex-1 bg-emerald-600 py-1.5 rounded-xl font-semibold">อนุมัติ</button>
+            <button onclick="decide('${esc(t.id)}','reject')" class="flex-1 bg-rose-600 py-1.5 rounded-xl font-semibold">ปฏิเสธ</button></div>` : ''}
+        </div>`).join('') || '<p class="text-slate-400 text-sm">ไม่มีรายการ</p>'}
+    </div>
+  `;
+
+  $('v-admin').innerHTML = verifyHtml + formHtml + topupsHtml + logsHtml;
+}
+
+async function submitAdminVerifyUnlock() {
+  const username = String($('verUser').value || '').trim();
+  const action = $('verAction').value;
+  const note = String($('verNote').value || '').trim();
+  if (!username) return flash('กรอกชื่อผู้ใช้ที่ต้องการทำรายการ');
+
+  $('verSubmitBtn').disabled = true;
+  const d = await api('admin/verify-unlock', { username, action, note });
+  $('verSubmitBtn').disabled = false;
+  if (!d.success) return flash(d.message);
+
+  $('verNote').value = '';
+  if (me && me.username === d.username) {
+    await loadMe();
+    drawTop();
+  }
+  flash(
+    d.action === 'unlock'
+      ? `✅ ปลดล็อกการเติมเงินขั้นต่ำให้บัญชี ${d.username} แล้ว`
+      : `🔒 ล็อกบัญชี ${d.username} กลับให้ยืนยันการเติมเงินขั้นต่ำแล้ว`
+  );
+  loadAdmin();
+}
+
+async function submitAdminBalance() {
+  const username = String($('admUser').value || '').trim();
+  const mode = $('admMode').value;
+  const amount = Number($('admAmount').value);
+  const note = String($('admNote').value || '').trim();
+  if (!username || !Number.isFinite(amount)) {
+    return flash('กรอกชื่อผู้ใช้และจำนวนเงินให้ครบถ้วน');
+  }
+  $('admBalBtn').disabled = true;
+  const d = await api('admin/balance', { username, mode, amount, note });
+  $('admBalBtn').disabled = false;
+  if (!d.success) return flash(d.message);
+  $('admAmount').value = '';
+  $('admNote').value = '';
+  if (me && me.username === d.username) {
+    await loadMe();
+    drawTop();
+  }
+  flash(`✅ ปรับยอดเงินของ ${d.username} สำเร็จ (คงเหลือ ฿${Number(d.balance).toLocaleString()})`);
+  loadAdmin();
 }
 
 async function decide(id, action) {
