@@ -42,7 +42,7 @@ const supplier = axios.create({
 const h = fn => (req, res) =>
   fn(req, res).catch(e => {
     console.error(e.message);
-    res.status(500).json({ success: false, message: 'ระบบขัดข้อง ลองใหม่อีกครั้ง' });
+    res.status(500).json({ success: false, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' });
   });
 
 const sign = s => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
@@ -59,11 +59,11 @@ const auth = (req, res, next) => {
     req.user = d.u;
     next();
   } catch {
-    res.status(401).json({ success: false, needAuth: true, message: 'กรุณาเข้าสู่ระบบก่อนเข้าใช้งาน' });
+    res.status(401).json({ success: false, needAuth: true, message: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
   }
 };
 const admin = (req, res, next) =>
-  ADMIN && req.user === ADMIN ? next() : res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์' });
+  ADMIN && req.user === ADMIN ? next() : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
 
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const cleanUser = v => String(v || '').toLowerCase().trim();
@@ -96,23 +96,23 @@ const requireShopAccess = async (req, res, next) => {
       needsVerify: access.needsVerify,
       balance: access.balance,
       minTopup: MIN_TOPUP,
-      message: `บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทเพื่อยืนยันการสมัครก่อนเข้าหน้าซื้อคีย์`
+      message: `บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทเพื่อยืนยันการสมัครก่อนเข้าใช้งานหน้าสั่งซื้อ`
     });
   } catch (e) {
     console.error(e.message);
-    res.status(500).json({ success: false, message: 'ระบบขัดข้อง ลองใหม่อีกครั้ง' });
+    res.status(500).json({ success: false, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' });
   }
 };
 
 app.post('/api/register', h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const pw = String(req.body.password || '');
-  if (!SECRET) return res.status(500).json({ success: false, message: 'ยังไม่ได้ตั้งค่า SECRET' });
+  if (!SECRET) return res.status(500).json({ success: false, message: 'ระบบยังไม่ได้ตั้งค่าความปลอดภัย' });
   if (!/^[a-z0-9_]{4,20}$/.test(u) || pw.length < 6)
-    return res.status(400).json({ success: false, message: 'ชื่อผู้ใช้ 4-20 ตัว (a-z 0-9 _) รหัสผ่านอย่างน้อย 6 ตัว' });
+    return res.status(400).json({ success: false, message: 'กรุณากรอกชื่อผู้ใช้ 4-20 ตัวอักษร (a-z, 0-9, _) และรหัสผ่านอย่างน้อย 6 ตัวอักษร' });
   const salt = crypto.randomBytes(16).toString('hex');
   const ok = await db('SETNX', 'user:' + u, JSON.stringify({ salt, hash: hashPw(pw, salt) }));
-  if (!ok) return res.status(409).json({ success: false, message: 'ชื่อนี้ถูกใช้แล้ว' });
+  if (!ok) return res.status(409).json({ success: false, message: 'ชื่อผู้ใช้นี้ถูกใช้งานแล้ว' });
 
   const isAdminUser = ADMIN && u === ADMIN;
   await db('SET', 'reg_verify:' + u, isAdminUser ? 'verified' : 'pending');
@@ -203,34 +203,33 @@ function extractKeysFromOrderResponse(payload) {
 async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '' }) {
   const qty = Math.floor(Number(quantity || 1));
   if (!(qty >= 1 && qty <= 50)) {
-    return { status: 400, body: { success: false, message: 'จำนวนคีย์ต้องอยู่ระหว่าง 1 - 50' } };
+    return { status: 400, body: { success: false, message: 'จำนวนสินค้าต้องอยู่ระหว่าง 1 ถึง 50 รายการ' } };
   }
 
   const lockKey = 'buylock:' + u;
   const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 15);
   if (!acquired) {
-    return { status: 429, body: { success: false, message: 'กำลังทำรายการสั่งซื้ออยู่ รอสักครู่' } };
+    return { status: 429, body: { success: false, message: 'กำลังดำเนินการสั่งซื้อ กรุณารอสักครู่' } };
   }
 
   try {
+    const currentBal = Number(await db('GET', 'bal:' + u)) || 0;
     const rawProds = await getProducts();
     const p = rawProds.find(x => String(x.id) === String(productId));
-    if (!p) return { status: 404, body: { success: false, message: 'ไม่พบสินค้า' } };
+    if (!p) return { status: 404, body: { success: false, message: 'ไม่พบรายการสินค้าที่เลือก' } };
 
     const pkg = p.packages.find(x => String(x.id) === String(packageId)) || p.packages[0];
-    if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจ' } };
-    if (pkg.stock < qty) return { status: 400, body: { success: false, message: 'จำนวนคีย์ในแพ็กเกจไม่พอ' } };
+    if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจที่เลือก' } };
+    if (pkg.stock < qty) return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
 
     const unitPrice = sourceLabel === 'API' ? Math.ceil(Number(pkg.price || 0) + RESELLER_MARGIN) : Number(pkg.price || 0);
     const totalPrice = unitPrice * qty;
-    const left = await db('DECRBY', 'bal:' + u, totalPrice);
-    if (left < 0) {
-      await db('INCRBY', 'bal:' + u, totalPrice);
-      return { status: 402, body: { success: false, message: 'ยอดเงินไม่พอ กรุณาเติมเงิน' } };
+    if (currentBal < totalPrice) {
+      return { status: 402, body: { success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' } };
     }
 
+    const keys = [];
     try {
-      const keys = [];
       for (let i = 0; i < qty; i++) {
         const o = await supplier.post(P_ORDER, {
           product_id: p.id,
@@ -238,41 +237,46 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
           quantity: 1
         });
         const foundKeys = extractKeysFromOrderResponse(o.data);
-        if (!foundKeys.length) throw new Error('no key');
+        if (!foundKeys.length) throw new Error('missing supplier key');
         keys.push(...foundKeys);
         if (keys.length >= qty) break;
       }
-
-      const finalKeys = keys.slice(0, qty);
-      const order = {
-        id: crypto.randomUUID(),
-        name: `${p.name} (${pkg.label})${sourceLabel ? ` [${sourceLabel}]` : ''}`,
-        qty,
-        price: totalPrice,
-        key: finalKeys.join('\n'),
-        keys: finalKeys,
-        at: Date.now()
-      };
-      await db('LPUSH', 'orders:' + u, JSON.stringify(order));
-      return {
-        status: 200,
-        body: {
-          success: true,
-          order,
-          order_id: order.id,
-          product: p.name,
-          package: pkg.label,
-          quantity: qty,
-          price: totalPrice,
-          balance: left,
-          keys: finalKeys
-        }
-      };
     } catch (e) {
-      await db('INCRBY', 'bal:' + u, totalPrice);
-      console.error('order error:', e.message);
-      return { status: 502, body: { success: false, message: 'สั่งซื้อไม่สำเร็จ คืนเงินให้แล้ว' } };
+      console.error('supplier order failed:', e.message);
+      return { status: 502, body: { success: false, message: 'สั่งซื้อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' } };
     }
+
+    const finalKeys = keys.slice(0, qty);
+    if (finalKeys.length < qty) {
+      return { status: 502, body: { success: false, message: 'สั่งซื้อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' } };
+    }
+
+    const left = Number(await db('DECRBY', 'bal:' + u, totalPrice));
+    const order = {
+      id: crypto.randomUUID(),
+      name: `${p.name} (${pkg.label})${sourceLabel ? ` [${sourceLabel}]` : ''}`,
+      qty,
+      price: totalPrice,
+      key: finalKeys.join('\n'),
+      keys: finalKeys,
+      at: Date.now()
+    };
+    await db('LPUSH', 'orders:' + u, JSON.stringify(order));
+
+    return {
+      status: 200,
+      body: {
+        success: true,
+        order,
+        order_id: order.id,
+        product: p.name,
+        package: pkg.label,
+        quantity: qty,
+        price: totalPrice,
+        balance: left,
+        keys: finalKeys
+      }
+    };
   } finally {
     await db('DEL', lockKey).catch(() => {});
   }
@@ -283,7 +287,7 @@ app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
     res.json({ success: true, products: await getProducts() });
   } catch (e) {
     console.error('supplier error:', e.message);
-    res.json({ success: false, message: 'ดึงสินค้าจากผู้ขายไม่ได้ในขณะนี้', products: [] });
+    res.json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', products: [] });
   }
 }));
 
@@ -324,13 +328,13 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   const u = req.user;
   const qr = String(req.body.qr || '').trim();
   if (!qr || qr.length > 600)
-    return res.status(400).json({ success: false, message: 'อ่าน QR บนสลิปไม่ได้' });
+    return res.status(400).json({ success: false, message: 'ไม่สามารถอ่านข้อมูล QR บนสลิปได้ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง' });
   if (!E.SLIP2GO_API_URL || !E.SLIP2GO_SECRET || !E.SLIP_ACCOUNT_NUMBER)
-    return res.status(500).json({ success: false, message: 'ระบบตรวจสลิปยังตั้งค่าไม่ครบ' });
+    return res.status(500).json({ success: false, message: 'ระบบตรวจสอบสลิปยังตั้งค่าไม่ครบถ้วน' });
 
   const n = await db('INCR', 'rl:' + u);
   if (n === 1) await db('EXPIRE', 'rl:' + u, 60);
-  if (n > 5) return res.status(429).json({ success: false, message: 'ลองบ่อยเกินไป รอสักครู่' });
+  if (n > 5) return res.status(429).json({ success: false, message: 'ทำรายการบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่อีกครั้ง' });
 
   const receiver = { accountNumber: E.SLIP_ACCOUNT_NUMBER };
   if (E.SLIP_ACCOUNT_TYPE) receiver.accountType = E.SLIP_ACCOUNT_TYPE;
@@ -345,24 +349,24 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     r = resp.data;
   } catch (e) {
     console.error('slip2go error:', e.message);
-    return res.status(502).json({ success: false, message: 'ระบบตรวจสลิปไม่ตอบสนอง ลองใหม่หรือใช้แจ้งโอนแบบเดิม' });
+    return res.status(502).json({ success: false, message: 'ระบบตรวจสอบสลิปขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง' });
   }
 
   console.log('slip2go:', r && r.code, r && r.message);
   const ok = r && ['200000', '200200'].includes(String(r.code)) && r.data;
   if (!ok)
-    return res.status(400).json({ success: false, message: 'สลิปไม่ผ่านการตรวจสอบ' + (r && r.message ? ' (' + r.message + ')' : '') });
+    return res.status(400).json({ success: false, message: 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' + (r && r.message ? ' (' + r.message + ')' : '') });
 
   const d = r.data;
   const amount = Math.floor(Number(d.amount));
   if (!(amount >= MIN_TOPUP && amount <= 50000))
     return res.status(400).json({ success: false, message: `ยอดเติมเงินขั้นต่ำ ${MIN_TOPUP} บาท (ยอดในสลิป ${amount} บาท)` });
   if (!d.dateTime || Date.now() - new Date(d.dateTime).getTime() > 864e5)
-    return res.status(400).json({ success: false, message: 'สลิปเก่าเกิน 24 ชั่วโมง' });
+    return res.status(400).json({ success: false, message: 'สลิปมีอายุเกิน 24 ชั่วโมง ไม่สามารถใช้งานได้' });
 
   const slipId = String(d.transRef || d.referenceId);
   const fresh = await db('SETNX', 'slip:' + slipId, u);
-  if (!fresh) return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้ไปแล้ว' });
+  if (!fresh) return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานในระบบแล้ว' });
 
   const balance = await db('INCRBY', 'bal:' + u, amount);
   const unlocked = await markVerifiedIfQualified(u, amount);
@@ -389,15 +393,15 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
   const phone = (E.TRUEMONEY_PHONE || '').trim();
   const customGateway = (E.ANGPAO_API_URL || '').trim();
   if (!phone && !customGateway)
-    return res.status(500).json({ success: false, message: 'ระบบซองอั่งเปายังไม่ได้ตั้งค่าเบอร์รับเงิน' });
+    return res.status(500).json({ success: false, message: 'ระบบรับซองอั่งเปายังไม่ได้ตั้งค่าเบอร์รับเงิน' });
 
   const code = extractVoucherCode(req.body.link);
   if (!code)
-    return res.status(400).json({ success: false, message: 'ลิงก์หรือรหัสซองอั่งเปาไม่ถูกต้อง' });
+    return res.status(400).json({ success: false, message: 'รูปแบบลิงก์หรือรหัสซองอั่งเปาไม่ถูกต้อง กรุณาตรวจสอบและลองใหม่อีกครั้ง' });
 
   const n = await db('INCR', 'rl:' + u);
   if (n === 1) await db('EXPIRE', 'rl:' + u, 60);
-  if (n > 5) return res.status(429).json({ success: false, message: 'ลองบ่อยเกินไป รอสักครู่' });
+  if (n > 5) return res.status(429).json({ success: false, message: 'ทำรายการบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่อีกครั้ง' });
 
   const used = await db('GET', 'angpao:' + code);
   if (used) return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
@@ -424,7 +428,7 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
       if (!ok) {
         return res.status(400).json({
           success: false,
-          message: body.message || body.reason || 'รับซองอั่งเปาไม่สำเร็จ'
+          message: body.message || body.reason || 'รับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
         });
       }
       rawAmount = Number(
@@ -453,23 +457,23 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
       const body = resp.data || {};
       if (body.status?.code !== 'SUCCESS') {
         const codeMsgMap = {
-          VOUCHER_OUT_OF_STOCK: 'ซองอั่งเปานี้ถูกกดรับหมดแล้ว',
+          VOUCHER_OUT_OF_STOCK: 'ซองอั่งเปานี้ถูกกดรับครบจำนวนแล้ว',
           VOUCHER_EXPIRED: 'ซองอั่งเปาหมดอายุแล้ว',
-          VOUCHER_NOT_FOUND: 'ไม่พบซองอั่งเปานี้',
-          CANNOT_GET_OWN_VOUCHER: 'ไม่สามารถรับซองของเบอร์ตัวเองได้',
+          VOUCHER_NOT_FOUND: 'ไม่พบข้อมูลซองอั่งเปานี้',
+          CANNOT_GET_OWN_VOUCHER: 'ไม่สามารถรับซองของเบอร์ผู้รับเงินได้',
           TARGET_USER_NOT_FOUND: 'ไม่พบเบอร์ผู้รับเงินในระบบ TrueMoney'
         };
         const errCode = body.status?.code || '';
         return res.status(400).json({
           success: false,
-          message: codeMsgMap[errCode] || body.status?.message || 'รับซองอั่งเปาไม่สำเร็จ (ตรวจสอบลิงก์หรือซองอาจถูกใช้แล้ว)'
+          message: codeMsgMap[errCode] || body.status?.message || 'รับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
         });
       }
       rawAmount = Number(body.data?.my_ticket?.amount_baht || body.data?.voucher?.redeemed_amount_baht || 0);
     }
   } catch (e) {
     console.error('angpao error:', e.message);
-    return res.status(502).json({ success: false, message: 'เชื่อมต่อระบบซองอั่งเปาไม่ได้ ลองใหม่อีกครั้ง' });
+    return res.status(502).json({ success: false, message: 'เชื่อมต่อระบบซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
   }
 
   const grossAmount = Math.floor(rawAmount);
@@ -478,7 +482,7 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
   if (!(grossAmount >= MIN_TOPUP && grossAmount <= 50000)) {
     return res.status(400).json({
       success: false,
-      message: `รับซองสำเร็จ (${grossAmount} บาท) แต่ยอดเติมเงินขั้นต่ำคือ ${MIN_TOPUP} บาท กรุณาติดต่อแอดมิน`
+      message: `ยอดในซอง ${grossAmount} บาท น้อยกว่าเกณฑ์เติมเงินขั้นต่ำ ${MIN_TOPUP} บาท กรุณาติดต่อผู้ดูแลระบบ`
     });
   }
 
@@ -508,7 +512,7 @@ app.post('/api/topup', auth, h(async (req, res) => {
   const amount = Math.floor(Number(req.body.amount));
   const ref = String(req.body.ref || '').slice(0, 100);
   if (!(amount >= MIN_TOPUP && amount <= 50000))
-    return res.status(400).json({ success: false, message: `ยอดเติม ${MIN_TOPUP} - 50,000 บาท` });
+    return res.status(400).json({ success: false, message: `ยอดเติมเงินต้องอยู่ระหว่าง ${MIN_TOPUP} ถึง 50,000 บาท` });
   const t = { id: crypto.randomUUID(), u: req.user, amount, ref, status: 'pending', at: Date.now() };
   await db('SET', 'topup:' + t.id, JSON.stringify(t));
   await db('LPUSH', 'tl:' + req.user, t.id);
@@ -532,14 +536,14 @@ function extractApiKey(req) {
 const apiKeyAuth = async (req, res, next) => {
   try {
     const key = extractApiKey(req);
-    if (!key) return res.status(401).json({ success: false, message: 'ต้องระบุ API Key' });
+    if (!key) return res.status(401).json({ success: false, message: 'กรุณาระบุ API Key' });
     const u = await db('GET', 'apikey:' + key);
     if (!u) return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
     const access = await getUserAccess(u);
     if (!access.unlocked) {
       return res.status(403).json({
         success: false,
-        message: `บัญชีนี้ต้องเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทเพื่อยืนยันก่อนใช้งาน API`
+        message: `บัญชีนี้ต้องเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทเพื่อยืนยันตัวตนก่อนใช้งาน API`
       });
     }
     req.user = u;
@@ -548,7 +552,7 @@ const apiKeyAuth = async (req, res, next) => {
     next();
   } catch (e) {
     console.error('apiKeyAuth error:', e.message);
-    res.status(500).json({ success: false, message: 'ตรวจสอบ API Key ขัดข้อง' });
+    res.status(500).json({ success: false, message: 'ตรวจสอบ API Key ขัดข้อง กรุณาลองใหม่อีกครั้ง' });
   }
 };
 
@@ -578,12 +582,12 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
   if (!access.unlocked) {
     return res.status(403).json({
       success: false,
-      message: `ต้องยืนยันการสมัครด้วยการเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทก่อนสร้าง API Key`
+      message: `กรุณายืนยันการสมัครด้วยการเติมเงินขั้นต่ำ ${MIN_TOPUP} บาทก่อนสร้าง API Key`
     });
   }
   const existing = await db('SMEMBERS', 'apikeys:' + u);
   if (Array.isArray(existing) && existing.length >= 3) {
-    return res.status(400).json({ success: false, message: 'สร้าง API Key ได้สูงสุด 3 คีย์ต่อบัญชี' });
+    return res.status(400).json({ success: false, message: 'สามารถสร้าง API Key ได้สูงสุด 3 รายการต่อบัญชี' });
   }
   const newKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
   await db('SET', 'apikey:' + newKey, u);
@@ -593,7 +597,7 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
 
 app.delete('/api/my-api-key', auth, h(async (req, res) => {
   const key = String(req.body?.apiKey || '').trim();
-  if (!key) return res.status(400).json({ success: false, message: 'ระบุ apiKey ที่ต้องการลบ' });
+  if (!key) return res.status(400).json({ success: false, message: 'กรุณาระบุ API Key ที่ต้องการยกเลิก' });
   const owner = await db('GET', 'apikey:' + key);
   if (owner !== req.user) {
     return res.status(403).json({ success: false, message: 'ไม่พบ API Key ของบัญชีนี้' });
@@ -627,9 +631,9 @@ app.get('/api/admin/topups', auth, admin, h(async (req, res) => {
 app.post('/api/admin/topup/:id', auth, admin, h(async (req, res) => {
   const id = req.params.id;
   const got = await db('SETNX', 'lock:' + id, '1');
-  if (!got) return res.json({ success: false, message: 'รายการนี้ดำเนินการไปแล้ว' });
+  if (!got) return res.json({ success: false, message: 'รายการนี้ถูกดำเนินการไปแล้ว' });
   const raw = await db('GET', 'topup:' + id);
-  if (!raw) return res.status(404).json({ success: false, message: 'ไม่พบรายการ' });
+  if (!raw) return res.status(404).json({ success: false, message: 'ไม่พบรายการแจ้งโอนนี้' });
   const t = JSON.parse(raw);
   const ok = req.body.action === 'approve';
   t.status = ok ? 'approved' : 'rejected';
@@ -654,7 +658,7 @@ app.post('/api/admin/balance', auth, admin, h(async (req, res) => {
     return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
   }
   if (!Number.isFinite(rawAmount) || Math.trunc(rawAmount) !== rawAmount || Math.abs(rawAmount) > 1000000) {
-    return res.status(400).json({ success: false, message: 'จำนวนเงินต้องเป็นจำนวนเต็ม (ไม่เกิน 1,000,000 บาท)' });
+    return res.status(400).json({ success: false, message: 'จำนวนเงินต้องเป็นจำนวนเต็ม และไม่เกิน 1,000,000 บาท' });
   }
 
   let newBalance = 0;
@@ -670,13 +674,13 @@ app.post('/api/admin/balance', auth, admin, h(async (req, res) => {
     await db('SET', 'bal:' + targetUser, String(newBalance));
   } else {
     if (rawAmount === 0) {
-      return res.status(400).json({ success: false, message: 'ระบุจำนวนเงินที่ต้องการเพิ่มหรือลด (เช่น 100 หรือ -50)' });
+      return res.status(400).json({ success: false, message: 'กรุณาระบุจำนวนเงินที่ต้องการเพิ่มหรือลด' });
     }
     delta = rawAmount;
     newBalance = Number(await db('INCRBY', 'bal:' + targetUser, delta));
     if (newBalance < 0) {
       await db('INCRBY', 'bal:' + targetUser, -delta);
-      return res.status(400).json({ success: false, message: 'หักเงินเกินยอดคงเหลือของบัญชีนี้' });
+      return res.status(400).json({ success: false, message: 'ไม่สามารถหักยอดเงินเกินยอดคงเหลือของบัญชีนี้ได้' });
     }
   }
 
@@ -721,7 +725,7 @@ app.post('/api/admin/verify-unlock', auth, admin, h(async (req, res) => {
     return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
   }
   if (!['unlock', 'lock'].includes(action)) {
-    return res.status(400).json({ success: false, message: 'คำสั่งไม่ถูกต้อง (ใช้ unlock หรือ lock)' });
+    return res.status(400).json({ success: false, message: 'คำสั่งไม่ถูกต้อง กรุณาระบุ unlock หรือ lock' });
   }
 
   const nextState = action === 'lock' ? 'pending' : 'verified';
