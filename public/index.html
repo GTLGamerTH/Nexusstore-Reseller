@@ -150,7 +150,7 @@
       <button id="regNavBtn" onclick="openRegisterPage()" class="bg-[#1b1726] hover:bg-[#252033] border border-[#2f2940] text-rose-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition">
         สมัครสมาชิก
       </button>
-      <button id="authBtn" onclick="authClick()" class="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition">
+      <button id="loginNavBtn" onclick="openLoginModal()" class="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition">
         เข้าสู่ระบบ
       </button>
     </div>
@@ -458,7 +458,7 @@
   </div>
 </div>
 
-<!-- Quick Menu Modal -->
+<!-- Quick Menu Modal (ขีด 3 ขีด) -->
 <div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-start justify-start p-4">
   <div class="card view-enter rounded-2xl p-4 w-72 space-y-1.5 mt-12">
     <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#262334]">
@@ -485,6 +485,11 @@
       <svg class="ic w-4 h-4 text-rose-400"><use href="#i-shield"/></svg>
       <span>จัดการระบบ (ผู้ดูแล)</span>
     </button>
+    <div id="menuLogoutWrap" class="hidden pt-1.5 mt-1 border-t border-[#262334]">
+      <button onclick="$('menuModal').classList.add('hidden'); logoutUser()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/35 text-rose-300 text-sm font-semibold transition">
+        <span id="menuLogoutText">ออกจากระบบ</span>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -632,15 +637,11 @@ function closeAuthModal() {
 async function api(path, body, methodOverride) {
   try {
     const method = methodOverride || (body ? 'POST' : 'GET');
-    const url = method === 'DELETE' && body?.apiKey
-      ? `/api/${path}?apiKey=${encodeURIComponent(body.apiKey)}`
-      : `/api/${path}`;
-    const r = await fetch(url, {
+    const r = await fetch('/api/' + path, {
       method,
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + token,
-        ...(method === 'DELETE' && body?.apiKey ? { 'x-target-api-key': body.apiKey } : {})
+        Authorization: 'Bearer ' + token
       },
       body: body ? JSON.stringify(body) : undefined
     });
@@ -661,7 +662,19 @@ function requireAuth(fn) {
 
 function openQuickMenu() {
   $('adminMenuBtn').classList.toggle('hidden', !me?.admin);
+  $('menuLogoutWrap').classList.toggle('hidden', !me);
+  if (me) {
+    $('menuLogoutText').textContent = `ออกจากระบบ (${me.username})`;
+  }
   $('menuModal').classList.remove('hidden');
+}
+
+function logoutUser() {
+  token = ''; me = null;
+  localStorage.removeItem('t');
+  lockShopDOM();
+  drawTop();
+  enforceGuard(false);
 }
 
 async function loadMe() {
@@ -680,11 +693,11 @@ function drawTop() {
   $('balBtn').classList.toggle('hidden', !me);
   $('balBtn').classList.toggle('flex', Boolean(me));
   $('regNavBtn').classList.toggle('hidden', Boolean(me));
+  $('loginNavBtn').classList.toggle('hidden', Boolean(me));
   if (me) {
     $('bal').textContent = '฿' + Number(me.balance || 0).toLocaleString();
     $('pkgBalance').textContent = '฿' + Number(me.balance || 0).toLocaleString();
   }
-  $('authBtn').textContent = me ? 'ออกจากระบบ (' + me.username + ')' : 'เข้าสู่ระบบ';
   $('firstTopupBanner').classList.toggle('hidden', !(me && !canAccessShop()));
   document.querySelectorAll('.minTopupVal').forEach(el => {
     el.textContent = minTopupAmount();
@@ -727,18 +740,6 @@ function show(v) {
     loadOrders();
   } else if (v === 'admin') {
     loadAdmin();
-  }
-}
-
-function authClick() {
-  if (me) {
-    token = ''; me = null;
-    localStorage.removeItem('t');
-    lockShopDOM();
-    drawTop();
-    enforceGuard(false);
-  } else {
-    $('modal').classList.remove('hidden');
   }
 }
 
@@ -1126,10 +1127,7 @@ function renderResellerKeys() {
   box.innerHTML = resellerKeys.map(k => `
     <div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
       <code class="text-rose-200 break-all">${esc(k)}</code>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" onclick="copyKeyText(${JSON.stringify(String(k))})" class="px-2.5 py-1 rounded-lg bg-[#241f33] hover:bg-[#2e2842] text-rose-300 font-medium transition">คัดลอก</button>
-        <button type="button" onclick="revokeResellerApiKey(${JSON.stringify(String(k))})" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-medium transition">ยกเลิก</button>
-      </div>
+      <button type="button" onclick="copyKeyText(${JSON.stringify(String(k))})" class="px-2.5 py-1 rounded-lg bg-[#241f33] hover:bg-[#2e2842] text-rose-300 font-medium shrink-0 transition">คัดลอก</button>
     </div>
   `).join('');
 }
@@ -1141,14 +1139,6 @@ async function createResellerApiKey() {
   if (!d.success) return flash(d.message);
   if (d.apiKey) copyKeyText(d.apiKey);
   flash('สร้าง API Key สำหรับตัวแทนเรียบร้อยแล้ว');
-  await loadOrders();
-}
-
-async function revokeResellerApiKey(apiKey) {
-  if (!confirm('ยืนยันยกเลิก API Key นี้?')) return;
-  const d = await api('my-api-key', { apiKey }, 'DELETE');
-  if (!d.success) return flash(d.message);
-  flash('ยกเลิก API Key เรียบร้อยแล้ว');
   await loadOrders();
 }
 
@@ -1202,6 +1192,20 @@ async function loadAdmin() {
   const usersArr = overRes.users || [];
   const allOrdersArr = overRes.orders || [];
   const totalSales = allOrdersArr.reduce((s, o) => s + (Number(o.price) || 0), 0);
+
+  const clearTokenHtml = `
+    <div class="card rounded-2xl p-4 space-y-3">
+      <h2 class="font-bold text-base">ล้าง Token / API Key เฉพาะบุคคล</h2>
+      <p class="text-xs text-slate-400">กรอกชื่อผู้ใช้แล้วกดปุ่มเพื่อล้าง API Key ของคนนั้นออกทั้งหมด (ประวัติการสั่งซื้อไม่ถูกลบ)</p>
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <input id="clrTokenUser" placeholder="ระบุชื่อผู้ใช้ที่ต้องการล้าง Token (เช่น gujae)" autocapitalize="none"
+          class="flex-1 bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <button id="clrTokenBtn" onclick="submitAdminClearTokens()" class="bg-rose-600 hover:bg-rose-500 px-4 py-2 rounded-xl text-sm font-semibold shrink-0 transition">
+          ล้าง Token เฉพาะคนนี้
+        </button>
+      </div>
+    </div>
+  `;
 
   const overviewHtml = `
     <div class="grid grid-cols-3 gap-2.5">
@@ -1355,7 +1359,22 @@ async function loadAdmin() {
     </div>
   `;
 
-  $('v-admin').innerHTML = overviewHtml + verifyHtml + formHtml + topupsHtml + logsHtml;
+  $('v-admin').innerHTML = clearTokenHtml + overviewHtml + verifyHtml + formHtml + topupsHtml + logsHtml;
+}
+
+async function submitAdminClearTokens() {
+  const username = String($('clrTokenUser').value || '').trim();
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการล้าง Token');
+  if (!confirm(`ยืนยันล้าง Token / API Key ของ "${username}" ออกทั้งหมด? ประวัติการสั่งซื้อจะไม่ถูกลบ`)) return;
+
+  $('clrTokenBtn').disabled = true;
+  const d = await api('admin/clear-tokens', { username });
+  $('clrTokenBtn').disabled = false;
+  if (!d.success) return flash(d.message);
+
+  $('clrTokenUser').value = '';
+  flash(`ล้าง Token ของบัญชี ${d.username} เรียบร้อยแล้ว (${d.clearedCount} คีย์) โดยประวัติการสั่งซื้อยังอยู่ครบ`);
+  loadAdmin();
 }
 
 async function submitAdminVerifyUnlock() {
