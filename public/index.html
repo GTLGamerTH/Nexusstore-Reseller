@@ -88,80 +88,27 @@
 </head>
 <body class="min-h-screen antialiased">
 
-<!-- SVG Sprite -->
 <svg class="hidden" aria-hidden="true">
-  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-    <path d="M4 7h16M4 12h16M4 17h16"/>
-  </symbol>
-  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>
-    <path d="M16 12h5v4h-5a2 2 0 0 1 0-4z"/>
-  </symbol>
-  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/>
-  </symbol>
-  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="7.5" cy="15.5" r="4.5"/>
-    <path d="m11 12 10-10M17 6l3 3M14 9l3 3"/>
-  </symbol>
-  <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="2" y="5" width="20" height="14" rx="2.5"/>
-    <path d="M2 10h20M6 15h4"/>
-  </symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="12" cy="12" r="9"/>
-    <path d="M12 7v5l3 2"/>
-  </symbol>
-  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="9" cy="20" r="1.5"/>
-    <circle cx="18" cy="20" r="1.5"/>
-    <path d="M2 3h3l2.2 11.5a2 2 0 0 0 2 1.5h8.8a2 2 0 0 0 2-1.6L22 7H6"/>
-  </symbol>
-  <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M6 7h12l1 13H5L6 7z"/>
-    <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
-  </symbol>
-  <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/>
-    <path d="M7 6H4a2 2 0 0 0 0 4h3M17 6h3a2 2 0 0 1 0 4h-3"/>
-  </symbol>
-  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
-    <circle cx="12" cy="12" r="3"/>
-  </symbol>
-  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-    <circle cx="11" cy="11" r="7"/>
-    <path d="m20 20-3.5-3.5"/>
-  </symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="4" y="11" width="16" height="10" rx="2"/>
-    <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
-  </symbol>
-  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 3 4 6.5v5.5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6.5L12 3z"/>
-    <path d="m9 12 2 2 4-4"/>
-  </symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="9" y="9" width="11" height="11" rx="2"/>
-    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-  </symbol>
-  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m5 13 4 4L19 7"/>
-  </symbol>
-  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>
-  </symbol>
-  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="12" cy="8" r="4"/>
-    <path d="M4 20a8 8 0 0 1 16 0"/>
-  </symbol>
-  <symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="3" y="8" width="18" height="13" rx="2"/>
-    <path d="M12 8v13M3 12h18M12 8a3 3 0 0 1-3-3 2 2 0 0 1 3 0 2 2 0 0 1 3 0 3 3 0 0 1-3 3z"/>
-  </symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><path d="M16 12h5v4h-5a2 2 0 0 1 0-4z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 10-10M17 6l3 3M14 9l3 3"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.2 11.5a2 2 0 0 0 2 1.5h8.8a2 2 0 0 0 2-1.6L22 7H6"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a2 2 0 0 0 0 4h3M17 6h3a2 2 0 0 1 0 4h-3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6.5v5.5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6.5L12 3z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8a3 3 0 0 1-3-3 2 2 0 0 1 3 0 2 2 0 0 1 3 0 3 3 0 0 1-3 3z"/></symbol>
 </svg>
 
-<!-- Top Navbar -->
 <header class="sticky top-0 z-30 bg-[#0e0c13] border-b border-[#262235]">
   <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
@@ -188,7 +135,6 @@
   </div>
 </header>
 
-<!-- Main Container -->
 <main class="max-w-3xl mx-auto px-4 pt-6">
   <div id="msg" class="hidden view-enter mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-sm text-rose-200"></div>
 
@@ -201,7 +147,6 @@
         <h1 class="text-2xl font-bold tracking-tight text-white pt-1">nexusstorereseller</h1>
         <p class="text-sm text-slate-400">เข้าสู่ระบบตัวแทนจำหน่าย</p>
       </div>
-
       <div class="card rounded-2xl p-5 space-y-3.5">
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-user"/></svg>
@@ -236,7 +181,6 @@
         <h1 class="text-2xl font-bold tracking-tight text-white pt-1">nexusstorereseller</h1>
         <p class="text-sm text-slate-400">สมัครเป็นตัวแทนจำหน่าย</p>
       </div>
-
       <div class="card rounded-2xl p-5 space-y-3.5">
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-user"/></svg>
@@ -258,21 +202,17 @@
           <input id="rVoucher" placeholder="วางลิงก์ซอง TrueMoney" autocapitalize="none"
             class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
-
         <div class="bg-[#171420] border border-[#262135] rounded-xl p-3.5 text-xs text-slate-300 space-y-1.5 leading-relaxed">
           <p class="font-semibold text-white">เงินยืนยันตัวตน ฿<span class="minTopupVal">100</span> จ่ายด้วยซอง TrueMoney</p>
           <p><b class="text-white">ไม่เสียเงิน</b> — เงินจากซองเข้ากระเป๋าของคุณทั้งหมด ใช้ซื้อสินค้าได้เลย (หักค่าธรรมเนียมซอง 3%)</p>
           <p>สร้างซองแบบแบ่งเงินเท่ากัน จำนวน 1 คน ยอดอย่างน้อย ฿<span class="minTopupVal">100</span></p>
           <p>ซองไม่ถึงเงินยืนยัน ระบบรับไว้ให้ก่อน เติมส่วนที่ขาดแล้วถึงจะเห็นสินค้าและซื้อคีย์ได้</p>
         </div>
-
         <p id="regErr" class="text-rose-400 text-xs sm:text-sm"></p>
-
         <button id="regSubmitBtn" type="button" onclick="doRegisterPage()"
           class="btn-crimson w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer">
           สมัครตัวแทน
         </button>
-
         <p class="text-center text-xs text-slate-400 pt-1">
           มีบัญชีอยู่แล้ว?
           <button type="button" onclick="openLoginPage()" class="text-rose-400 font-semibold underline underline-offset-2 ml-1">
@@ -296,7 +236,6 @@
       </div>
     </div>
 
-    <!-- 4 Stat Cards -->
     <div class="grid grid-cols-2 gap-3.5">
       <div onclick="show('topup')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
         <div class="flex items-start justify-between gap-2">
@@ -351,7 +290,6 @@
       </div>
     </div>
 
-    <!-- คำสั่งซื้อล่าสุด -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-base text-white">คำสั่งซื้อล่าสุด</h3>
@@ -362,7 +300,6 @@
       </div>
     </div>
 
-    <!-- ตัวแทนยอดสูงสุด -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
@@ -376,7 +313,6 @@
       </div>
     </div>
 
-    <!-- ส่วนท้ายของ nexusstorereseller -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center gap-3">
         <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore"
@@ -426,24 +362,19 @@
           <h2 class="text-2xl font-bold tracking-tight">รายการสินค้า</h2>
           <p class="text-sm text-slate-400 mt-0.5">เลือกสินค้าและแพ็กเกจที่ต้องการ ระบบจะจัดส่งรายการทันทีหลังทำรายการสำเร็จ</p>
         </div>
-
         <div class="relative">
           <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-search"/></svg>
           <input id="searchInput" type="text" oninput="renderCatalog()" placeholder="ค้นหารายการสินค้า"
             class="w-full bg-[#131119] border border-[#262234] focus:border-rose-500/70 outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
-
         <div id="catBar" class="flex items-center gap-2 overflow-x-auto pb-1 text-xs sm:text-sm"></div>
-
         <div class="flex items-center justify-between pt-1">
           <h3 id="secTitle" class="font-bold text-base">สินค้ายอดนิยม</h3>
           <span id="secCount" class="text-xs text-slate-400">0 รายการ</span>
         </div>
-
         <div id="productGrid" class="grid grid-cols-2 gap-3.5"></div>
       </div>
 
-      <!-- หน้าเลือกแพ็กเกจ & จำนวน -->
       <div id="pkgView" class="hidden view-enter space-y-4">
         <button type="button" onclick="backToCatalog()" class="inline-flex items-center gap-1.5 text-sm text-slate-300 bg-[#16131f] border border-[#282338] px-3 py-1.5 rounded-xl active:scale-95 transition">
           <span>← กลับไปหน้ารายการสินค้า</span>
@@ -503,7 +434,7 @@
     </div>
   </section>
 
-  <!-- หน้าเติมเงินด้วยซองอั่งเปา TrueMoney -->
+  <!-- หน้าเติมเงิน -->
   <section id="v-topup" class="hidden view-enter space-y-4">
     <div id="firstTopupBanner" class="hidden rounded-2xl p-4 bg-rose-500/12 border border-rose-500/35 space-y-1">
       <div class="flex items-center gap-2 font-bold text-rose-300 text-sm">
@@ -534,7 +465,7 @@
             class="w-28 bg-[#121018] border border-[#2c273d] focus:border-rose-500/70 outline-none rounded-xl px-3 py-1.5 text-right text-sm font-semibold text-white">
         </div>
         <p id="topupCalcPreview" class="text-xs text-slate-400 leading-relaxed">
-          ตัวอย่าง ซอง <span class="text-white font-semibold">฿100.00</span> → ได้ <span class="text-rose-400 font-semibold">฿97.00</span> (หักค่าธรรมเนียม 3% · ปัดเศษขึ้น ฿3.00)
+          ตัวอย่าง ซอง <span class="text-white font-semibold">฿100.00</span> → ได้ <span class="text-rose-400 font-semibold">฿97.00</span> (หักค่าธรรมเนียม 3% · ค่าธรรมเนียม ฿3.00)
         </p>
       </div>
 
@@ -551,7 +482,6 @@
       </div>
     </div>
 
-    <!-- ประวัติการเติมเงิน -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-base text-white">ประวัติการเติมเงิน</h3>
@@ -592,8 +522,8 @@
     <div id="ordersList" class="space-y-2.5"></div>
   </section>
 
-  <!-- หน้าผู้ดูแลระบบ -->
-  <section id="v-admin" class="hidden view-enter space-y-3"></section>
+  <!-- หน้าผู้ดูแลระบบ (แยกหมวดหมู่ ภาพรวม / สินค้า / สมาชิก / LOG) -->
+  <section id="v-admin" class="hidden view-enter space-y-3.5"></section>
 </main>
 
 <!-- Confirm Order Modal -->
@@ -646,7 +576,7 @@
   </div>
 </div>
 
-<!-- Topup Success Animation Modal -->
+<!-- Topup Success Modal -->
 <div id="topupAnimModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
   <div class="card modal-pop rounded-2xl p-6 w-full max-w-sm text-center space-y-4 border-emerald-500/35">
     <div class="w-14 h-14 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-400 flex items-center justify-center">
@@ -722,7 +652,7 @@
   </div>
 </div>
 
-<!-- Bottom Navigation Bar (พื้นหลังทึบมองเห็นชัด) -->
+<!-- Bottom Navigation Bar -->
 <nav class="fixed bottom-0 inset-x-0 z-30 bottom-bar-solid">
   <div id="bottomNav" class="max-w-3xl mx-auto px-2 py-1.5 grid grid-cols-4 text-center text-xs">
     <button type="button" data-tab="home" onclick="show('home')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
@@ -799,6 +729,11 @@ const ALL_VIEWS = ['login', 'register', 'home', 'shop', 'topup', 'orders', 'admi
 let token = localStorage.getItem('t') || '', me = null, cur = 'login';
 let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
 let userOrders = [], resellerKeys = [], pendingShopAfterTopup = false;
+let adminTab = 'overview'; // 'overview' | 'products' | 'members' | 'logs'
+
+function isAdminUser() {
+  return Boolean(me && me.admin === true);
+}
 
 function initStoreImages() {
   document.querySelectorAll('img[data-role="logo"]').forEach(img => {
@@ -812,7 +747,6 @@ function statusBadge(st) {
   return `<span class="text-[11px] px-2.5 py-0.5 rounded-full border ${cls}">${esc(ST[st] || st)}</span>`;
 }
 
-// ระบบคัดลอกแบบรองรับทุกเครื่องและทุกเว็บวิว
 function copyViaInputFallback(val) {
   try {
     const el = document.createElement('textarea');
@@ -838,12 +772,7 @@ function copyViaInputFallback(val) {
 async function copyKeyText(txt) {
   const val = String(txt ?? '');
   if (!val) return;
-  let copied = false;
-
-  if (copyViaInputFallback(val)) {
-    copied = true;
-  }
-
+  let copied = copyViaInputFallback(val);
   if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     try {
       await navigator.clipboard.writeText(val);
@@ -852,12 +781,8 @@ async function copyKeyText(txt) {
       copied = false;
     }
   }
-
-  if (copied) {
-    flash('คัดลอกข้อมูลเรียบร้อยแล้ว');
-  } else {
-    flash('อุปกรณ์บล็อกการคัดลอกอัตโนมัติ กรุณากดค้างที่ข้อความคีย์เพื่อคัดลอก');
-  }
+  if (copied) flash('คัดลอกข้อมูลเรียบร้อยแล้ว');
+  else flash('อุปกรณ์บล็อกการคัดลอกอัตโนมัติ กรุณากดค้างที่ข้อความคีย์เพื่อคัดลอก');
 }
 
 function updateTopupCalc() {
@@ -969,7 +894,7 @@ function minTopupAmount() {
 
 function canAccessShop() {
   if (!me) return false;
-  if (me.admin) return true;
+  if (isAdminUser()) return true;
   return Boolean(me.unlocked) && !Boolean(me.needsVerify);
 }
 
@@ -998,14 +923,16 @@ function sanitizeUrlTarget() {
   const pathLower = window.location.pathname.toLowerCase();
   const wantsRegister = h.includes('register') || qp.includes('register') || pathLower.endsWith('/register');
   const wantsShop = h.includes('shop') || qp.includes('shop') || pathLower.endsWith('/shop') || pathLower.includes('/buy');
-  if (h || qp || pathLower.endsWith('/shop') || pathLower.includes('/buy') || pathLower.endsWith('/register')) {
+  const wantsAdmin = h.includes('admin') || qp.includes('admin') || pathLower.includes('/admin');
+  if (h || qp || pathLower.endsWith('/shop') || pathLower.includes('/buy') || pathLower.endsWith('/register') || pathLower.includes('/admin')) {
     history.replaceState(null, '', '/');
   }
-  return { wantsShop, wantsRegister };
+  return { wantsShop, wantsRegister, wantsAdmin };
 }
 
 function openLoginPage() {
   cur = 'login';
+  $('v-admin').innerHTML = '';
   lockShopDOM();
   ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'login'));
   drawTop();
@@ -1014,6 +941,7 @@ function openLoginPage() {
 
 function openRegisterPage() {
   cur = 'register';
+  $('v-admin').innerHTML = '';
   lockShopDOM();
   $('regErr').textContent = '';
   ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'register'));
@@ -1023,12 +951,14 @@ function openRegisterPage() {
 
 function enforceGuard(fromShopRequest = false) {
   if (!me) {
+    $('v-admin').innerHTML = '';
     lockShopDOM();
     openLoginPage();
     if (fromShopRequest) flash('กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า');
     return false;
   }
   if (!canAccessShop()) {
+    $('v-admin').innerHTML = '';
     lockShopDOM();
     cur = 'topup';
     ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'topup'));
@@ -1052,8 +982,16 @@ async function api(path, body, methodOverride) {
       },
       body: body ? JSON.stringify(body) : undefined
     });
-    return await r.json();
-  } catch { return { success: false, message: 'ไม่สามารถเชื่อมต่อระบบได้ กรุณาลองใหม่อีกครั้ง' }; }
+    const data = await r.json();
+    if (data.suspended) {
+      token = ''; me = null; localStorage.removeItem('t');
+      openLoginPage();
+      flash(data.message || 'บัญชีของคุณถูกระงับการใช้งานชั่วคราว');
+    }
+    return data;
+  } catch {
+    return { success: false, message: 'ซื้อสินค้าไม่สำเร็จเนื่องจาก เกิดปัญหาระหว่างเซิฟเวอร์โปรดติดต่อแอดมิน' };
+  }
 }
 
 function flash(t) {
@@ -1069,7 +1007,7 @@ function requireAuth(fn) {
 
 function openQuickMenu() {
   $('changePwMenuBtn').classList.toggle('hidden', !me);
-  $('adminMenuBtn').classList.toggle('hidden', !me?.admin);
+  $('adminMenuBtn').classList.toggle('hidden', !isAdminUser());
   $('menuLogoutWrap').classList.toggle('hidden', !me);
   if (me) {
     $('menuLogoutText').textContent = `ออกจากระบบ (${me.username})`;
@@ -1079,6 +1017,7 @@ function openQuickMenu() {
 
 function logoutUser() {
   token = ''; me = null;
+  $('v-admin').innerHTML = '';
   localStorage.removeItem('t');
   lockShopDOM();
   drawTop();
@@ -1086,14 +1025,15 @@ function logoutUser() {
 }
 
 async function loadMe() {
-  if (!token) { me = null; lockShopDOM(); return; }
+  if (!token) { me = null; $('v-admin').innerHTML = ''; lockShopDOM(); return; }
   const d = await api('me');
   if (d.success) {
     me = d;
+    if (!isAdminUser()) $('v-admin').innerHTML = '';
     if (!canAccessShop()) lockShopDOM();
     else unlockShopDOM();
   } else {
-    me = null; token = ''; localStorage.removeItem('t'); lockShopDOM();
+    me = null; token = ''; $('v-admin').innerHTML = ''; localStorage.removeItem('t'); lockShopDOM();
   }
 }
 
@@ -1124,6 +1064,10 @@ function drawTop() {
 }
 
 function applyViewState(v) {
+  if (v === 'admin' && !isAdminUser()) {
+    $('v-admin').innerHTML = '';
+    return enforceGuard(true);
+  }
   cur = v;
   flash('');
   ALL_VIEWS.forEach(k => {
@@ -1156,12 +1100,20 @@ function applyViewState(v) {
 function show(v) {
   if (v === 'register') return openRegisterPage();
   if (v === 'login') return openLoginPage();
+  if (v === 'admin') {
+    if (!isAdminUser()) {
+      $('v-admin').innerHTML = '';
+      if (!me) return openLoginPage();
+      flash('ไม่มีสิทธิ์เข้าถึงเมนูผู้ดูแลระบบ');
+      return;
+    }
+    return applyViewState('admin');
+  }
   if (v === 'shop' || v === 'home') {
     if (!enforceGuard(true)) return;
   } else if (!me) {
     return enforceGuard(false);
   }
-  if (v === 'admin' && !me?.admin) return enforceGuard(true);
   applyViewState(v);
 }
 
@@ -1173,11 +1125,8 @@ function maskUsername(u) {
 
 function openOrderKeyPreview(orderId) {
   const found = userOrders.find(o => String(o.id) === String(orderId));
-  if (found) {
-    showOrderSuccessModal(found);
-  } else {
-    show('orders');
-  }
+  if (found) showOrderSuccessModal(found);
+  else show('orders');
 }
 
 async function loadHomeDashboard() {
@@ -1210,11 +1159,7 @@ async function loadHomeDashboard() {
         ? o.keys.length
         : String(o.key || '').split('\n').filter(Boolean).length;
       const dt = new Date(o.at).toLocaleString('th-TH', {
-        day: 'numeric',
-        month: 'short',
-        year: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
+        day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit'
       });
       return `
         <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
@@ -1245,7 +1190,7 @@ async function loadHomeDashboard() {
   }
 
   let leaders = [];
-  if (me.admin) {
+  if (isAdminUser()) {
     const over = await api('admin/overview');
     const allOrders = Array.isArray(over.orders) ? over.orders : [];
     const byUser = new Map();
@@ -1290,11 +1235,8 @@ async function doLogin() {
   if (!d.success) { $('authErr').textContent = d.message; return; }
   token = d.token; localStorage.setItem('t', token);
   await loadMe();
-  if (!canAccessShop()) {
-    show('topup');
-  } else {
-    show('home');
-  }
+  if (!canAccessShop()) show('topup');
+  else show('home');
 }
 
 async function doRegisterPage() {
@@ -1520,7 +1462,7 @@ function updateQtyUI() {
   const unitPrice = Number(selectedPkg?.price ?? selectedProd?.startPrice ?? 0);
   const total = unitPrice * qty;
   $('totalPriceText').textContent = `฿${total.toLocaleString()}`;
-  $('buyConfirmBtn').textContent = isSoldOut ? 'สินค้าหมด' : 'ยืนยันการสั่งซื้อ';
+  $('buyConfirmBtn').textContent = isSoldOut ? 'หมด' : 'ยืนยันการสั่งซื้อ';
   $('buyConfirmBtn').disabled = isSoldOut;
 }
 
@@ -1528,7 +1470,7 @@ function openConfirmOrderModal() {
   if (!enforceGuard(true)) return;
   if (!selectedProd || !selectedPkg) return;
   if (Number(selectedPkg.stock ?? 0) <= 0) {
-    return flash('แพ็กเกจนี้สินค้าหมดแล้ว');
+    return flash('ซื้อสินค้าไม่เสร็จกรุนาลองอีกครั้ง');
   }
 
   const unitPrice = Number(selectedPkg.price || 0);
@@ -1541,7 +1483,7 @@ function openConfirmOrderModal() {
   $('cfmQty').textContent = `${qty} รายการ`;
   $('cfmTotal').textContent = `฿${total.toLocaleString()}`;
   $('cfmAfterBal').textContent = afterBal < 0
-    ? `ยอดเงินไม่พอ (ขาด ฿${Math.abs(afterBal).toLocaleString()})`
+    ? `พ้อยคงเหลือไม่เพียงพอกรุนาเติม (ขาด ฿${Math.abs(afterBal).toLocaleString()})`
     : `฿${afterBal.toLocaleString()}`;
   $('cfmAfterBal').className = afterBal < 0
     ? 'font-semibold text-rose-400'
@@ -1568,10 +1510,9 @@ async function executeConfirmedOrder() {
   });
   $('buyConfirmBtn').disabled = false;
 
-  if (d.needAuth) {
+  if (d.needAuth || d.suspended) {
     closeOrderAnimModal();
-    me = null; token = ''; localStorage.removeItem('t');
-    return enforceGuard(true);
+    return;
   }
   if (d.needTopup) {
     closeOrderAnimModal();
@@ -1587,17 +1528,13 @@ async function executeConfirmedOrder() {
     await loadShop();
   } else {
     closeOrderAnimModal();
-    flash(d.message || 'สั่งซื้อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    flash(d.message || 'ซื้อสินค้าไม่เสร็จกรุนาลองอีกครั้ง');
   }
 }
 
 async function loadTopup() {
   updateTopupCalc();
-  if (me?.payInfo) {
-    $('payInfo').textContent = me.payInfo;
-  } else {
-    $('payInfo').textContent = 'วางลิงก์ซองของขวัญ TrueMoney ระบบเติมเงินให้อัตโนมัติ';
-  }
+  $('payInfo').textContent = me?.payInfo || 'วางลิงก์ซองของขวัญ TrueMoney ระบบเติมเงินให้อัตโนมัติ';
 
   const d = await api('topups');
   const list = Array.isArray(d.topups) ? d.topups : [];
@@ -1618,11 +1555,7 @@ async function loadTopup() {
     const grossAmt = Number(t.grossAmount || netAmt);
     const feeAmt = Number(t.fee || Math.max(0, grossAmt - netAmt));
     const dt = new Date(t.at).toLocaleString('th-TH', {
-      day: 'numeric',
-      month: 'short',
-      year: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
+      day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit'
     });
     return `
       <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
@@ -1770,220 +1703,346 @@ function renderOrdersList() {
   });
 }
 
+// ---------- Admin Panel (แยกหมวดหมู่ ภาพรวม / สินค้า / สมาชิก / LOG) ----------
+function switchAdminTab(tabName) {
+  if (!isAdminUser()) return enforceGuard(true);
+  adminTab = tabName;
+  loadAdmin();
+}
+
 async function loadAdmin() {
-  const [cfgRes, logRes, verifyRes, overRes] = await Promise.all([
+  if (!isAdminUser()) {
+    $('v-admin').innerHTML = '';
+    return enforceGuard(true);
+  }
+
+  const [cfgRes, logRes, verifyRes, overRes, prodRes, authLogRes, topupAllRes] = await Promise.all([
     api('admin/settings'),
     api('admin/balance-logs'),
     api('admin/verify-logs'),
-    api('admin/overview')
+    api('admin/overview'),
+    api('admin/products'),
+    api('admin/auth-logs'),
+    api('admin/topups')
   ]);
+
+  if (!isAdminUser()) {
+    $('v-admin').innerHTML = '';
+    return enforceGuard(true);
+  }
 
   const cfg = cfgRes.settings || {};
   const usersArr = overRes.users || [];
   const allOrdersArr = overRes.orders || [];
+  const allTopupsArr = topupAllRes.topups || [];
+  const adminProducts = prodRes.products || [];
+  const authLogsArr = authLogRes.logs || [];
   const totalSales = allOrdersArr.reduce((s, o) => s + (Number(o.price) || 0), 0);
 
-  const walletSettingsHtml = `
-    <div class="card rounded-2xl p-4 space-y-3 border-amber-500/35">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="font-bold text-base text-amber-300">ตั้งค่าบัญชี & เบอร์รับซองวอ & ยอดเติมขั้นต่ำ</h2>
-        <span class="text-[11px] px-2.5 py-0.5 rounded-full border ${cfg.angpaoEnabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border-rose-500/30'}">
-          ${cfg.angpaoEnabled ? 'พร้อมรับซองวอ' : 'ยังไม่ได้ตั้งเบอร์รับซอง'}
-        </span>
-      </div>
-      <p class="text-xs text-slate-400">
-        บันทึกแล้วมีผลกับระบบรับซองอั่งเปา ยอดเติมขั้นต่ำ และหน้าเติมซองวอทันที
-      </p>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div>
-          <label class="block text-xs text-slate-300 mb-1">เบอร์รับซอง TrueMoney</label>
-          <input id="cfgPhone" value="${esc(cfg.truemoneyPhone || '')}" placeholder="เช่น 0812345678"
-            class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
-        </div>
-        <div>
-          <label class="block text-xs text-slate-300 mb-1">ยอดเติมขั้นต่ำ (บาท)</label>
-          <input id="cfgMinTopup" type="number" min="1" max="100000" step="1" value="${esc(cfg.minTopup ?? 100)}"
-            class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
-        </div>
-        <div>
-          <label class="block text-xs text-slate-300 mb-1">Gateway URL ซองวอ (ถ้ามี)</label>
-          <input id="cfgAngpaoUrl" value="${esc(cfg.angpaoApiUrl || '')}" placeholder="เว้นว่างหากใช้ TrueMoney โดยตรง"
-            class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
-        </div>
-      </div>
-      <div>
-        <label class="block text-xs text-slate-300 mb-1">API Key ของ Gateway ซองวอ (ถ้ามี)</label>
-        <input id="cfgAngpaoKey" type="password" value="${esc(cfg.angpaoApiKey || '')}" placeholder="ไม่บังคับ"
-          class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
-      </div>
-      <div>
-        <label class="block text-xs text-slate-300 mb-1">ข้อความคำแนะนำหน้าเติมซองวอ (แสดงให้ลูกค้าเห็น)</label>
-        <input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" placeholder="เช่น วางลิงก์ซองของขวัญ TrueMoney ระบบเติมเงินให้อัตโนมัติ"
-          class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
-      </div>
-      ${cfg.updatedAt ? `<p class="text-[11px] text-slate-500">อัปเดตล่าสุด: ${new Date(cfg.updatedAt).toLocaleString('th-TH')} โดย ${esc(cfg.updatedBy || 'admin')}</p>` : ''}
-      <button id="saveCfgBtn" type="button" onclick="submitAdminSettings()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
-        บันทึกการตั้งค่าบัญชี & เบอร์รับซองวอ & ยอดเติมขั้นต่ำ
-      </button>
+  const tabBarHtml = `
+    <div class="card rounded-2xl p-2 grid grid-cols-4 gap-1.5 text-xs font-semibold">
+      <button type="button" onclick="switchAdminTab('overview')" class="py-2 rounded-xl transition ${adminTab === 'overview' ? 'pill-active' : 'bg-[#171420] text-slate-300'}">ภาพรวม</button>
+      <button type="button" onclick="switchAdminTab('products')" class="py-2 rounded-xl transition ${adminTab === 'products' ? 'pill-active' : 'bg-[#171420] text-slate-300'}">สินค้า</button>
+      <button type="button" onclick="switchAdminTab('members')" class="py-2 rounded-xl transition ${adminTab === 'members' ? 'pill-active' : 'bg-[#171420] text-slate-300'}">สมาชิก</button>
+      <button type="button" onclick="switchAdminTab('logs')" class="py-2 rounded-xl transition ${adminTab === 'logs' ? 'pill-active' : 'bg-[#171420] text-slate-300'}">LOG</button>
     </div>
   `;
 
-  const clearTokenHtml = `
-    <div class="card rounded-2xl p-4 space-y-3">
-      <h2 class="font-bold text-base">ล้าง Token / API Key เฉพาะบุคคล</h2>
-      <p class="text-xs text-slate-400">กรอกชื่อผู้ใช้แล้วกดปุ่มเพื่อล้าง API Key ของคนนั้นออกทั้งหมด (ประวัติการสั่งซื้อไม่ถูกลบ)</p>
-      <div class="flex flex-col sm:flex-row gap-2.5">
-        <input id="clrTokenUser" placeholder="ระบุชื่อผู้ใช้ที่ต้องการล้าง Token (เช่น gujae)" autocapitalize="none"
-          class="flex-1 bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <button id="clrTokenBtn" type="button" onclick="submitAdminClearTokens()" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white shrink-0">
-          ล้าง Token เฉพาะคนนี้
+  let bodyHtml = '';
+
+  if (adminTab === 'overview') {
+    bodyHtml = `
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="card rounded-2xl p-3.5">
+          <p class="text-[11px] text-slate-400">ยอดเงินในระบบรวม</p>
+          <p class="text-base sm:text-lg font-bold text-emerald-400 mt-0.5">฿${Number(overRes.totalBalance || 0).toLocaleString()}</p>
+        </div>
+        <div class="card rounded-2xl p-3.5">
+          <p class="text-[11px] text-slate-400">ยอดสั่งซื้อรวม</p>
+          <p class="text-base sm:text-lg font-bold text-rose-400 mt-0.5">฿${totalSales.toLocaleString()}</p>
+        </div>
+        <div class="card rounded-2xl p-3.5">
+          <p class="text-[11px] text-slate-400">ออเดอร์ / เติมเงิน</p>
+          <p class="text-base sm:text-lg font-bold text-white mt-0.5">${allOrdersArr.length} / ${allTopupsArr.length}</p>
+        </div>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2.5">
+        <h3 class="font-bold text-sm sm:text-base">ประวัติการเติมเงินทั้งหมด</h3>
+        <div class="divide-y divide-[#242032] max-h-64 overflow-y-auto">
+          ${allTopupsArr.map(t => `
+            <div class="py-2.5 text-xs flex items-center justify-between gap-2">
+              <div>
+                <b class="text-white">${esc(t.u || '-')}</b>
+                <span class="text-slate-400 ml-1.5">${esc(t.ref || 'ซอง TrueMoney')}</span>
+                <span class="block text-[11px] text-slate-500">${new Date(t.at).toLocaleString('th-TH')}</span>
+              </div>
+              <span class="font-bold text-emerald-400 shrink-0">+฿${Number(t.amount || 0).toLocaleString()}</span>
+            </div>
+          `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการเติมเงิน</p>'}
+        </div>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2.5">
+        <h3 class="font-bold text-sm sm:text-base">ประวัติการซื้อสินค้าทั้งหมด</h3>
+        <div class="space-y-2 max-h-80 overflow-y-auto">
+          ${allOrdersArr.map(o => `
+            <div class="bg-[#191622] border border-[#282338] rounded-xl p-3 text-xs space-y-1.5">
+              <div class="flex justify-between items-center gap-2">
+                <div>
+                  <span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 font-semibold mr-1.5">${esc(o.user || '-')}</span>
+                  <b class="text-slate-100">${esc(o.name)}</b>
+                  ${o.qty ? `<span class="text-slate-400"> ×${esc(o.qty)}</span>` : ''}
+                </div>
+                <span class="font-bold text-rose-400 shrink-0">฿${Number(o.price || 0).toLocaleString()}</span>
+              </div>
+              <pre class="text-slate-300 bg-[#131119] rounded-lg p-2 whitespace-pre-wrap break-all select-all">${esc(o.key)}</pre>
+              <div class="text-[11px] text-slate-500">${new Date(o.at).toLocaleString('th-TH')}</div>
+            </div>
+          `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการสั่งซื้อ</p>'}
+        </div>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-3 border-amber-500/35">
+        <h3 class="font-bold text-sm text-amber-300">ตั้งค่าบัญชี & เบอร์รับซองวอ & ยอดเติมขั้นต่ำ</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">เบอร์รับซอง TrueMoney</label>
+            <input id="cfgPhone" value="${esc(cfg.truemoneyPhone || '')}" placeholder="0812345678"
+              class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ยอดเติมขั้นต่ำ (บาท)</label>
+            <input id="cfgMinTopup" type="number" min="1" max="100000" value="${esc(cfg.minTopup ?? 100)}"
+              class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Gateway URL ซองวอ (ถ้ามี)</label>
+            <input id="cfgAngpaoUrl" value="${esc(cfg.angpaoApiUrl || '')}"
+              class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+        </div>
+        <input id="cfgAngpaoKey" type="password" value="${esc(cfg.angpaoApiKey || '')}" placeholder="API Key ของ Gateway ซองวอ (ไม่บังคับ)"
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+        <input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" placeholder="ข้อความคำแนะนำหน้าเติมเงิน"
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+        <button id="saveCfgBtn" type="button" onclick="submitAdminSettings()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold">
+          บันทึกการตั้งค่า
         </button>
       </div>
-    </div>
-  `;
-
-  const overviewHtml = `
-    <div class="grid grid-cols-3 gap-2.5">
-      <div class="card rounded-2xl p-3.5">
-        <p class="text-[11px] text-slate-400">ยอดเงินในระบบรวม</p>
-        <p class="text-base sm:text-lg font-bold text-emerald-400 mt-0.5">฿${Number(overRes.totalBalance || 0).toLocaleString()}</p>
-      </div>
-      <div class="card rounded-2xl p-3.5">
-        <p class="text-[11px] text-slate-400">ยอดสั่งซื้อรวม</p>
-        <p class="text-base sm:text-lg font-bold text-rose-400 mt-0.5">฿${totalSales.toLocaleString()}</p>
-      </div>
-      <div class="card rounded-2xl p-3.5">
-        <p class="text-[11px] text-slate-400">จำนวนออเดอร์รวม</p>
-        <p class="text-base sm:text-lg font-bold text-white mt-0.5">${allOrdersArr.length.toLocaleString()}</p>
-      </div>
-    </div>
-
-    <div class="card rounded-2xl p-4 space-y-2.5">
-      <div class="flex items-center justify-between">
-        <h2 class="font-bold text-base">ยอดเงินคงเหลือของผู้ใช้ทั้งหมด</h2>
-        <span class="text-xs text-slate-400">${usersArr.length} บัญชี</span>
-      </div>
-      <div class="divide-y divide-[#242032] max-h-60 overflow-y-auto">
-        ${usersArr.map(u => `
-          <div class="py-2 text-xs flex items-center justify-between gap-2">
-            <div>
-              <b class="text-slate-100">${esc(u.username)}</b>
-              <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span>
-              ${u.apiKeyCount ? `<span class="ml-1.5 text-slate-400">API ${esc(u.apiKeyCount)} คีย์</span>` : ''}
-            </div>
-            <span class="font-bold text-rose-300">฿${Number(u.balance || 0).toLocaleString()}</span>
-          </div>
-        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีข้อมูลบัญชีผู้ใช้</p>'}
-      </div>
-    </div>
-
-    <div class="card rounded-2xl p-4 space-y-2.5">
-      <div class="flex items-center justify-between">
-        <h3 class="font-bold text-sm sm:text-base">ประวัติการสั่งซื้อทั้งหมดในระบบ</h3>
-        <span class="text-xs text-slate-400">แสดงสูงสุด 100 รายการล่าสุด</span>
-      </div>
-      <div class="space-y-2 max-h-80 overflow-y-auto">
-        ${allOrdersArr.map(o => `
-          <div class="bg-[#191622] border border-[#282338] rounded-xl p-3 text-xs space-y-1.5">
-            <div class="flex justify-between items-center gap-2">
-              <div>
-                <span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 font-semibold mr-1.5">${esc(o.user || '-')}</span>
-                <b class="text-slate-100">${esc(o.name)}</b>
-                ${o.qty ? `<span class="text-slate-400"> ×${esc(o.qty)}</span>` : ''}
+    `;
+  } else if (adminTab === 'products') {
+    bodyHtml = `
+      <div class="card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-base">ปิด / เปิด การขายเฉพาะสินค้า</h3>
+          <span class="text-xs text-slate-400">${adminProducts.length} สินค้า</span>
+        </div>
+        <p class="text-xs text-slate-400">เลือกปิดเฉพาะสินค้าที่ไม่ต้องการให้ขายชั่วคราวได้ทันที (สินค้าที่สต็อกเป็น 0 จะขึ้นว่า "หมด")</p>
+        <div class="divide-y divide-[#242032]">
+          ${adminProducts.map(p => {
+            const isActive = p.active !== false;
+            const stNum = Number(p.stock ?? 0);
+            return `
+              <div class="py-3 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="font-bold text-sm text-white truncate">${esc(p.name)}</p>
+                  <p class="text-xs ${stNum <= 0 ? 'text-rose-400 font-semibold' : 'text-slate-400'}">
+                    ${stNum <= 0 ? 'หมด' : `คงเหลือ ${stNum}`} · เริ่มต้น ฿${esc(p.startPrice)}
+                  </p>
+                </div>
+                <button type="button" data-prod-id="${esc(String(p.id))}" data-next-state="${isActive ? '0' : '1'}"
+                  class="admin-prod-toggle px-3.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 ${
+                    isActive
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
+                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                  }">
+                  ${isActive ? 'เปิดขายอยู่ (กดปิด)' : 'ปิดขายอยู่ (กดเปิด)'}
+                </button>
               </div>
-              <span class="font-bold text-rose-400 shrink-0">฿${Number(o.price || 0).toLocaleString()}</span>
-            </div>
-            <pre class="text-slate-300 bg-[#131119] rounded-lg p-2 whitespace-pre-wrap break-all select-all">${esc(o.key)}</pre>
-            <div class="text-[11px] text-slate-500">${new Date(o.at).toLocaleString('th-TH')}</div>
-          </div>
-        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการสั่งซื้อในระบบ</p>'}
+            `;
+          }).join('') || '<p class="text-xs text-slate-400 py-4 text-center">ไม่พบรายการสินค้า</p>'}
+        </div>
       </div>
-    </div>
-  `;
+    `;
+  } else if (adminTab === 'members') {
+    bodyHtml = `
+      <!-- ระงับชั่วคราว & ปลดล็อกได้ทุกเมื่อ -->
+      <div class="card rounded-2xl p-4 space-y-3 border-rose-500/30">
+        <h3 class="font-bold text-base text-rose-300">ระงับการใช้งานชั่วคราว / ปลดระงับได้ทุกเมื่อ</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input id="suspUser" placeholder="ชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          <select id="suspAction" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+            <option value="suspend">ระงับการใช้งานชั่วคราว</option>
+            <option value="unsuspend">ปลดระงับการใช้งานทันที</option>
+          </select>
+          <input id="suspReason" placeholder="เหตุผล (ไม่บังคับ)"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+        </div>
+        <button id="suspBtn" type="button" onclick="submitAdminSuspend()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
+          ยืนยันสถานะการระงับบัญชี
+        </button>
+      </div>
 
-  const verifyHtml = `
-    <div class="card rounded-2xl p-4 space-y-3">
-      <h2 class="font-bold text-base">อนุมัติปลดล็อกยอดเติมขั้นต่ำรายบุคคล</h2>
-      <p class="text-xs text-slate-400">เปิดสิทธิ์เข้าใช้งานหน้าสั่งซื้อให้บัญชีสมัครใหม่โดยไม่ต้องรอเติมขั้นต่ำ หรือปรับสถานะกลับเป็นรอการยืนยัน</p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <input id="verUser" placeholder="ระบุชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
-          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <select id="verAction" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-          <option value="unlock">ปลดล็อกสิทธิ์การใช้งาน (verified)</option>
-          <option value="lock">ตั้งสถานะรอการยืนยัน (pending)</option>
-        </select>
+      <!-- อนุญาตยอดเติมขั้นต่ำ -->
+      <div class="card rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-base">การอนุญาต / ปลดล็อกยอดเติมขั้นต่ำ</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="verUser" placeholder="ชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          <select id="verAction" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+            <option value="unlock">อนุญาต / ปลดล็อก (verified)</option>
+            <option value="lock">ตั้งเป็นรอยืนยัน (pending)</option>
+          </select>
+        </div>
+        <input id="verNote" placeholder="หมายเหตุ (ไม่บังคับ)"
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+        <button id="verSubmitBtn" type="button" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 py-2.5 rounded-xl text-sm font-semibold text-white">
+          บันทึกการอนุญาต
+        </button>
       </div>
-      <input id="verNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
-        class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-      <button id="verSubmitBtn" type="button" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 active:scale-[0.98] py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
-        บันทึกสถานะบัญชี
-      </button>
-      <div class="space-y-1.5 pt-1">
-        <div class="text-xs font-semibold text-slate-300">ประวัติการปรับสถานะบัญชีล่าสุด</div>
-        ${(verifyRes.logs || []).map(v => `
+
+      <!-- ปรับเงิน -->
+      <div class="card rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-base">การปรับเงินสมาชิก</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="admUser" placeholder="ชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          <select id="admMode" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+            <option value="adjust">เพิ่มหรือลดยอดเงิน (+/-)</option>
+            <option value="set">กำหนดยอดเงินคงเหลือใหม่</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="admAmount" type="number" step="1" placeholder="จำนวนเงิน (เช่น 100 หรือ -50)"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          <input id="admNote" placeholder="หมายเหตุ (ไม่บังคับ)"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+        </div>
+        <button id="admBalBtn" type="button" onclick="submitAdminBalance()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
+          บันทึกการปรับเงิน
+        </button>
+      </div>
+
+      <!-- ล้าง API Key -->
+      <div class="card rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-base">การล้าง API Key สมาชิก</h3>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input id="clrTokenUser" placeholder="ชื่อผู้ใช้ที่ต้องการล้าง API Key" autocapitalize="none"
+            class="flex-1 bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none">
+          <button id="clrTokenBtn" type="button" onclick="submitAdminClearTokens()" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white shrink-0">
+            ล้าง API Key
+          </button>
+        </div>
+      </div>
+
+      <!-- รายชื่อสมาชิกทั้งหมด -->
+      <div class="card rounded-2xl p-4 space-y-2">
+        <h3 class="font-bold text-sm">รายชื่อสมาชิกและสถานะทั้งหมด (${usersArr.length})</h3>
+        <div class="divide-y divide-[#242032] max-h-72 overflow-y-auto">
+          ${usersArr.map(u => `
+            <div class="py-2.5 text-xs flex items-center justify-between gap-2">
+              <div>
+                <b class="text-white">${esc(u.username)}</b>
+                ${u.suspended
+                  ? `<span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] bg-rose-600/25 text-rose-300 border border-rose-500/40">ระงับชั่วคราว</span>`
+                  : `<span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'อนุญาตแล้ว' : 'รอยืนยัน'}</span>`
+                }
+                <span class="ml-1 text-slate-400">API: ${esc(u.apiKeyCount || 0)}</span>
+              </div>
+              <span class="font-bold text-rose-300">฿${Number(u.balance || 0).toLocaleString()}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else if (adminTab === 'logs') {
+    bodyHtml = `
+      <div class="card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-base">LOG การเข้าสู่ระบบ & การสมัครสมาชิก</h3>
+          <span class="text-xs text-slate-400">${authLogsArr.length} รายการ</span>
+        </div>
+        <div class="space-y-2 max-h-[34rem] overflow-y-auto">
+          ${authLogsArr.map(l => `
+            <div class="bg-[#191622] border border-[#282338] rounded-xl p-3 text-xs space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <span class="px-2 py-0.5 rounded-md font-semibold mr-1.5 ${
+                    l.type === 'register' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300'
+                  }">${l.type === 'register' ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}</span>
+                  <b class="text-white">${esc(l.username)}</b>
+                </div>
+                <span class="text-[11px] text-slate-500">${new Date(l.at).toLocaleString('th-TH')}</span>
+              </div>
+              <p class="text-slate-300">รุ่น/อุปกรณ์: <b>${esc(l.model || '-')}</b> · พื้นที่: <b>${esc(l.region || '-')} (${esc(l.country || '-')})</b></p>
+              <p class="text-slate-400">IP: <code class="text-rose-200">${esc(l.ip || '-')}</code>${l.note ? ` · ${esc(l.note)}` : ''}</p>
+            </div>
+          `).join('') || '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มี LOG การเข้าสู่ระบบหรือสมัครสมาชิก</p>'}
+        </div>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2">
+        <h3 class="font-bold text-sm">LOG การปรับเงินล่าสุด</h3>
+        ${(logRes.logs || []).map(l => `
           <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
             <div>
-              <b class="text-slate-200">${esc(v.u)}</b>
-              <span class="${v.action === 'unlock' ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
-                ${v.action === 'unlock' ? 'ปลดล็อกแล้ว' : 'ตั้งเป็นรอการยืนยัน'}
-              </span>
-              <span class="text-slate-400"> (${esc(v.state)})</span>
-              ${v.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(v.note)}</span>` : ''}
+              <b class="text-slate-200">${esc(l.u)}</b>
+              <span class="${Number(l.delta) >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">${Number(l.delta) >= 0 ? '+' : ''}${esc(l.delta)}฿</span>
+              <span class="text-slate-400"> → คงเหลือ ฿${esc(l.balance)}</span>
             </div>
+            <span class="text-slate-500 shrink-0">${new Date(l.at).toLocaleString('th-TH')}</span>
+          </div>
+        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติ</p>'}
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2">
+        <h3 class="font-bold text-sm">LOG การอนุญาตบัญชีล่าสุด</h3>
+        ${(verifyRes.logs || []).map(v => `
+          <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
+            <div><b class="text-slate-200">${esc(v.u)}</b> → <span class="text-emerald-300">${esc(v.state)}</span></div>
             <span class="text-slate-500 shrink-0">${new Date(v.at).toLocaleString('th-TH')}</span>
           </div>
-        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปรับสถานะบัญชี</p>'}
+        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติ</p>'}
       </div>
-    </div>
-  `;
+    `;
+  }
 
-  const formHtml = `
-    <div class="card rounded-2xl p-4 space-y-3">
-      <h2 class="font-bold text-base">ปรับยอดเงินคงเหลือของผู้ใช้</h2>
-      <p class="text-xs text-slate-400">ระบุจำนวนเงินเป็นบวกเพื่อเพิ่มเครดิต ใส่เครื่องหมายลบ (-) เพื่อหักเครดิต หรือเลือกตั้งยอดคงเหลือใหม่</p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <input id="admUser" placeholder="ระบุชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
-          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <select id="admMode" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-          <option value="adjust">เพิ่มหรือลดยอดเงิน (+/-)</option>
-          <option value="set">กำหนดยอดเงินคงเหลือใหม่ (บาท)</option>
-        </select>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <input id="admAmount" type="number" step="1" placeholder="จำนวนเงิน (เช่น 100 หรือ -50)"
-          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <input id="admNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
-          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-      </div>
-      <button id="admBalBtn" type="button" onclick="submitAdminBalance()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
-        บันทึกการปรับยอดเงิน
-      </button>
-    </div>
-  `;
+  $('v-admin').innerHTML = tabBarHtml + bodyHtml;
 
-  const logsHtml = `
-    <div class="card rounded-2xl p-4 space-y-2">
-      <h3 class="font-bold text-sm">ประวัติการปรับยอดเงินล่าสุด</h3>
-      ${(logRes.logs || []).map(l => `
-        <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
-          <div>
-            <b class="text-slate-200">${esc(l.u)}</b>
-            <span class="${Number(l.delta) >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
-              ${Number(l.delta) >= 0 ? '+' : ''}${esc(l.delta)}฿
-            </span>
-            <span class="text-slate-400"> → คงเหลือ ฿${esc(l.balance)}</span>
-            ${l.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(l.note)}</span>` : ''}
-          </div>
-          <span class="text-slate-500 shrink-0">${new Date(l.at).toLocaleString('th-TH')}</span>
-        </div>
-      `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปรับยอดเงิน</p>'}
-    </div>
-  `;
+  $('v-admin').querySelectorAll('.admin-prod-toggle').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!isAdminUser()) return enforceGuard(true);
+      const pid = btn.dataset.prodId;
+      const enabled = btn.dataset.nextState === '1';
+      btn.disabled = true;
+      const r = await api('admin/product-toggle', { productId: pid, enabled });
+      btn.disabled = false;
+      if (!r.success) return flash(r.message || 'อัปเดตสถานะสินค้าไม่สำเร็จ');
+      flash(enabled ? 'เปิดการขายสินค้าเรียบร้อยแล้ว' : 'ปิดการขายสินค้าชั่วคราวเรียบร้อยแล้ว');
+      loadAdmin();
+    });
+  });
+}
 
-  $('v-admin').innerHTML = walletSettingsHtml + clearTokenHtml + overviewHtml + verifyHtml + formHtml + logsHtml;
+async function submitAdminSuspend() {
+  if (!isAdminUser()) return enforceGuard(true);
+  const username = String($('suspUser').value || '').trim();
+  const action = $('suspAction').value;
+  const reason = String($('suspReason').value || '').trim();
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้');
+  $('suspBtn').disabled = true;
+  const d = await api('admin/suspend-user', { username, action, reason });
+  $('suspBtn').disabled = false;
+  if (!d.success) return flash(d.message);
+  $('suspReason').value = '';
+  flash(d.suspended ? `ระงับการใช้งานบัญชี ${d.username} ชั่วคราวแล้ว` : `ปลดระงับการใช้งานบัญชี ${d.username} แล้ว`);
+  loadAdmin();
 }
 
 async function submitAdminSettings() {
+  if (!isAdminUser()) return enforceGuard(true);
   const truemoneyPhone = String($('cfgPhone').value || '').trim();
   const minTopup = Number($('cfgMinTopup').value);
   const angpaoApiUrl = String($('cfgAngpaoUrl').value || '').trim();
@@ -1995,90 +2054,73 @@ async function submitAdminSettings() {
   }
 
   $('saveCfgBtn').disabled = true;
-  const d = await api('admin/settings', {
-    truemoneyPhone,
-    minTopup,
-    angpaoApiUrl,
-    angpaoApiKey,
-    adminNote
-  });
+  const d = await api('admin/settings', { truemoneyPhone, minTopup, angpaoApiUrl, angpaoApiKey, adminNote });
   $('saveCfgBtn').disabled = false;
-
   if (!d.success) return flash(d.message);
   await loadMe();
   drawTop();
-  flash('บันทึกการตั้งค่าบัญชี เบอร์รับซองวอ และยอดเติมขั้นต่ำเรียบร้อยแล้ว มีผลใช้งานทันที');
+  flash('บันทึกการตั้งค่าเรียบร้อยแล้ว');
   loadAdmin();
 }
 
 async function submitAdminClearTokens() {
+  if (!isAdminUser()) return enforceGuard(true);
   const username = String($('clrTokenUser').value || '').trim();
-  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการล้าง Token');
-  if (!confirm(`ยืนยันล้าง Token / API Key ของ "${username}" ออกทั้งหมด? ประวัติการสั่งซื้อจะไม่ถูกลบ`)) return;
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการล้าง API Key');
+  if (!confirm(`ยืนยันล้าง API Key ของ "${username}" ออกทั้งหมด?`)) return;
 
   $('clrTokenBtn').disabled = true;
   const d = await api('admin/clear-tokens', { username });
   $('clrTokenBtn').disabled = false;
   if (!d.success) return flash(d.message);
-
   $('clrTokenUser').value = '';
-  flash(`ล้าง Token ของบัญชี ${d.username} เรียบร้อยแล้ว (${d.clearedCount} คีย์) โดยประวัติการสั่งซื้อยังอยู่ครบ`);
+  flash(`ล้าง API Key ของ ${d.username} เรียบร้อยแล้ว (${d.clearedCount} คีย์)`);
   loadAdmin();
 }
 
 async function submitAdminVerifyUnlock() {
+  if (!isAdminUser()) return enforceGuard(true);
   const username = String($('verUser').value || '').trim();
   const action = $('verAction').value;
   const note = String($('verNote').value || '').trim();
-  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการทำรายการ');
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้');
 
   $('verSubmitBtn').disabled = true;
   const d = await api('admin/verify-unlock', { username, action, note });
   $('verSubmitBtn').disabled = false;
   if (!d.success) return flash(d.message);
-
   $('verNote').value = '';
-  if (me && me.username === d.username) {
-    await loadMe();
-    drawTop();
-  }
-  flash(
-    d.action === 'unlock'
-      ? `ปลดล็อกสิทธิ์การใช้งานให้บัญชี ${d.username} เรียบร้อยแล้ว`
-      : `ตั้งสถานะบัญชี ${d.username} เป็นรอการยืนยันเรียบร้อยแล้ว`
-  );
+  flash(d.action === 'unlock' ? `อนุญาตบัญชี ${d.username} แล้ว` : `ตั้งบัญชี ${d.username} เป็นรอยืนยันแล้ว`);
   loadAdmin();
 }
 
 async function submitAdminBalance() {
+  if (!isAdminUser()) return enforceGuard(true);
   const username = String($('admUser').value || '').trim();
   const mode = $('admMode').value;
   const amount = Number($('admAmount').value);
   const note = String($('admNote').value || '').trim();
-  if (!username || !Number.isFinite(amount)) {
-    return flash('กรุณากรอกชื่อผู้ใช้และจำนวนเงินให้ครบถ้วน');
-  }
+  if (!username || !Number.isFinite(amount)) return flash('กรุณากรอกชื่อผู้ใช้และจำนวนเงินให้ครบ');
+
   $('admBalBtn').disabled = true;
   const d = await api('admin/balance', { username, mode, amount, note });
   $('admBalBtn').disabled = false;
   if (!d.success) return flash(d.message);
   $('admAmount').value = '';
   $('admNote').value = '';
-  if (me && me.username === d.username) {
-    await loadMe();
-    drawTop();
-  }
-  flash(`ปรับยอดเงินของบัญชี ${d.username} สำเร็จ (ยอดคงเหลือ ฿${Number(d.balance).toLocaleString()})`);
+  flash(`ปรับเงินบัญชี ${d.username} สำเร็จ (คงเหลือ ฿${Number(d.balance).toLocaleString()})`);
   loadAdmin();
 }
 
 window.addEventListener('hashchange', () => {
-  const { wantsShop, wantsRegister } = sanitizeUrlTarget();
+  const { wantsShop, wantsRegister, wantsAdmin } = sanitizeUrlTarget();
+  if (wantsAdmin && !isAdminUser()) { $('v-admin').innerHTML = ''; return enforceGuard(true); }
   if (wantsRegister && !me) return openRegisterPage();
   if (wantsShop && !canAccessShop()) enforceGuard(true);
 });
 window.addEventListener('popstate', () => {
-  const { wantsShop, wantsRegister } = sanitizeUrlTarget();
+  const { wantsShop, wantsRegister, wantsAdmin } = sanitizeUrlTarget();
+  if (wantsAdmin && !isAdminUser()) { $('v-admin').innerHTML = ''; return enforceGuard(true); }
   if (wantsRegister && !me) return openRegisterPage();
   if (wantsShop && !canAccessShop()) enforceGuard(true);
 });
@@ -2086,10 +2128,15 @@ window.addEventListener('popstate', () => {
 (async () => {
   initStoreImages();
   updateTopupCalc();
-  const { wantsShop, wantsRegister } = sanitizeUrlTarget();
+  const { wantsShop, wantsRegister, wantsAdmin } = sanitizeUrlTarget();
   await loadMe();
   drawTop();
-  if (wantsRegister && !me) {
+  if (wantsAdmin && !isAdminUser()) {
+    $('v-admin').innerHTML = '';
+    if (!me) openLoginPage();
+    else show('home');
+    flash('ไม่มีสิทธิ์เข้าถึงเมนูผู้ดูแลระบบ');
+  } else if (wantsRegister && !me) {
     openRegisterPage();
   } else if (!me) {
     openLoginPage();
@@ -2103,4 +2150,4 @@ window.addEventListener('popstate', () => {
 })();
 </script>
 </body>
-</html>
+          </html>
