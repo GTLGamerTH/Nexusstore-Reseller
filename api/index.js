@@ -469,7 +469,6 @@ async function markVerifiedIfQualified(u, amount, minTopup) {
   return st !== 'pending';
 }
 
-// ---------- เติมเงินผ่านซองอั่งเปา TrueMoney (หักค่าธรรมเนียม 3%) ----------
 app.post('/api/topup/angpao', auth, h(async (req, res) => {
   const u = req.user;
   const cfg = await getStoreSettings();
@@ -609,7 +608,7 @@ app.get('/api/topups', auth, h(async (req, res) => {
 
 // ---------- Reseller / Customer API ----------
 function extractApiKey(req) {
-  const hKey = String(req.headers['x-api-key'] || '').trim();
+  const hKey = String(req.headers['x-api-key'] || req.headers['x-api-token'] || '').trim();
   if (hKey) return hKey;
   const authHeader = String(req.headers.authorization || '').trim();
   if (authHeader.startsWith('Bearer ')) return authHeader.slice(7).trim();
@@ -644,15 +643,27 @@ const apiKeyAuth = async (req, res, next) => {
 function getResellerProducts(rawProducts) {
   return rawProducts.map(p => ({
     id: p.id,
+    product_id: p.id,
     name: p.name,
+    title: p.name,
+    description: p.description || '',
+    image: p.image || '',
     category: p.category,
     stock: p.stock,
-    packages: (p.packages || []).map(pk => ({
-      id: pk.id,
-      label: pk.label,
-      stock: pk.stock,
-      price: Math.ceil(Number(pk.price || 0) + RESELLER_MARGIN)
-    }))
+    price: p.startPrice,
+    cost: p.startPrice,
+    packages: (p.packages || []).map(pk => {
+      const pkgPrice = Math.ceil(Number(pk.price || 0) + RESELLER_MARGIN);
+      return {
+        id: pk.id,
+        package_id: pk.id,
+        label: pk.label,
+        name: `${p.name} - ${pk.label}`,
+        stock: pk.stock,
+        price: pkgPrice,
+        cost: pkgPrice
+      };
+    })
   }));
 }
 
@@ -683,16 +694,20 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
 }));
 
 const handleGetBalance = h(async (req, res) => {
+  const bal = Number(req.balance) || 0;
   res.json({
     success: true,
     username: req.user,
-    balance: Number(req.balance) || 0
+    balance: bal,
+    credit: bal,
+    amount: bal,
+    data: { balance: bal, credit: bal, amount: bal }
   });
 });
 
 const handleGetProductsV1 = h(async (req, res) => {
   const list = getResellerProducts(await getProducts());
-  res.json({ success: true, products: list });
+  res.json({ success: true, products: list, data: list });
 });
 
 const handleCreateOrderV1 = h(async (req, res) => {
