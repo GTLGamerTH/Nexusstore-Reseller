@@ -263,26 +263,53 @@ app.get('/api/me', auth, h(async (req, res) => {
   });
 }));
 
-function normalizePackages(item, basePrice, baseStock) {
-  const rawPkgs = item.packages || item.variants || item.options || item.plans;
+function splitDurationFromName(rawName) {
+  const name = String(rawName || '').trim();
+  const m = name.match(/^(.*?)\s*[-–—|:/(]\s*(\d+\s*(?:ชม\.?|ชั่วโมง|hr|hrs|hour|hours|วัน|day|days|เดือน|month|months|ปี|year|years))\s*\)?$/i);
+  if (m && m[1] && m[2]) {
+    return { baseName: m[1].trim(), pkgLabel: m[2].trim() };
+  }
+  return { baseName: name || 'สินค้าไม่มีชื่อ', pkgLabel: '' };
+}
+
+function normalizePackages(item, basePrice, baseStock, fallbackLabel = 'มาตรฐาน') {
+  const rawPkgs = item.packages || item.variants || item.options || item.plans || item.durations || item.tiers || item.skus;
   if (Array.isArray(rawPkgs) && rawPkgs.length) {
     return rawPkgs.map((pkg, idx) => ({
       id: pkg.id ?? pkg.code ?? `${item.id}-pkg-${idx}`,
       rawId: pkg.id ?? null,
       rawCode: pkg.code ?? null,
-      label: pkg.name || pkg.label || pkg.duration || `แพ็กเกจ ${idx + 1}`,
-      stock: Number(pkg.stock ?? pkg.qty ?? baseStock ?? 99),
-      price: Math.ceil(Number(pkg.price ?? basePrice) + MARGIN)
+      label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${idx + 1}`,
+      stock: Number(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
+      price: Math.ceil(Number(pkg.price ?? pkg.cost ?? basePrice) + MARGIN)
     }));
   }
   return [{
     id: item.id,
     rawId: item.id ?? null,
     rawCode: item.code ?? null,
-    label: item.package_label || item.duration || 'มาตรฐาน',
+    label: item.package_label || item.duration || fallbackLabel,
     stock: Number(baseStock ?? 99),
     price: Math.ceil(Number(basePrice) + MARGIN)
   }];
+}
+
+function buildProductSummary(baseId, name, meta, pkgList) {
+  const totalStock = pkgList.reduce((sum, pk) => sum + Math.max(0, Number(pk.stock) || 0), 0);
+  const prices = pkgList.map(pk => Number(pk.price) || 0).filter(n => Number.isFinite(n));
+  const minPrice = prices.length ? Math.min(...prices) : 0;
+  return {
+    id: baseId,
+    name,
+    description: meta.description || '',
+    image: meta.image || '',
+    badge: meta.badge || '',
+    category: meta.category || 'ทั่วไป',
+    popular: Boolean(meta.popular),
+    stock: totalStock,
+    startPrice: minPrice,
+    packages: pkgList
+  };
 }
 
 async function getProducts() {
@@ -296,24 +323,48 @@ async function getProducts() {
         : Array.isArray(r.data)
           ? r.data
           : [];
-  return raw.map((i, idx) => {
-    const baseStock = i.stock ?? i.quantity ?? 99;
-    const basePrice = Number(i.price ?? i.min_price ?? 0);
-    const packages = normalizePackages(i, basePrice, baseStock);
-    const totalStock = packages.reduce((sum, pk) => sum + Math.max(0, Number(pk.stock) || 0), 0);
-    const minPrice = Math.min(...packages.map(pk => pk.price));
-    return {
-      id: i.id ?? idx,
-      name: i.name || 'สินค้าไม่มีชื่อ',
-      description: i.description || i.detail || i.subtitle || '',
-      image: i.image || i.thumbnail || i.cover || i.img || '',
-      badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
-      category: i.category || i.platform || 'ทั่วไป',
-      popular: Boolean(i.popular || i.is_popular || i.featured),
-      stock: totalStock,
-      startPrice: Number.isFinite(minPrice) ? minPrice : Math.ceil(basePrice + MARGIN),
-      packages
-    };
+
+  const groupedMap = new Map();
+  const groupOrder = [];
+
+  raw.forEach((i, idx) => {
+    const rawId = i.id ?? idx;
+    const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
+    const { baseName, pkgLabel } = splitDurationFromName(rawName);
+    const baseStock = i.stock ?? i.quantity ?? i.qty ?? 99;
+    const basePrice = Number(i.price ?? i.min_price ?? i.cost ?? 0);
+    const explicitGroup = i.group_id ?? i.parent_id ?? null;
+    const groupKey = explicitGroup ? `grp:${explicitGroup}` : `name:${baseName.toLowerCase()}`;
+
+    const pkgs = normalizePackages(i, basePrice, baseStock, pkgLabel || 'มาตรฐาน');
+
+    if (!groupedMap.has(groupKey)) {
+      groupedMap.set(groupKey, {
+        id: explicitGroup || rawId,
+        name: baseName,
+        description: i.description || i.detail || i.subtitle || '',
+        image: i.image || i.thumbnail || i.cover || i.img || '',
+        badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
+        category: i.category || i.platform || 'ทั่วไป',
+        popular: Boolean(i.popular || i.is_popular || i.featured),
+        packages: []
+      });
+      groupOrder.push(groupKey);
+    }
+
+    const entry = groupedMap.get(groupKey);
+    if (!entry.image && (i.image || i.thumbnail || i.cover || i.img)) {
+      entry.image = i.image || i.thumbnail || i.cover || i.img;
+    }
+    for (const pk of pkgs) {
+      const existsPkg = entry.packages.some(existing => String(existing.id) === String(pk.id));
+      if (!existsPkg) entry.packages.push(pk);
+    }
+  });
+
+  return groupOrder.map(key => {
+    const g = groupedMap.get(key);
+    return buildProductSummary(g.id, g.name, g, g.packages);
   });
 }
 
@@ -333,6 +384,7 @@ async function callSupplierOrder(product, pkg, quantity) {
     product_id: product.id,
     package_id: pkgIdValue,
     variant_id: pkgIdValue,
+    package_label: pkg.label,
     quantity
   };
   if (pkg.rawCode) payload.package_code = pkg.rawCode;
@@ -363,10 +415,16 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
   try {
     const currentBal = Number(await db('GET', 'bal:' + u)) || 0;
     const rawProds = await getProducts();
-    const p = rawProds.find(x => String(x.id) === String(productId));
+    const p = rawProds.find(x =>
+      String(x.id) === String(productId) ||
+      (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === String(productId)))
+    );
     if (!p) return { status: 404, body: { success: false, message: 'ไม่พบรายการสินค้าที่เลือก' } };
 
-    const pkg = p.packages.find(x => String(x.id) === String(packageId)) || p.packages[0];
+    const pkg =
+      p.packages.find(x => String(x.id) === String(packageId)) ||
+      p.packages.find(x => String(x.id) === String(productId)) ||
+      p.packages[0];
     if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจที่เลือก' } };
     if (pkg.stock < qty) return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
 
@@ -641,30 +699,41 @@ const apiKeyAuth = async (req, res, next) => {
 };
 
 function getResellerProducts(rawProducts) {
-  return rawProducts.map(p => ({
-    id: p.id,
-    product_id: p.id,
-    name: p.name,
-    title: p.name,
-    description: p.description || '',
-    image: p.image || '',
-    category: p.category,
-    stock: p.stock,
-    price: p.startPrice,
-    cost: p.startPrice,
-    packages: (p.packages || []).map(pk => {
+  return rawProducts.map(p => {
+    const pkgs = (p.packages || []).map(pk => {
       const pkgPrice = Math.ceil(Number(pk.price || 0) + RESELLER_MARGIN);
       return {
         id: pk.id,
         package_id: pk.id,
+        variant_id: pk.id,
+        product_id: p.id,
+        group_id: p.id,
+        parent_id: p.id,
         label: pk.label,
-        name: `${p.name} - ${pk.label}`,
+        duration: pk.label,
+        name: `${p.name} (${pk.label})`,
         stock: pk.stock,
         price: pkgPrice,
         cost: pkgPrice
       };
-    })
-  }));
+    });
+    return {
+      id: p.id,
+      product_id: p.id,
+      group_id: p.id,
+      name: p.name,
+      title: p.name,
+      description: p.description || '',
+      image: p.image || '',
+      category: p.category,
+      stock: p.stock,
+      price: p.startPrice,
+      cost: p.startPrice,
+      packages: pkgs,
+      variants: pkgs,
+      options: pkgs
+    };
+  });
 }
 
 app.get('/api/my-api-key', auth, h(async (req, res) => {
@@ -713,8 +782,8 @@ const handleGetProductsV1 = h(async (req, res) => {
 const handleCreateOrderV1 = h(async (req, res) => {
   const result = await executePurchase({
     u: req.user,
-    productId: req.body.product_id ?? req.body.productId,
-    packageId: req.body.package_id ?? req.body.packageId ?? req.body.variant_id,
+    productId: req.body.product_id ?? req.body.productId ?? req.body.group_id,
+    packageId: req.body.package_id ?? req.body.packageId ?? req.body.variant_id ?? req.body.option_id,
     quantity: req.body.quantity ?? req.body.qty,
     sourceLabel: 'API'
   });
