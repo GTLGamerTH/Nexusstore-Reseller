@@ -14,7 +14,7 @@ const DB_TOKEN = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
 const SECRET = E.SECRET || '';
 const MARGIN = Number(E.PROFIT_MARGIN) || 10;
 const RESELLER_MARGIN = Number(E.RESELLER_MARGIN) || 0;
-const ADMIN = (E.ADMIN_USER || '').toLowerCase();
+const ADMIN = (E.ADMIN_USER || '').toLowerCase().trim();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 100;
@@ -44,7 +44,7 @@ const supplier = axios.create({
 const h = fn => (req, res) =>
   fn(req, res).catch(e => {
     console.error('server error:', e.message);
-    res.status(500).json({ success: false, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' });
+    res.status(500).json({ success: false, message: 'ซื้อสินค้าไม่สำเร็จเนื่องจาก เกิดปัญหาระหว่างเซิฟเวอร์โปรดติดต่อแอดมิน' });
   });
 
 const sign = s => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
@@ -52,7 +52,70 @@ const makeToken = u => {
   const p = Buffer.from(JSON.stringify({ u, exp: Date.now() + 7 * 864e5 })).toString('base64url');
   return p + '.' + sign(p);
 };
-const auth = (req, res, next) => {
+
+function getClientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const realIp = String(req.headers['x-real-ip'] || '').trim();
+  const raw = fwd || realIp || req.socket?.remoteAddress || '';
+  return raw.replace(/^::ffff:/, '').slice(0, 64) || 'ไม่ทราบ IP';
+}
+
+function parseDeviceInfo(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  let model = 'อุปกรณ์ทั่วไป';
+  const androidMatch = ua.match(/Android[^;)]*;\s*([^;)]+)\s+Build/i);
+  if (/iPhone/i.test(ua)) model = 'iPhone (iOS)';
+  else if (/iPad/i.test(ua)) model = 'iPad (iPadOS)';
+  else if (androidMatch && androidMatch[1]) model = androidMatch[1].trim().slice(0, 50);
+  else if (/Android/i.test(ua)) model = 'Android Mobile';
+  else if (/Windows/i.test(ua)) model = 'Windows PC';
+  else if (/Macintosh|Mac OS X/i.test(ua)) model = 'Mac';
+
+  const country = String(
+    req.headers['x-vercel-ip-country'] ||
+    req.headers['cf-ipcountry'] ||
+    'TH'
+  ).trim().toUpperCase();
+
+  let region = '';
+  try {
+    region = decodeURIComponent(String(
+      req.headers['x-vercel-ip-city'] ||
+      req.headers['x-vercel-ip-country-region'] ||
+      ''
+    ).trim()).slice(0, 50);
+  } catch {
+    region = String(req.headers['x-vercel-ip-city'] || '').trim().slice(0, 50);
+  }
+
+  return {
+    model,
+    country: country === 'TH' ? 'ไทย' : (country || 'ไม่ทราบประเทศ'),
+    region: region || 'พื้นที่คร่าวๆ ไม่ระบุ',
+    ip: getClientIp(req)
+  };
+}
+
+async function appendAuthLog(type, username, req, extra = {}) {
+  try {
+    const dev = parseDeviceInfo(req);
+    const entry = {
+      id: crypto.randomUUID(),
+      type, // 'login' | 'register'
+      username: String(username || '').toLowerCase(),
+      model: dev.model,
+      region: dev.region,
+      country: dev.country,
+      ip: dev.ip,
+      note: extra.note || '',
+      at: Date.now()
+    };
+    await db('LPUSH', 'auth_logs:all', JSON.stringify(entry));
+    await db('LTRIM', 'auth_logs:all', 0, 199);
+  } catch {}
+}
+
+const auth = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const authHeader = String(req.headers.authorization || '');
@@ -65,14 +128,31 @@ const auth = (req, res, next) => {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw 0;
     const d = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
     if (!d?.u || typeof d.exp !== 'number' || d.exp < Date.now()) throw 0;
-    req.user = String(d.u);
+    const u = String(d.u).toLowerCase();
+
+    const suspendedRaw = await db('GET', 'suspended:' + u).catch(() => null);
+    if (suspendedRaw) {
+      let reason = 'บัญชีของคุณถูกระงับการใช้งานชั่วคราว กรุณาติดต่อแอดมิน';
+      try {
+        const parsed = JSON.parse(suspendedRaw);
+        if (parsed?.reason) reason = `บัญชีถูกระงับชั่วคราว: ${parsed.reason}`;
+      } catch {}
+      return res.status(403).json({ success: false, suspended: true, message: reason });
+    }
+
+    req.user = u;
     next();
   } catch {
     res.status(401).json({ success: false, needAuth: true, message: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
   }
 };
-const admin = (req, res, next) =>
-  ADMIN && req.user === ADMIN ? next() : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
+
+const admin = (req, res, next) => {
+  if (!ADMIN || String(req.user || '').toLowerCase() !== ADMIN) {
+    return res.status(403).json({ success: false, message: 'ไม่อนุญาตให้เข้าถึงส่วนผู้ดูแลระบบ' });
+  }
+  next();
+};
 
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const verifyPw = (pw, salt, storedHash) => {
@@ -125,6 +205,15 @@ async function getStoreSettings() {
   };
 }
 
+async function getDisabledProductIds() {
+  try {
+    const members = await db('SMEMBERS', 'products:disabled').catch(() => []);
+    return new Set((Array.isArray(members) ? members : []).map(String));
+  } catch {
+    return new Set();
+  }
+}
+
 async function getUserAccess(u, minTopupOverride) {
   const minTopup = Number.isFinite(Number(minTopupOverride))
     ? Number(minTopupOverride)
@@ -162,7 +251,7 @@ const requireShopAccess = async (req, res, next) => {
     });
   } catch (e) {
     console.error(e.message);
-    res.status(500).json({ success: false, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' });
+    res.status(500).json({ success: false, message: 'ซื้อสินค้าไม่สำเร็จเนื่องจาก เกิดปัญหาระหว่างเซิฟเวอร์โปรดติดต่อแอดมิน' });
   }
 };
 
@@ -191,6 +280,8 @@ app.post('/api/register', h(async (req, res) => {
     await db('SET', 'reg_voucher:' + u, JSON.stringify({ code: voucherCode, raw: rawVoucher, at: Date.now() })).catch(() => {});
   }
 
+  await appendAuthLog('register', u, req, { note: voucherCode ? `ซอง: ${voucherCode}` : 'สมัครบัญชีใหม่' });
+
   res.json({
     success: true,
     token: makeToken(u),
@@ -211,6 +302,18 @@ app.post('/api/login', h(async (req, res) => {
   await db('SADD', 'users:all', u).catch(() => {});
   const { salt, hash } = JSON.parse(raw);
   if (!verifyPw(pw, salt, hash)) return bad();
+
+  const suspendedRaw = await db('GET', 'suspended:' + u).catch(() => null);
+  if (suspendedRaw) {
+    let reason = 'บัญชีของคุณถูกระงับการใช้งานชั่วคราว กรุณาติดต่อแอดมิน';
+    try {
+      const parsed = JSON.parse(suspendedRaw);
+      if (parsed?.reason) reason = `บัญชีถูกระงับชั่วคราว: ${parsed.reason}`;
+    } catch {}
+    return res.status(403).json({ success: false, suspended: true, message: reason });
+  }
+
+  await appendAuthLog('login', u, req, { note: 'เข้าสู่ระบบสำเร็จ' });
   const access = await getUserAccess(u);
   res.json({ success: true, token: makeToken(u), ...access });
 }));
@@ -257,7 +360,7 @@ app.get('/api/me', auth, h(async (req, res) => {
     success: true,
     username: req.user,
     ...access,
-    admin: req.user === ADMIN,
+    admin: Boolean(ADMIN && req.user === ADMIN),
     angpaoEnabled: cfg.angpaoEnabled,
     payInfo: cfg.adminNote
   });
@@ -306,14 +409,18 @@ function buildProductSummary(baseId, name, meta, pkgList) {
     badge: meta.badge || '',
     category: meta.category || 'ทั่วไป',
     popular: Boolean(meta.popular),
+    active: meta.active !== false,
     stock: totalStock,
     startPrice: minPrice,
     packages: pkgList
   };
 }
 
-async function getProducts() {
-  const r = await supplier.get(P_PRODUCTS);
+async function getAllRawGroupedProducts() {
+  const [r, disabledSet] = await Promise.all([
+    supplier.get(P_PRODUCTS),
+    getDisabledProductIds()
+  ]);
   const raw = Array.isArray(r.data?.data)
     ? r.data.data
     : Array.isArray(r.data?.products)
@@ -339,14 +446,16 @@ async function getProducts() {
     const pkgs = normalizePackages(i, basePrice, baseStock, pkgLabel || 'มาตรฐาน');
 
     if (!groupedMap.has(groupKey)) {
+      const prodId = explicitGroup || rawId;
       groupedMap.set(groupKey, {
-        id: explicitGroup || rawId,
+        id: prodId,
         name: baseName,
         description: i.description || i.detail || i.subtitle || '',
         image: i.image || i.thumbnail || i.cover || i.img || '',
         badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
         category: i.category || i.platform || 'ทั่วไป',
         popular: Boolean(i.popular || i.is_popular || i.featured),
+        active: !disabledSet.has(String(prodId)),
         packages: []
       });
       groupOrder.push(groupKey);
@@ -366,6 +475,12 @@ async function getProducts() {
     const g = groupedMap.get(key);
     return buildProductSummary(g.id, g.name, g, g.packages);
   });
+}
+
+async function getProducts(includeDisabled = false) {
+  const all = await getAllRawGroupedProducts();
+  if (includeDisabled) return all;
+  return all.filter(p => p.active !== false);
 }
 
 function extractKeysFromOrderResponse(payload) {
@@ -395,7 +510,9 @@ async function callSupplierOrder(product, pkg, quantity) {
   const isExplicitFail = body.success === false || String(body.status || '').toLowerCase() === 'error' || String(body.status || '').toLowerCase() === 'failed';
   if (!isHttpOk || isExplicitFail) {
     const errMsg = body.message || body.error || `HTTP ${res.status}`;
-    throw new Error(`supplier(${res.status}): ${errMsg}`);
+    const err = new Error(`supplier(${res.status}): ${errMsg}`);
+    err.isServerIssue = res.status >= 500 || !res.status;
+    throw err;
   }
   return body;
 }
@@ -414,24 +531,30 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 
   try {
     const currentBal = Number(await db('GET', 'bal:' + u)) || 0;
-    const rawProds = await getProducts();
+    const rawProds = await getProducts(false);
     const p = rawProds.find(x =>
       String(x.id) === String(productId) ||
       (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === String(productId)))
     );
-    if (!p) return { status: 404, body: { success: false, message: 'ไม่พบรายการสินค้าที่เลือก' } };
+    if (!p) {
+      return { status: 404, body: { success: false, message: 'สินค้านี้ปิดการขายชั่วคราวหรือไม่พบรายการสินค้า' } };
+    }
 
     const pkg =
       p.packages.find(x => String(x.id) === String(packageId)) ||
       p.packages.find(x => String(x.id) === String(productId)) ||
       p.packages[0];
-    if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจที่เลือก' } };
-    if (pkg.stock < qty) return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
+    if (!pkg) {
+      return { status: 404, body: { success: false, message: 'ซื้อสินค้าไม่เสร็จกรุนาลองอีกครั้ง' } };
+    }
+    if (Number(pkg.stock ?? 0) < qty) {
+      return { status: 400, body: { success: false, message: 'สินค้าในแพ็กเกจนี้หมดหรือไม่เพียงพอ' } };
+    }
 
     const unitPrice = sourceLabel === 'API' ? Math.ceil(Number(pkg.price || 0) + RESELLER_MARGIN) : Number(pkg.price || 0);
     const totalPrice = unitPrice * qty;
     if (currentBal < totalPrice) {
-      return { status: 402, body: { success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' } };
+      return { status: 402, body: { success: false, message: 'พ้อยคงเหลือไม่เพียงพอกรุนาเติม' } };
     }
 
     const keys = [];
@@ -439,18 +562,34 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
       for (let i = 0; i < qty; i++) {
         const orderBody = await callSupplierOrder(p, pkg, 1);
         const foundKeys = extractKeysFromOrderResponse(orderBody);
-        if (!foundKeys.length) throw new Error('missing key in supplier response');
+        if (!foundKeys.length) {
+          const noKeyErr = new Error('missing key in supplier response');
+          noKeyErr.isServerIssue = true;
+          throw noKeyErr;
+        }
         keys.push(...foundKeys);
         if (keys.length >= qty) break;
       }
     } catch (e) {
       console.error('supplier order failed:', e.message);
-      return { status: 502, body: { success: false, message: 'สั่งซื้อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' } };
+      const isDown = Boolean(e?.isServerIssue || e?.code === 'ECONNABORTED' || e?.code === 'ETIMEDOUT' || e?.code === 'ENOTFOUND');
+      return {
+        status: isDown ? 502 : 400,
+        body: {
+          success: false,
+          message: isDown
+            ? 'ซื้อสินค้าไม่สำเร็จเนื่องจาก เกิดปัญหาระหว่างเซิฟเวอร์โปรดติดต่อแอดมิน'
+            : 'ซื้อสินค้าไม่เสร็จกรุนาลองอีกครั้ง'
+        }
+      };
     }
 
     const finalKeys = keys.slice(0, qty);
     if (finalKeys.length < qty) {
-      return { status: 502, body: { success: false, message: 'สั่งซื้อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' } };
+      return {
+        status: 502,
+        body: { success: false, message: 'ซื้อสินค้าไม่เสร็จกรุนาลองอีกครั้ง' }
+      };
     }
 
     const left = Number(await db('DECRBY', 'bal:' + u, totalPrice));
@@ -488,10 +627,14 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
   try {
-    res.json({ success: true, products: await getProducts() });
+    res.json({ success: true, products: await getProducts(false) });
   } catch (e) {
     console.error('supplier error:', e.message);
-    res.json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', products: [] });
+    res.json({
+      success: false,
+      message: 'ซื้อสินค้าไม่สำเร็จเนื่องจาก เกิดปัญหาระหว่างเซิฟเวอร์โปรดติดต่อแอดมิน',
+      products: []
+    });
   }
 }));
 
@@ -512,7 +655,7 @@ app.get('/api/orders', auth, h(async (req, res) => {
 }));
 
 const listTopups = async key => {
-  const ids = await db('LRANGE', key, 0, 29);
+  const ids = await db('LRANGE', key, 0, 49);
   if (!ids.length) return [];
   const rows = await db('MGET', ...ids.map(i => 'topup:' + i));
   return rows.filter(Boolean).map(JSON.parse);
@@ -678,8 +821,14 @@ const apiKeyAuth = async (req, res, next) => {
   try {
     const key = extractApiKey(req);
     if (!key) return res.status(401).json({ success: false, message: 'กรุณาระบุ API Key' });
-    const u = await db('GET', 'apikey:' + key);
+    const u = String(await db('GET', 'apikey:' + key) || '').toLowerCase();
     if (!u) return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
+
+    const suspendedRaw = await db('GET', 'suspended:' + u).catch(() => null);
+    if (suspendedRaw) {
+      return res.status(403).json({ success: false, message: 'บัญชีตัวแทนนี้ถูกระงับการใช้งานชั่วคราว' });
+    }
+
     const cfg = await getStoreSettings();
     const access = await getUserAccess(u, cfg.minTopup);
     if (!access.unlocked) {
@@ -694,7 +843,7 @@ const apiKeyAuth = async (req, res, next) => {
     next();
   } catch (e) {
     console.error('apiKeyAuth error:', e.message);
-    res.status(500).json({ success: false, message: 'ตรวจสอบ API Key ขัดข้อง กรุณาลองใหม่อีกครั้ง' });
+    res.status(500).json({ success: false, message: 'ซื้อสินค้าไม่สำเร็จเนื่องจาก เกิดปัญหาระหว่างเซิฟเวอร์โปรดติดต่อแอดมิน' });
   }
 };
 
@@ -775,7 +924,7 @@ const handleGetBalance = h(async (req, res) => {
 });
 
 const handleGetProductsV1 = h(async (req, res) => {
-  const list = getResellerProducts(await getProducts());
+  const list = getResellerProducts(await getProducts(false));
   res.json({ success: true, products: list, data: list });
 });
 
@@ -798,7 +947,60 @@ app.get('/apiv1/balance', apiKeyAuth, handleGetBalance);
 app.get('/apiv1/products', apiKeyAuth, handleGetProductsV1);
 app.post('/apiv1/order', apiKeyAuth, handleCreateOrderV1);
 
-// ---------- เมนูแอดมิน: ตั้งค่าบัญชี & เบอร์รับซองวอ & ยอดเติมขั้นต่ำ ----------
+// ---------- Admin Endpoints (เข้มงวดเฉพาะ ADMIN) ----------
+app.get('/api/admin/products', auth, admin, h(async (req, res) => {
+  const all = await getAllRawGroupedProducts();
+  res.json({ success: true, products: all });
+}));
+
+app.post('/api/admin/product-toggle', auth, admin, h(async (req, res) => {
+  const productId = String(req.body.productId ?? '').trim();
+  const enabled = Boolean(req.body.enabled);
+  if (!productId) {
+    return res.status(400).json({ success: false, message: 'ไม่พบรหัสสินค้า' });
+  }
+  if (enabled) {
+    await db('SREM', 'products:disabled', productId);
+  } else {
+    await db('SADD', 'products:disabled', productId);
+  }
+  res.json({ success: true, productId, enabled });
+}));
+
+app.get('/api/admin/auth-logs', auth, admin, h(async (req, res) => {
+  const rows = await db('LRANGE', 'auth_logs:all', 0, 99).catch(() => []);
+  res.json({ success: true, logs: rows.map(JSON.parse) });
+}));
+
+app.post('/api/admin/suspend-user', auth, admin, h(async (req, res) => {
+  const targetUser = cleanUser(req.body.username);
+  const action = String(req.body.action || 'suspend').toLowerCase(); // 'suspend' | 'unsuspend'
+  const reason = String(req.body.reason || '').trim().slice(0, 120);
+
+  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
+    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  }
+  if (ADMIN && targetUser === ADMIN) {
+    return res.status(400).json({ success: false, message: 'ไม่สามารถระงับบัญชีผู้ดูแลระบบหลักได้' });
+  }
+  const exists = await db('GET', 'user:' + targetUser);
+  if (!exists) {
+    return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
+  }
+
+  if (action === 'unsuspend') {
+    await db('DEL', 'suspended:' + targetUser);
+    return res.json({ success: true, username: targetUser, suspended: false });
+  }
+
+  await db('SET', 'suspended:' + targetUser, JSON.stringify({
+    reason: reason || 'ระงับการใช้งานชั่วคราวโดยผู้ดูแลระบบ',
+    by: req.user,
+    at: Date.now()
+  }));
+  res.json({ success: true, username: targetUser, suspended: true, reason });
+}));
+
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
@@ -1016,10 +1218,17 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
       const bal = Number(await db('GET', 'bal:' + u)) || 0;
       const st = await db('GET', 'reg_verify:' + u);
       const keys = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
+      const suspRaw = await db('GET', 'suspended:' + u).catch(() => null);
+      let suspReason = '';
+      if (suspRaw) {
+        try { suspReason = JSON.parse(suspRaw)?.reason || 'ระงับชั่วคราว'; } catch { suspReason = 'ระงับชั่วคราว'; }
+      }
       return {
         username: u,
         balance: bal,
         verified: ADMIN && u === ADMIN ? true : st !== 'pending',
+        suspended: Boolean(suspRaw),
+        suspendReason: suspReason,
         apiKeyCount: Array.isArray(keys) ? keys.length : 0
       };
     })
@@ -1037,7 +1246,13 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
   });
 }));
 
+// ป้องกันการเข้าถึงเส้นทาง/ไฟล์ลับโดยตรง
+app.use(['/api/admin*', '/apiv1*', '/api/v1*'], (req, res) => {
+  res.status(404).json({ success: false, message: 'ไม่พบเส้นทางที่ร้องขอ' });
+});
+
 if (require.main === module) {
   app.listen(process.env.PORT || 3000, () => console.log('running'));
 }
 module.exports = app;
+
