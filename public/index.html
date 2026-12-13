@@ -11,10 +11,8 @@
 <style>
   :root {
     --bg-main: #09090d;
-    --bg-card: #13121a;
-    --bg-soft: #1b1924;
-    --line: #262334;
-    --accent: #e11d48;
+    --bg-card: #14121b;
+    --line: #262235;
   }
   * {
     -webkit-tap-highlight-color: transparent;
@@ -28,16 +26,16 @@
     font-family: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
     background: radial-gradient(circle at 50% -14%, #2c101e 0%, var(--bg-main) 58%);
     color: #f5f4f8;
-    padding-bottom: 92px;
+    padding-bottom: 96px;
     overflow-x: hidden;
   }
-  button, a, input, select {
+  button, a, input, select, textarea {
     touch-action: manipulation;
   }
   .card {
-    background: linear-gradient(180deg, rgba(22, 19, 30, 0.98) 0%, rgba(16, 14, 22, 0.99) 100%);
+    background: linear-gradient(180deg, #171420 0%, #121019 100%);
     border: 1px solid var(--line);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
     transition: transform 0.12s ease, border-color 0.12s ease;
   }
   .card-hover:active {
@@ -57,6 +55,11 @@
   .btn-crimson:active:not(:disabled) {
     transform: scale(0.97);
     filter: brightness(1.06);
+  }
+  .bottom-bar-solid {
+    background-color: #0e0c13;
+    border-top: 1px solid #262235;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
   }
   .logo-glow {
     box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.22), 0 10px 24px rgba(225, 29, 72, 0.24);
@@ -159,10 +162,10 @@
 </svg>
 
 <!-- Top Navbar -->
-<header class="sticky top-0 z-30 bg-[#0b0a0f]/95 border-b border-[#221e30]">
+<header class="sticky top-0 z-30 bg-[#0e0c13] border-b border-[#262235]">
   <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
-      <button onclick="openQuickMenu()" aria-label="เปิดเมนูนำทาง" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 active:scale-95 transition">
+      <button type="button" onclick="openQuickMenu()" aria-label="เปิดเมนูนำทาง" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 active:scale-95 transition">
         <svg class="ic w-4 h-4"><use href="#i-menu"/></svg>
       </button>
       <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore Logo"
@@ -171,14 +174,14 @@
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
-      <button id="balBtn" onclick="show('topup')" class="hidden items-center gap-1.5 bg-[#181522] border border-[#2b263c] px-3 py-1.5 rounded-xl text-sm font-semibold text-rose-300 active:scale-95 transition">
+      <button type="button" id="balBtn" onclick="show('topup')" class="hidden items-center gap-1.5 bg-[#181522] border border-[#2b263c] px-3 py-1.5 rounded-xl text-sm font-semibold text-rose-300 active:scale-95 transition">
         <svg class="ic w-4 h-4 text-rose-400"><use href="#i-wallet"/></svg>
         <span id="bal">฿0</span>
       </button>
-      <button id="regNavBtn" onclick="openRegisterPage()" class="bg-[#1b1726] active:scale-95 border border-[#2f2940] text-rose-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition">
+      <button type="button" id="regNavBtn" onclick="openRegisterPage()" class="bg-[#1b1726] active:scale-95 border border-[#2f2940] text-rose-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition">
         สมัครตัวแทน
       </button>
-      <button id="loginNavBtn" onclick="openLoginPage()" class="btn-crimson text-white px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold">
+      <button type="button" id="loginNavBtn" onclick="openLoginPage()" class="btn-crimson text-white px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold">
         เข้าสู่ระบบ
       </button>
     </div>
@@ -211,7 +214,7 @@
             class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
         </div>
         <p id="authErr" class="text-rose-400 text-xs sm:text-sm"></p>
-        <button id="loginSubmitBtn" onclick="doLogin()" class="btn-crimson w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer">
+        <button id="loginSubmitBtn" type="button" onclick="doLogin()" class="btn-crimson w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer">
           เข้าสู่ระบบ
         </button>
         <p class="text-center text-xs text-slate-400 pt-1">
@@ -286,7 +289,7 @@
       <h2 id="homeGreeting" class="text-2xl sm:text-3xl font-bold tracking-tight text-white">สวัสดีตัวแทน</h2>
       <p class="text-sm text-slate-400">ซื้อคีย์ราคาส่ง เติมเงิน และดูประวัติได้จากที่นี่</p>
       <div class="pt-1">
-        <button onclick="show('shop')" class="btn-crimson inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
+        <button type="button" onclick="show('shop')" class="btn-crimson inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
           <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
           <span>ซื้อคีย์</span>
         </button>
@@ -352,7 +355,7 @@
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-base text-white">คำสั่งซื้อล่าสุด</h3>
-        <button onclick="show('orders')" class="text-xs text-slate-300 font-medium">ดูทั้งหมด →</button>
+        <button type="button" onclick="show('orders')" class="text-xs text-slate-300 font-medium">ดูทั้งหมด →</button>
       </div>
       <div id="homeRecentOrders" class="divide-y divide-[#231f31]">
         <p class="text-xs text-slate-400 py-3 text-center">กำลังโหลดรายการคำสั่งซื้อ...</p>
@@ -366,7 +369,7 @@
           <svg class="ic w-4 h-4 text-rose-400"><use href="#i-trophy"/></svg>
           <h3 class="font-bold text-base text-white">ตัวแทนยอดสูงสุด</h3>
         </div>
-        <button onclick="show('orders')" class="text-xs text-slate-400">ดูอันดับ</button>
+        <button type="button" onclick="show('orders')" class="text-xs text-slate-400">ดูอันดับ</button>
       </div>
       <div id="homeLeaderboard" class="space-y-2">
         <p class="text-xs text-slate-400 py-2 text-center">กำลังโหลดอันดับตัวแทน...</p>
@@ -395,10 +398,10 @@
       <div class="pt-2 border-t border-[#231f31] space-y-2">
         <p class="text-xs font-semibold text-slate-400">เมนูหลัก</p>
         <div class="flex flex-wrap gap-2 text-xs">
-          <button onclick="show('home')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">หน้าหลัก</button>
-          <button onclick="show('shop')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">ซื้อคีย์</button>
-          <button onclick="show('topup')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">เติมเงิน</button>
-          <button onclick="show('orders')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">ประวัติ</button>
+          <button type="button" onclick="show('home')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">หน้าหลัก</button>
+          <button type="button" onclick="show('shop')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">ซื้อคีย์</button>
+          <button type="button" onclick="show('topup')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">เติมเงิน</button>
+          <button type="button" onclick="show('orders')" class="text-slate-300 px-2.5 py-1 rounded-lg bg-[#181522]">ประวัติ</button>
         </div>
       </div>
     </div>
@@ -413,7 +416,7 @@
       <h2 class="text-lg font-bold text-rose-300">หน้าสั่งซื้ออยู่ระหว่างการจำกัดสิทธิ์</h2>
       <p id="shopLockReason" class="text-sm text-slate-300">กรุณาเข้าสู่ระบบ หรือเติมเงินขั้นต่ำ <span class="minTopupVal">100</span> บาทเพื่อยืนยันบัญชีใหม่</p>
       <div class="pt-1 flex justify-center gap-2">
-        <button onclick="enforceGuard(true)" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white">ดำเนินการต่อ</button>
+        <button type="button" onclick="enforceGuard(true)" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white">ดำเนินการต่อ</button>
       </div>
     </div>
 
@@ -442,7 +445,7 @@
 
       <!-- หน้าเลือกแพ็กเกจ & จำนวน -->
       <div id="pkgView" class="hidden view-enter space-y-4">
-        <button onclick="backToCatalog()" class="inline-flex items-center gap-1.5 text-sm text-slate-300 bg-[#16131f] border border-[#282338] px-3 py-1.5 rounded-xl active:scale-95 transition">
+        <button type="button" onclick="backToCatalog()" class="inline-flex items-center gap-1.5 text-sm text-slate-300 bg-[#16131f] border border-[#282338] px-3 py-1.5 rounded-xl active:scale-95 transition">
           <span>← กลับไปหน้ารายการสินค้า</span>
         </button>
 
@@ -512,25 +515,52 @@
       </p>
     </div>
 
-    <div class="card rounded-2xl p-4 space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="font-bold text-base">เติมเงินผ่านซองอั่งเปา TrueMoney</h2>
-        <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-          ขั้นต่ำ <span class="minTopupVal">100</span>฿ · หัก 3%
-        </span>
-      </div>
-      <p id="payInfo" class="text-xs text-slate-300 whitespace-pre-line"></p>
-      <p class="text-xs text-slate-400 leading-relaxed">
-        สร้างซองอั่งเปาแบบ <b>"แบ่งจำนวนเงินเท่ากัน"</b> จำนวนผู้รับ <b>1 คน</b> ยอดขั้นต่ำ <span class="minTopupVal">100</span> บาท ระบบจะหักค่าธรรมเนียม 3% ก่อนเพิ่มยอดเครดิตให้ในระบบ
-      </p>
-      <input id="angpaoLink" type="text" placeholder="วางลิงก์ซองอั่งเปา https://gift.truemoney.com/campaign/?v=..."
-        class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-rose-500/70 outline-none rounded-xl px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
-      <button id="angpaoBtn" onclick="redeemAngpao()" class="w-full bg-amber-600 active:scale-[0.98] disabled:opacity-50 text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
-        รับซองอั่งเปาและเติมเครดิต
-      </button>
+    <div class="space-y-1 pt-0.5">
+      <h2 class="text-2xl font-bold tracking-tight text-white">เติมเงิน</h2>
+      <p id="payInfo" class="text-sm text-slate-400">วางลิงก์ซองของขวัญ TrueMoney ระบบเติมเงินให้อัตโนมัติ</p>
     </div>
 
-    <div id="topupList" class="space-y-2"></div>
+    <div class="card rounded-2xl p-4 space-y-3.5">
+      <div class="space-y-1.5">
+        <label for="angpaoLink" class="block text-xs font-semibold text-slate-200">ลิงก์ซองของขวัญ</label>
+        <input id="angpaoLink" type="text" placeholder="https://gift.truemoney.com/campaign/?v="
+          class="w-full bg-[#1a1724] border border-[#2b263c] focus:border-rose-500/70 outline-none rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+      </div>
+
+      <div class="bg-[#181522] border border-[#282338] rounded-xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between gap-3">
+          <label for="calcVoucherInput" class="text-xs font-medium text-slate-300">ลองคำนวณ ยอดซอง (บาท)</label>
+          <input id="calcVoucherInput" type="number" min="1" max="50000" value="100" oninput="updateTopupCalc()"
+            class="w-28 bg-[#121018] border border-[#2c273d] focus:border-rose-500/70 outline-none rounded-xl px-3 py-1.5 text-right text-sm font-semibold text-white">
+        </div>
+        <p id="topupCalcPreview" class="text-xs text-slate-400 leading-relaxed">
+          ตัวอย่าง ซอง <span class="text-white font-semibold">฿100.00</span> → ได้ <span class="text-rose-400 font-semibold">฿97.00</span> (หักค่าธรรมเนียม 3% · ปัดเศษขึ้น ฿3.00)
+        </p>
+      </div>
+
+      <button id="angpaoBtn" type="button" onclick="redeemAngpao()" class="btn-crimson disabled:opacity-50 w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer flex items-center justify-center gap-2">
+        <svg class="ic w-4 h-4"><use href="#i-gift"/></svg>
+        <span>เติมเงิน</span>
+      </button>
+
+      <div class="pt-1 space-y-1 text-xs text-slate-400 leading-relaxed">
+        <p>ขั้นต่ำ <span class="minTopupVal">100</span> บาท</p>
+        <p>หักค่าธรรมเนียม 3% ต่อซองก่อนเข้ากระเป๋า</p>
+        <p>สร้างซองแบบแบ่งเงินเท่ากัน จำนวน 1 คน</p>
+        <p>ซองที่ใช้แล้วใช้ซ้ำไม่ได้</p>
+      </div>
+    </div>
+
+    <!-- ประวัติการเติมเงิน -->
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">ประวัติการเติมเงิน</h3>
+        <span id="topupHistoryCount" class="text-xs text-slate-400">0 รายการ</span>
+      </div>
+      <div id="topupList" class="divide-y divide-[#231f31]">
+        <p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีประวัติการเติมเงิน</p>
+      </div>
+    </div>
   </section>
 
   <!-- หน้าประวัติ & ตัวแทนสร้าง API Key -->
@@ -543,7 +573,7 @@
           <svg class="ic w-4 h-4 text-rose-400"><use href="#i-code"/></svg>
           <h3 class="font-bold text-sm sm:text-base">ระบบ Token / API Key สำหรับตัวแทน</h3>
         </div>
-        <button id="genApiKeyBtn" onclick="createResellerApiKey()" class="btn-crimson text-white text-xs font-semibold px-3 py-1.5 rounded-xl">
+        <button id="genApiKeyBtn" type="button" onclick="createResellerApiKey()" class="btn-crimson text-white text-xs font-semibold px-3 py-1.5 rounded-xl">
           + สร้าง API Key
         </button>
       </div>
@@ -566,7 +596,7 @@
   <section id="v-admin" class="hidden view-enter space-y-3"></section>
 </main>
 
-<!-- Confirm Order Modal (ยืนยันการสั่งซื้อดีไซน์สวย) -->
+<!-- Confirm Order Modal -->
 <div id="confirmOrderModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
   <div class="card modal-pop rounded-2xl p-5 w-full max-w-sm space-y-4 border-rose-500/35">
     <div class="flex items-center justify-between border-b border-[#262334] pb-3">
@@ -631,7 +661,7 @@
       <span class="text-slate-400">ยอดเงินคงเหลือปัจจุบัน</span>
       <span id="topupSuccessBalance" class="font-bold text-rose-300 text-sm">฿0</span>
     </div>
-    <button onclick="closeTopupAnimModal()" class="w-full bg-emerald-600 active:scale-95 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
+    <button type="button" onclick="closeTopupAnimModal()" class="w-full bg-emerald-600 active:scale-95 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
       ตกลง
     </button>
   </div>
@@ -658,9 +688,9 @@
         <h3 class="font-bold text-base text-emerald-300">ทำรายการสั่งซื้อสำเร็จ</h3>
         <p id="orderSuccessSub" class="text-xs text-slate-400"></p>
       </div>
-      <div id="orderSuccessKeys" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
+      <div id="orderSuccessKeys" class="space-y-2 max-h-52 overflow-y-auto"></div>
       <div class="flex gap-2 pt-1">
-        <button id="orderModalCopyBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#1d1928] border border-[#2f2940] py-2.5 rounded-xl text-xs font-semibold text-rose-300 active:scale-95">
+        <button id="orderModalCopyAllBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#1d1928] border border-[#2f2940] py-2.5 rounded-xl text-xs font-semibold text-rose-300 active:scale-95">
           <svg class="ic w-3.5 h-3.5"><use href="#i-copy"/></svg>
           <span>คัดลอกทั้งหมด</span>
         </button>
@@ -677,7 +707,7 @@
   <div class="card modal-pop rounded-2xl p-5 w-full max-w-sm space-y-3.5">
     <div class="flex items-center justify-between pb-2 border-b border-[#262334]">
       <h3 class="font-bold text-base">เปลี่ยนรหัสผ่าน</h3>
-      <button onclick="closeChangePwModal()" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
+      <button type="button" onclick="closeChangePwModal()" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
     </div>
     <input id="oldPwInput" type="password" placeholder="รหัสผ่านเดิม"
       class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm">
@@ -686,28 +716,28 @@
     <input id="confirmPwInput" type="password" placeholder="ยืนยันรหัสผ่านใหม่อีกครั้ง"
       class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm">
     <p id="changePwErr" class="text-rose-400 text-xs"></p>
-    <button id="changePwBtn" onclick="submitChangePassword()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
+    <button id="changePwBtn" type="button" onclick="submitChangePassword()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
       บันทึกรหัสผ่านใหม่
     </button>
   </div>
 </div>
 
-<!-- Bottom Navigation Bar -->
-<nav class="fixed bottom-0 inset-x-0 z-30 bg-[#0b0a0f]/96 border-t border-[#221e30]">
+<!-- Bottom Navigation Bar (พื้นหลังทึบมองเห็นชัด) -->
+<nav class="fixed bottom-0 inset-x-0 z-30 bottom-bar-solid">
   <div id="bottomNav" class="max-w-3xl mx-auto px-2 py-1.5 grid grid-cols-4 text-center text-xs">
-    <button data-tab="home" onclick="show('home')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
+    <button type="button" data-tab="home" onclick="show('home')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
       <svg class="ic w-4 h-4"><use href="#i-home"/></svg>
       <span>หน้าหลัก</span>
     </button>
-    <button data-tab="shop" onclick="show('shop')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-rose-400 font-semibold">
+    <button type="button" data-tab="shop" onclick="show('shop')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-rose-400 font-semibold">
       <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
       <span>ซื้อคีย์</span>
     </button>
-    <button data-tab="topup" onclick="requireAuth(() => show('topup'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
+    <button type="button" data-tab="topup" onclick="requireAuth(() => show('topup'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
       <svg class="ic w-4 h-4"><use href="#i-card"/></svg>
       <span>เติมเงิน</span>
     </button>
-    <button data-tab="orders" onclick="requireAuth(() => show('orders'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
+    <button type="button" data-tab="orders" onclick="requireAuth(() => show('orders'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
       <svg class="ic w-4 h-4"><use href="#i-clock"/></svg>
       <span>ประวัติ</span>
     </button>
@@ -719,34 +749,34 @@
   <div class="card modal-pop rounded-2xl p-4 w-72 space-y-1.5 mt-12">
     <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#262334]">
       <span class="font-bold text-sm">เมนูนำทาง</span>
-      <button onclick="$('menuModal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
+      <button type="button" onclick="$('menuModal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
     </div>
-    <button onclick="$('menuModal').classList.add('hidden'); show('home')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); show('home')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-home"/></svg>
       <span>หน้าหลัก</span>
     </button>
-    <button onclick="$('menuModal').classList.add('hidden'); show('shop')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); show('shop')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
       <svg class="ic w-4 h-4 text-rose-400"><use href="#i-key"/></svg>
       <span>ซื้อคีย์ / สั่งซื้อสินค้า</span>
     </button>
-    <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-card"/></svg>
       <span>เติมเงินด้วยซองวอ</span>
     </button>
-    <button onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('orders'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('orders'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-clock"/></svg>
       <span>ประวัติและ API ตัวแทน</span>
     </button>
-    <button id="changePwMenuBtn" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => openChangePwModal())" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-amber-300">
+    <button type="button" id="changePwMenuBtn" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => openChangePwModal())" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-amber-300">
       <svg class="ic w-4 h-4 text-amber-400"><use href="#i-lock"/></svg>
       <span>เปลี่ยนรหัสผ่าน</span>
     </button>
-    <button id="adminMenuBtn" onclick="$('menuModal').classList.add('hidden'); show('admin')" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300">
+    <button type="button" id="adminMenuBtn" onclick="$('menuModal').classList.add('hidden'); show('admin')" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300">
       <svg class="ic w-4 h-4 text-rose-400"><use href="#i-shield"/></svg>
       <span>จัดการระบบ (ผู้ดูแล)</span>
     </button>
     <div id="menuLogoutWrap" class="hidden pt-1.5 mt-1 border-t border-[#262334]">
-      <button onclick="$('menuModal').classList.add('hidden'); logoutUser()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-600/15 border border-rose-500/35 text-rose-300 text-sm font-semibold">
+      <button type="button" onclick="$('menuModal').classList.add('hidden'); logoutUser()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-600/15 border border-rose-500/35 text-rose-300 text-sm font-semibold">
         <span id="menuLogoutText">ออกจากระบบ</span>
       </button>
     </div>
@@ -782,20 +812,23 @@ function statusBadge(st) {
   return `<span class="text-[11px] px-2.5 py-0.5 rounded-full border ${cls}">${esc(ST[st] || st)}</span>`;
 }
 
-function fallbackExecCommandCopy(val) {
+// ระบบคัดลอกแบบรองรับทุกเครื่องและทุกเว็บวิว
+function copyViaInputFallback(val) {
   try {
-    const ta = document.createElement('textarea');
-    ta.value = val;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.top = '0';
-    ta.style.left = '-9999px';
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    ta.setSelectionRange(0, val.length);
+    const el = document.createElement('textarea');
+    el.value = val;
+    el.setAttribute('readonly', '');
+    el.style.position = 'fixed';
+    el.style.top = '50%';
+    el.style.left = '50%';
+    el.style.opacity = '0.01';
+    el.style.fontSize = '16px';
+    document.body.appendChild(el);
+    el.focus();
+    el.select();
+    el.setSelectionRange(0, val.length);
     const ok = document.execCommand('copy');
-    document.body.removeChild(ta);
+    document.body.removeChild(el);
     return ok;
   } catch {
     return false;
@@ -806,18 +839,34 @@ async function copyKeyText(txt) {
   const val = String(txt ?? '');
   if (!val) return;
   let copied = false;
-  if (navigator.clipboard && window.isSecureContext) {
+
+  if (copyViaInputFallback(val)) {
+    copied = true;
+  }
+
+  if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     try {
       await navigator.clipboard.writeText(val);
       copied = true;
     } catch {
-      copied = fallbackExecCommandCopy(val);
+      copied = false;
     }
-  } else {
-    copied = fallbackExecCommandCopy(val);
   }
-  if (copied) flash('คัดลอกข้อมูลเรียบร้อยแล้ว');
-  else flash('กรุณากดค้างที่ข้อความเพื่อคัดลอกด้วยตนเอง');
+
+  if (copied) {
+    flash('คัดลอกข้อมูลเรียบร้อยแล้ว');
+  } else {
+    flash('อุปกรณ์บล็อกการคัดลอกอัตโนมัติ กรุณากดค้างที่ข้อความคีย์เพื่อคัดลอก');
+  }
+}
+
+function updateTopupCalc() {
+  const raw = Number($('calcVoucherInput')?.value ?? 100);
+  const gross = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 100;
+  const fee = Math.ceil(gross * 0.03);
+  const net = Math.max(0, gross - fee);
+  $('topupCalcPreview').innerHTML =
+    `ตัวอย่าง ซอง <span class="text-white font-semibold">฿${gross.toFixed(2)}</span> → ได้ <span class="text-rose-400 font-semibold">฿${net.toFixed(2)}</span> (หักค่าธรรมเนียม 3% · ค่าธรรมเนียม ฿${fee.toFixed(2)})`;
 }
 
 function showTopupSuccessModal(d, goShopAfter = false) {
@@ -852,13 +901,22 @@ function showOrderSuccessModal(order) {
   $('orderAnimLoading').classList.add('hidden');
   $('orderAnimSuccess').classList.remove('hidden');
   $('orderSuccessSub').textContent = `${order?.name || 'สินค้า'} · ยอดชำระ ฿${Number(order?.price || 0).toLocaleString()}`;
-  $('orderSuccessKeys').innerHTML = lines.map((k, idx) => `
+
+  const wrap = $('orderSuccessKeys');
+  wrap.innerHTML = lines.map((k, idx) => `
     <div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
-      <code class="text-rose-200 break-all select-all">${lines.length > 1 ? `#${idx + 1} ` : ''}${esc(k)}</code>
-      <button type="button" onclick="copyKeyText(${JSON.stringify(String(k))})" class="text-rose-300 shrink-0 font-semibold px-2 py-1 rounded-lg bg-[#241f33]">คัดลอก</button>
+      <input type="text" readonly value="${esc((lines.length > 1 ? `#${idx + 1} ` : '') + k)}" onclick="this.select()"
+        class="bg-transparent text-rose-200 font-mono w-full outline-none select-all">
+      <button type="button" data-copy-idx="${idx}" class="modal-single-copy text-rose-300 shrink-0 font-semibold px-2.5 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button>
     </div>
   `).join('');
-  $('orderModalCopyBtn').onclick = () => copyKeyText(lines.join('\n'));
+
+  wrap.querySelectorAll('.modal-single-copy').forEach(btn => {
+    const idx = Number(btn.dataset.copyIdx);
+    btn.addEventListener('click', () => copyKeyText(lines[idx] || ''));
+  });
+
+  $('orderModalCopyAllBtn').onclick = () => copyKeyText(lines.join('\n'));
   $('orderAnimModal').classList.remove('hidden');
 }
 
@@ -1086,6 +1144,7 @@ function applyViewState(v) {
     if (!selectedProd) backToCatalog();
     loadShop();
   } else if (v === 'topup') {
+    updateTopupCalc();
     loadTopup();
   } else if (v === 'orders') {
     loadOrders();
@@ -1171,8 +1230,7 @@ async function loadHomeDashboard() {
               <p class="font-bold text-sm text-white">฿${Number(o.price || 0).toLocaleString()}</p>
               <p class="text-xs text-slate-400">${Math.max(1, kCount)} คีย์</p>
             </div>
-            <button type="button" onclick="openOrderKeyPreview(${JSON.stringify(String(o.id || ''))})"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1724] border border-[#2c273d] text-xs font-medium text-slate-200 active:scale-95">
+            <button type="button" data-order-id="${esc(String(o.id || ''))}" class="home-preview-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1724] border border-[#2c273d] text-xs font-medium text-slate-200 active:scale-95">
               <svg class="ic w-3.5 h-3.5 text-slate-300"><use href="#i-eye"/></svg>
               <span>ดูคีย์ (${Math.max(1, kCount)})</span>
             </button>
@@ -1180,6 +1238,10 @@ async function loadHomeDashboard() {
         </div>
       `;
     }).join('');
+
+    $('homeRecentOrders').querySelectorAll('.home-preview-btn').forEach(btn => {
+      btn.addEventListener('click', () => openOrderKeyPreview(btn.dataset.orderId));
+    });
   }
 
   let leaders = [];
@@ -1297,7 +1359,7 @@ function renderCategories() {
     ...extraCats.map(c => ({ id: 'cat:' + c, label: c }))
   ];
   $('catBar').innerHTML = cats.map(c => `
-    <button onclick="selectCat('${esc(c.id)}')"
+    <button type="button" onclick="selectCat('${esc(c.id)}')"
       class="px-3.5 py-1.5 rounded-full border whitespace-nowrap active:scale-95 ${activeCat === c.id ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">
       ${esc(c.label)}
     </button>
@@ -1333,12 +1395,15 @@ function renderCatalog() {
 
   $('productGrid').innerHTML = filtered.map(p => {
     const imgSrc = p.image ? esc(p.image) : FALLBACK_IMG;
+    const stockNum = Number(p.stock ?? 0);
+    const isSoldOut = stockNum <= 0;
     return `
       <div onclick="openProduct('${esc(String(p.id))}')"
-        class="card card-hover rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer">
+        class="card card-hover rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer ${isSoldOut ? 'opacity-80' : ''}">
         <div>
-          <div class="aspect-[4/3] bg-[#191622] overflow-hidden">
+          <div class="aspect-[4/3] bg-[#191622] overflow-hidden relative">
             <img src="${imgSrc}" onerror="this.src='${FALLBACK_IMG}'" alt="${esc(p.name)}" class="w-full h-full object-cover">
+            ${isSoldOut ? '<span class="absolute top-2 right-2 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-600 text-white shadow">หมด</span>' : ''}
           </div>
           <div class="p-3 space-y-1.5">
             <div class="flex flex-wrap gap-1">
@@ -1349,7 +1414,7 @@ function renderCatalog() {
           </div>
         </div>
         <div class="px-3 pb-3 pt-1 flex items-end justify-between">
-          <span class="text-xs text-slate-400">คงเหลือ ${esc(p.stock)}</span>
+          <span class="text-xs ${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${stockNum}`}</span>
           <div class="text-right">
             <span class="block text-[10px] text-slate-400 leading-none">เริ่มต้น</span>
             <span class="text-base font-bold text-rose-400">฿${esc(p.startPrice)}</span>
@@ -1365,7 +1430,8 @@ function openProduct(prodId) {
   const p = products.find(x => String(x.id) === String(prodId));
   if (!p) return;
   selectedProd = p;
-  selectedPkg = (p.packages && p.packages[0]) || null;
+  const pkgs = p.packages || [];
+  selectedPkg = pkgs.find(pk => Number(pk.stock ?? 0) > 0) || pkgs[0] || null;
   qty = 1;
 
   $('shopCatalog').classList.add('hidden');
@@ -1393,12 +1459,14 @@ function renderPackages() {
   if (!selectedProd) return;
   $('pkgGrid').innerHTML = (selectedProd.packages || []).map(pk => {
     const isSel = selectedPkg && String(selectedPkg.id) === String(pk.id);
+    const pkgStock = Number(pk.stock ?? 0);
+    const isSoldOut = pkgStock <= 0;
     return `
       <button type="button" onclick="selectPkg('${esc(String(pk.id))}')"
-        class="text-left p-3.5 rounded-2xl border active:scale-[0.98] ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334]'}">
+        class="text-left p-3.5 rounded-2xl border active:scale-[0.98] ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334]'} ${isSoldOut ? 'opacity-75' : ''}">
         <div class="font-bold text-sm text-white">${esc(pk.label)}</div>
         <div class="mt-1.5 flex items-center justify-between text-xs">
-          <span class="text-slate-400">คงเหลือ ${esc(pk.stock)}</span>
+          <span class="${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${pkgStock}`}</span>
           <span class="text-sm font-bold text-rose-400">฿${esc(pk.price)}</span>
         </div>
       </button>
@@ -1437,7 +1505,9 @@ function syncQtyInput() {
 function updateQtyUI() {
   $('qtyInput').value = qty;
   const stock = Number(selectedPkg?.stock ?? 0);
-  $('pkgStockHint').textContent = `คงเหลือในแพ็กเกจ: ${stock} รายการ`;
+  const isSoldOut = stock <= 0;
+  $('pkgStockHint').textContent = isSoldOut ? 'สถานะ: หมด' : `คงเหลือในแพ็กเกจ: ${stock} รายการ`;
+  $('pkgStockHint').className = isSoldOut ? 'text-xs font-semibold text-rose-400' : 'text-xs text-slate-400';
 
   document.querySelectorAll('.qbtn').forEach(b => {
     const v = Number(b.textContent.trim());
@@ -1450,12 +1520,17 @@ function updateQtyUI() {
   const unitPrice = Number(selectedPkg?.price ?? selectedProd?.startPrice ?? 0);
   const total = unitPrice * qty;
   $('totalPriceText').textContent = `฿${total.toLocaleString()}`;
-  $('buyConfirmBtn').disabled = stock <= 0;
+  $('buyConfirmBtn').textContent = isSoldOut ? 'สินค้าหมด' : 'ยืนยันการสั่งซื้อ';
+  $('buyConfirmBtn').disabled = isSoldOut;
 }
 
 function openConfirmOrderModal() {
   if (!enforceGuard(true)) return;
   if (!selectedProd || !selectedPkg) return;
+  if (Number(selectedPkg.stock ?? 0) <= 0) {
+    return flash('แพ็กเกจนี้สินค้าหมดแล้ว');
+  }
+
   const unitPrice = Number(selectedPkg.price || 0);
   const total = unitPrice * qty;
   const curBal = Number(me?.balance || 0);
@@ -1517,22 +1592,51 @@ async function executeConfirmedOrder() {
 }
 
 async function loadTopup() {
-  $('payInfo').textContent = me?.payInfo || `เติมเงินขั้นต่ำ ${minTopupAmount()} บาท ผ่านซองอั่งเปา TrueMoney ด้านล่าง (หักค่าธรรมเนียมซอง 3%)`;
+  updateTopupCalc();
+  if (me?.payInfo) {
+    $('payInfo').textContent = me.payInfo;
+  } else {
+    $('payInfo').textContent = 'วางลิงก์ซองของขวัญ TrueMoney ระบบเติมเงินให้อัตโนมัติ';
+  }
+
   const d = await api('topups');
-  const list = d.topups || [];
+  const list = Array.isArray(d.topups) ? d.topups : [];
+  $('topupHistoryCount').textContent = `${list.length} รายการ`;
+
   if (me && !canAccessShop() && list.some(t => t.status === 'approved' && Number(t.grossAmount || t.amount) >= minTopupAmount())) {
     await loadMe();
     drawTop();
   }
-  $('topupList').innerHTML = list.map(t => `
-    <div class="card rounded-xl p-3 text-sm flex justify-between items-center gap-2">
-      <div>
-        <span class="font-semibold text-rose-300">+฿${esc(t.amount)}</span>
-        ${t.fee ? `<span class="text-xs text-slate-400"> (ยอดซอง ${esc(t.grossAmount)}฿ หัก 3%)</span>` : ''}
-        <span class="block text-xs text-slate-500">${new Date(t.at).toLocaleString('th-TH')}</span>
+
+  if (!list.length) {
+    $('topupList').innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีประวัติการเติมเงิน</p>';
+    return;
+  }
+
+  $('topupList').innerHTML = list.map(t => {
+    const netAmt = Number(t.amount || 0);
+    const grossAmt = Number(t.grossAmount || netAmt);
+    const feeAmt = Number(t.fee || Math.max(0, grossAmt - netAmt));
+    const dt = new Date(t.at).toLocaleString('th-TH', {
+      day: 'numeric',
+      month: 'short',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+    return `
+      <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-sm text-white">ซอง TrueMoney</span>
+            ${statusBadge(t.status)}
+          </div>
+          <p class="text-xs text-slate-400">${esc(dt)} · หักค่าธรรมเนียม 3% (฿${feeAmt.toFixed(2)}) เข้ากระเป๋า ฿${netAmt.toFixed(2)}</p>
+        </div>
+        <span class="text-base font-bold text-emerald-400 shrink-0">+฿${grossAmt.toLocaleString()}</span>
       </div>
-      ${statusBadge(t.status)}
-    </div>`).join('');
+    `;
+  }).join('');
 }
 
 async function redeemAngpao() {
@@ -1588,12 +1692,18 @@ function renderResellerKeys() {
     box.innerHTML = '<p class="text-xs text-slate-400">ยังไม่มี API Key สำหรับตัวแทน สามารถกดสร้างได้สูงสุด 3 คีย์</p>';
     return;
   }
-  box.innerHTML = resellerKeys.map(k => `
+  box.innerHTML = resellerKeys.map((k, idx) => `
     <div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
-      <code class="text-rose-200 break-all select-all">${esc(k)}</code>
-      <button type="button" onclick="copyKeyText(${JSON.stringify(String(k))})" class="px-2.5 py-1 rounded-lg bg-[#241f33] text-rose-300 font-medium shrink-0 active:scale-95">คัดลอก</button>
+      <input type="text" readonly value="${esc(k)}" onclick="this.select()"
+        class="bg-transparent text-rose-200 font-mono w-full outline-none select-all">
+      <button type="button" data-api-idx="${idx}" class="api-key-copy-btn px-2.5 py-1 rounded-lg bg-[#241f33] text-rose-300 font-medium shrink-0 active:scale-95">คัดลอก</button>
     </div>
   `).join('');
+
+  box.querySelectorAll('.api-key-copy-btn').forEach(btn => {
+    const idx = Number(btn.dataset.apiIdx);
+    btn.addEventListener('click', () => copyKeyText(resellerKeys[idx] || ''));
+  });
 }
 
 async function createResellerApiKey() {
@@ -1613,7 +1723,7 @@ function renderOrdersList() {
     return String(o.name || '').toLowerCase().includes(q) || String(o.key || '').toLowerCase().includes(q);
   });
 
-  $('ordersList').innerHTML = list.map(o => {
+  $('ordersList').innerHTML = list.map((o, oIdx) => {
     const items = String(o.key || '').split('\n').filter(Boolean);
     return `
       <div class="card card-hover rounded-2xl p-4 text-sm space-y-2.5">
@@ -1628,14 +1738,15 @@ function renderOrdersList() {
         <div class="space-y-1.5">
           ${items.map((line, i) => `
             <div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
-              <code class="text-rose-200 break-all select-all">${items.length > 1 ? `<span class="text-slate-400 mr-1">${i + 1}.</span>` : ''}${esc(line)}</code>
-              <button type="button" onclick="copyKeyText(${JSON.stringify(String(line))})" class="text-rose-300 shrink-0 font-medium px-2 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button>
+              <input type="text" readonly value="${esc((items.length > 1 ? `#${i + 1} ` : '') + line)}" onclick="this.select()"
+                class="bg-transparent text-rose-200 font-mono w-full outline-none select-all">
+              <button type="button" data-ord-idx="${oIdx}" data-line-idx="${i}" class="ord-line-copy text-rose-300 shrink-0 font-medium px-2.5 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button>
             </div>
           `).join('')}
         </div>
 
         <div class="flex justify-end pt-0.5">
-          <button type="button" onclick="copyKeyText(${JSON.stringify(String(o.key || ''))})" class="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl bg-[#221d30] text-rose-200 active:scale-95">
+          <button type="button" data-ord-all="${oIdx}" class="ord-all-copy inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl bg-[#221d30] text-rose-200 active:scale-95">
             <svg class="ic w-3.5 h-3.5"><use href="#i-copy"/></svg>
             <span>คัดลอกทั้งหมด</span>
           </button>
@@ -1643,6 +1754,20 @@ function renderOrdersList() {
       </div>
     `;
   }).join('') || '<p class="text-slate-400 text-sm text-center py-6">ไม่พบรายการคำสั่งซื้อ</p>';
+
+  $('ordersList').querySelectorAll('.ord-line-copy').forEach(btn => {
+    const oIdx = Number(btn.dataset.ordIdx);
+    const lIdx = Number(btn.dataset.lineIdx);
+    btn.addEventListener('click', () => {
+      const lines = String(list[oIdx]?.key || '').split('\n').filter(Boolean);
+      copyKeyText(lines[lIdx] || '');
+    });
+  });
+
+  $('ordersList').querySelectorAll('.ord-all-copy').forEach(btn => {
+    const oIdx = Number(btn.dataset.ordAll);
+    btn.addEventListener('click', () => copyKeyText(String(list[oIdx]?.key || '')));
+  });
 }
 
 async function loadAdmin() {
@@ -1693,11 +1818,11 @@ async function loadAdmin() {
       </div>
       <div>
         <label class="block text-xs text-slate-300 mb-1">ข้อความคำแนะนำหน้าเติมซองวอ (แสดงให้ลูกค้าเห็น)</label>
-        <input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" placeholder="เช่น โอนซองขั้นต่ำ 100 บาท ระบบหัก 3% เครดิตเข้าทันที"
+        <input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" placeholder="เช่น วางลิงก์ซองของขวัญ TrueMoney ระบบเติมเงินให้อัตโนมัติ"
           class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
       </div>
       ${cfg.updatedAt ? `<p class="text-[11px] text-slate-500">อัปเดตล่าสุด: ${new Date(cfg.updatedAt).toLocaleString('th-TH')} โดย ${esc(cfg.updatedBy || 'admin')}</p>` : ''}
-      <button id="saveCfgBtn" onclick="submitAdminSettings()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+      <button id="saveCfgBtn" type="button" onclick="submitAdminSettings()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
         บันทึกการตั้งค่าบัญชี & เบอร์รับซองวอ & ยอดเติมขั้นต่ำ
       </button>
     </div>
@@ -1710,7 +1835,7 @@ async function loadAdmin() {
       <div class="flex flex-col sm:flex-row gap-2.5">
         <input id="clrTokenUser" placeholder="ระบุชื่อผู้ใช้ที่ต้องการล้าง Token (เช่น gujae)" autocapitalize="none"
           class="flex-1 bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <button id="clrTokenBtn" onclick="submitAdminClearTokens()" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white shrink-0">
+        <button id="clrTokenBtn" type="button" onclick="submitAdminClearTokens()" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white shrink-0">
           ล้าง Token เฉพาะคนนี้
         </button>
       </div>
@@ -1790,7 +1915,7 @@ async function loadAdmin() {
       </div>
       <input id="verNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
         class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-      <button id="verSubmitBtn" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 active:scale-[0.98] py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+      <button id="verSubmitBtn" type="button" onclick="submitAdminVerifyUnlock()" class="w-full bg-emerald-600 active:scale-[0.98] py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
         บันทึกสถานะบัญชี
       </button>
       <div class="space-y-1.5 pt-1">
@@ -1830,7 +1955,7 @@ async function loadAdmin() {
         <input id="admNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
       </div>
-      <button id="admBalBtn" onclick="submitAdminBalance()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
+      <button id="admBalBtn" type="button" onclick="submitAdminBalance()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
         บันทึกการปรับยอดเงิน
       </button>
     </div>
@@ -1960,6 +2085,7 @@ window.addEventListener('popstate', () => {
 
 (async () => {
   initStoreImages();
+  updateTopupCalc();
   const { wantsShop, wantsRegister } = sanitizeUrlTarget();
   await loadMe();
   drawTop();
