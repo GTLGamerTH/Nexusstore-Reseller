@@ -69,7 +69,7 @@
   @keyframes slideInRight {
     0% {
       opacity: 0;
-      transform: translateX(28px);
+      transform: translateX(22px);
     }
     100% {
       opacity: 1;
@@ -83,14 +83,14 @@
     }
     100% {
       opacity: 0;
-      transform: translateX(-24px);
+      transform: translateX(-18px);
     }
   }
   .view-enter {
-    animation: slideInRight 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: slideInRight 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .view-exit {
-    animation: slideOutLeft 0.28s cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation: slideOutLeft 0.16s cubic-bezier(0.4, 0, 0.2, 1) both;
     pointer-events: none;
   }
   @keyframes pulseRing {
@@ -753,7 +753,7 @@ const ST_BADGE = {
 const LOGO_URL = 'https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp';
 const FALLBACK_IMG = LOGO_URL;
 const ALL_VIEWS = ['login', 'register', 'home', 'shop', 'topup', 'orders', 'admin'];
-const SLIDE_DELAY_MS = 1200;
+const SLIDE_DELAY_MS = 500;
 
 let token = localStorage.getItem('t') || '', me = null, cur = 'login';
 let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
