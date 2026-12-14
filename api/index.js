@@ -14,7 +14,7 @@ const DB_TOKEN = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
 const SECRET = E.SECRET || '';
 const DEFAULT_NORMAL_MARGIN = Number(E.RESELLER_MARGIN ?? E.PROFIT_MARGIN) || 0;
 const DEFAULT_VIP_MARGIN = Number(E.VIP_MARGIN) || 0;
-const ADMIN = (E.ADMIN_USER || '').toLowerCase();
+const ADMIN = (E.ADMIN_USER || '').toLowerCase().trim();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 100;
@@ -76,7 +76,7 @@ const auth = (req, res, next) => {
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw 0;
     const d = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
     if (!d?.u || typeof d.exp !== 'number' || d.exp < Date.now()) throw 0;
-    req.user = String(d.u);
+    req.user = String(d.u).toLowerCase().trim();
     next();
   } catch {
     res.status(401).json({ success: false, needAuth: true, message: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
@@ -132,11 +132,12 @@ function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
 }
 
 async function getUserTier(u) {
-  if (!u) return 'normal';
-  if (ADMIN && u === ADMIN) return 'vip';
+  const clean = cleanUser(u);
+  if (!clean) return 'normal';
+  if (ADMIN && clean === ADMIN) return 'vip';
   try {
-    const t = await db('GET', 'tier:' + u);
-    return t === 'vip' ? 'vip' : 'normal';
+    const t = await db('GET', 'tier:' + clean);
+    return String(t || '').toLowerCase().trim() === 'vip' ? 'vip' : 'normal';
   } catch {
     return 'normal';
   }
@@ -203,19 +204,20 @@ async function getStoreSettings() {
 }
 
 async function getUserAccess(u, minTopupOverride) {
+  const clean = cleanUser(u);
   const minTopup = Number.isFinite(Number(minTopupOverride))
     ? Number(minTopupOverride)
     : (await getStoreSettings()).minTopup;
-  const balance = Number(await db('GET', 'bal:' + u)) || 0;
-  const tier = await getUserTier(u);
-  if (ADMIN && u === ADMIN) {
+  const balance = Number(await db('GET', 'bal:' + clean)) || 0;
+  const tier = await getUserTier(clean);
+  if (ADMIN && clean === ADMIN) {
     return { balance, tier, unlocked: true, needsVerify: false, minTopup };
   }
-  const verifyState = await db('GET', 'reg_verify:' + u);
+  const verifyState = await db('GET', 'reg_verify:' + clean);
   if (verifyState === 'pending') {
-    const hasTopup = Number(await db('LLEN', 'tl:' + u)) > 0;
+    const hasTopup = Number(await db('LLEN', 'tl:' + clean)) > 0;
     if (balance >= minTopup || hasTopup) {
-      await db('SET', 'reg_verify:' + u, 'verified');
+      await db('SET', 'reg_verify:' + clean, 'verified');
       return { balance, tier, unlocked: true, needsVerify: false, minTopup };
     }
     return { balance, tier, unlocked: false, needsVerify: true, minTopup };
@@ -855,7 +857,7 @@ function parseApiKeyRecord(rawVal, fallbackKey = '') {
     if (obj && typeof obj === 'object' && obj.user) {
       return {
         key: obj.key || fallbackKey,
-        user: String(obj.user),
+        user: cleanUser(obj.user),
         name: String(obj.name || 'คีย์ API'),
         allowedIps: Array.isArray(obj.allowedIps) ? obj.allowedIps : [],
         createdAt: Number(obj.createdAt) || Date.now(),
@@ -865,7 +867,7 @@ function parseApiKeyRecord(rawVal, fallbackKey = '') {
   } catch {}
   return {
     key: fallbackKey,
-    user: String(rawVal),
+    user: cleanUser(rawVal),
     name: 'คีย์ API',
     allowedIps: [],
     createdAt: Date.now(),
@@ -1199,16 +1201,19 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
 
 app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
   const targetUser = cleanUser(req.body.username);
-  const tier = String(req.body.tier || '').toLowerCase() === 'vip' ? 'vip' : 'normal';
-  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
-    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  const rawTier = String(req.body.tier || '').toLowerCase().trim();
+  const tier = rawTier === 'vip' ? 'vip' : 'normal';
+  if (!targetUser) {
+    return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อผู้ใช้ที่ต้องการปรับยศ' });
   }
   const exists = await db('GET', 'user:' + targetUser);
   if (!exists) {
-    return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
+    return res.status(404).json({ success: false, message: `ไม่พบบัญชีผู้ใช้ "${targetUser}" ในระบบ` });
   }
+  await db('SADD', 'users:all', targetUser).catch(() => {});
   await db('SET', 'tier:' + targetUser, tier);
-  res.json({ success: true, username: targetUser, tier });
+  const verifiedTier = await getUserTier(targetUser);
+  res.json({ success: true, username: targetUser, tier: verifiedTier });
 }));
 
 app.get('/api/admin/products', auth, admin, h(async (req, res) => {
@@ -1252,8 +1257,8 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
 
 app.post('/api/admin/clear-tokens', auth, admin, h(async (req, res) => {
   const targetUser = cleanUser(req.body.username);
-  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
-    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  if (!targetUser) {
+    return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อผู้ใช้' });
   }
   const exists = await db('GET', 'user:' + targetUser);
   if (!exists) {
@@ -1284,8 +1289,8 @@ app.post('/api/admin/balance', auth, admin, h(async (req, res) => {
   const mode = String(req.body.mode || 'adjust').toLowerCase();
   const rawAmount = Number(req.body.amount);
 
-  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
-    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  if (!targetUser) {
+    return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อผู้ใช้' });
   }
   const exists = await db('GET', 'user:' + targetUser);
   if (!exists) {
@@ -1351,8 +1356,8 @@ app.post('/api/admin/verify-unlock', auth, admin, h(async (req, res) => {
   const targetUser = cleanUser(req.body.username);
   const action = String(req.body.action || 'unlock').toLowerCase();
 
-  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
-    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  if (!targetUser) {
+    return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อผู้ใช้' });
   }
   const exists = await db('GET', 'user:' + targetUser);
   if (!exists) {
@@ -1398,7 +1403,10 @@ app.get('/api/admin/verify-logs', auth, admin, h(async (req, res) => {
 
 app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
   const memberSet = await db('SMEMBERS', 'users:all').catch(() => []);
-  const users = [...new Set([ADMIN, ...(Array.isArray(memberSet) ? memberSet : [])].filter(Boolean))];
+  const cleanMembers = (Array.isArray(memberSet) ? memberSet : [])
+    .map(cleanUser)
+    .filter(Boolean);
+  const users = [...new Set([ADMIN, ...cleanMembers].filter(Boolean))];
 
   const balances = await Promise.all(
     users.map(async u => {
