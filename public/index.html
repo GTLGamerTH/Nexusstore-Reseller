@@ -56,6 +56,26 @@
     transform: scale(0.97);
     filter: brightness(1.06);
   }
+  .method-card {
+    position: relative;
+    background: #121017;
+    border: 1px solid #24212e;
+    transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  }
+  .method-card.active {
+    background: #1b0e14;
+    border: 1.5px solid #e11d48;
+    box-shadow: 0 0 0 1px rgba(225, 29, 72, 0.25);
+  }
+  .dropzone-box {
+    background: #0d0c11;
+    border: 1.5px dashed #292534;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .dropzone-box.dragover {
+    border-color: #f43f5e;
+    background: #190e15;
+  }
   .bottom-bar-solid {
     background-color: #0e0c13;
     border-top: 1px solid #262235;
@@ -171,6 +191,17 @@
     <path d="M11 5 6 9H3v6h3l5 4V5z"/>
     <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/>
   </symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 20h20M12 3 2 8h20L12 3z"/>
+  </symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 16V4m0 0-4 4m4-4 4 4"/>
+    <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/>
+  </symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 8v4m0 4h.01"/>
+  </symbol>
 </svg>
 
 <!-- Top Navbar -->
@@ -180,9 +211,9 @@
       <button type="button" onclick="openQuickMenu()" aria-label="เปิดเมนูนำทาง" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 active:scale-95 transition">
         <svg class="ic w-4 h-4"><use href="#i-menu"/></svg>
       </button>
-      <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore Logo"
+      <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="Nexus Store Logo"
         class="w-9 h-9 rounded-full object-cover border border-rose-500/60 bg-[#1a1624] shrink-0">
-      <span class="font-bold tracking-wide text-sm sm:text-base truncate">nexusstorereseller</span>
+      <span class="font-bold tracking-wide text-sm sm:text-base truncate">Nexus Store</span>
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
@@ -208,13 +239,13 @@
   </div>
   <div id="msg" class="hidden view-enter mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-sm text-rose-200"></div>
 
-  <!-- หน้าเข้าสู่ระบบ (ระบบแผง ต้องติดต่อแอดมินเพื่อเปิดแผง/ยูส) -->
+  <!-- หน้าเข้าสู่ระบบ -->
   <section id="v-login" class="hidden view-enter">
     <div class="max-w-md mx-auto space-y-4">
       <div class="flex flex-col items-center text-center space-y-2 pt-1">
-        <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore"
+        <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="Nexus Store"
           class="logo-glow w-24 h-24 rounded-full object-cover border-2 border-rose-500/70 bg-[#1a1624]">
-        <h1 class="text-2xl font-bold tracking-tight text-white pt-1">nexusstorereseller</h1>
+        <h1 class="text-2xl font-bold tracking-tight text-white pt-1">Nexus Store</h1>
         <p class="text-sm text-slate-400">ระบบแผงตัวแทนจำหน่าย</p>
       </div>
 
@@ -257,7 +288,6 @@
       </div>
     </div>
 
-    <!-- 4 Stat Cards -->
     <div class="grid grid-cols-2 gap-3.5">
       <div onclick="show('topup')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
         <div class="flex items-start justify-between gap-2">
@@ -312,7 +342,6 @@
       </div>
     </div>
 
-    <!-- คำสั่งซื้อล่าสุด -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-base text-white">คำสั่งซื้อล่าสุด</h3>
@@ -323,7 +352,6 @@
       </div>
     </div>
 
-    <!-- ตัวแทนยอดสูงสุด -->
     <div class="card rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
@@ -442,7 +470,7 @@
     </div>
   </section>
 
-  <!-- หน้าเติมเงินผ่านธนาคาร & ทรูมันนี่ (Slip2Go API) -->
+  <!-- หน้าเติมเงิน (โอนผ่านธนาคาร ตรวจสลิป Slip2Go / TrueMoney Wallet รับซองอั่งเปา) -->
   <section id="v-topup" class="hidden view-enter space-y-4">
     <div id="firstTopupBanner" class="hidden rounded-2xl p-4 bg-rose-500/12 border border-rose-500/35 space-y-1">
       <div class="flex items-center gap-2 font-bold text-rose-300 text-sm">
@@ -451,45 +479,136 @@
       </div>
     </div>
 
-    <div class="space-y-1 pt-0.5">
-      <h2 class="text-2xl font-bold tracking-tight text-white">เติมเงิน (ธนาคาร / ทรูมันนี่)</h2>
-      <p id="payInfo" class="text-sm text-slate-400">โอนเงินผ่านบัญชีธนาคารหรือทรูมันนี่ แล้วอัปโหลดสลิปเพื่อตรวจสอบอัตโนมัติผ่าน Slip2Go</p>
+    <!-- ปุ่มสลับวิธีเติมเงิน 2 ปุ่มด้านบน -->
+    <div class="grid grid-cols-2 gap-3">
+      <button type="button" id="tabMethodBank" onclick="selectTopupMethod('bank')"
+        class="method-card active rounded-2xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer">
+        <span id="checkMethodBank" class="w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">✓</span>
+        <span class="w-7 h-7 rounded-lg bg-[#1d1926] border border-[#2d283b] text-slate-200 flex items-center justify-center shrink-0">
+          <svg class="ic w-4 h-4"><use href="#i-bank"/></svg>
+        </span>
+        <span class="font-bold text-sm text-white truncate">โอนผ่านธนาคาร</span>
+      </button>
+
+      <button type="button" id="tabMethodTmn" onclick="selectTopupMethod('truemoney')"
+        class="method-card rounded-2xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer">
+        <span id="checkMethodTmn" class="hidden w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">✓</span>
+        <span class="w-7 h-7 rounded-lg bg-orange-500/15 border border-orange-400/35 text-orange-400 flex items-center justify-center font-extrabold text-xs shrink-0">
+          W
+        </span>
+        <span class="font-bold text-sm text-white truncate">TrueMoney Wallet</span>
+      </button>
     </div>
 
-    <!-- ช่องทางรับโอน -->
-    <div id="receiveChannelsCard" class="card rounded-2xl p-4 space-y-2 text-xs">
-      <div class="font-bold text-sm text-amber-300">ช่องทางรับโอนเงิน</div>
-      <div id="receiveChannelsBody" class="text-slate-300 space-y-1">
-        <p class="text-slate-400">กำลังโหลดข้อมูลบัญชีรับโอน...</p>
-      </div>
-    </div>
-
-    <!-- ฟอร์มตรวจสลิป Slip2Go -->
-    <div class="card rounded-2xl p-4 space-y-3.5">
-      <div class="space-y-1.5">
-        <label for="slipFileInput" class="block text-xs font-semibold text-slate-200">อัปโหลดรูปสลิปโอนเงิน (ธนาคาร / ทรูมันนี่)</label>
-        <input id="slipFileInput" type="file" accept="image/*" onchange="handleSlipFileChange(event)"
-          class="w-full bg-[#1a1724] border border-[#2b263c] rounded-xl px-3 py-2 text-xs text-slate-200 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-rose-600 file:text-white file:font-semibold">
-        <div id="slipPreviewWrap" class="hidden pt-1">
-          <img id="slipPreviewImg" src="" alt="ตัวอย่างสลิป" class="max-h-52 rounded-xl border border-[#2c273d] object-contain bg-[#110f17]">
+    <!-- การ์ดหลัก: รายละเอียดช่องทาง + แบบฟอร์มเติมเงิน + คำเตือน + ปุ่มยืนยัน -->
+    <div class="rounded-2xl bg-[#110f16] border border-[#221e2d] p-4 sm:p-5 space-y-5">
+      <!-- หัวข้อช่องทาง -->
+      <div class="flex items-start gap-3">
+        <div id="methodHeaderIcon" class="w-10 h-10 rounded-xl bg-[#1c1824] border border-[#2b2638] text-slate-200 flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="ic w-5 h-5"><use href="#i-bank"/></svg>
+        </div>
+        <div>
+          <h2 id="methodHeaderTitle" class="text-lg font-bold text-white leading-snug">โอนผ่านบัญชีธนาคาร</h2>
+          <p id="methodHeaderSub" class="text-xs sm:text-sm text-slate-400 mt-0.5">โอนเงินตามบัญชีด้านล่าง แล้วแนบรูปสลิปเพื่อตรวจสอบ</p>
         </div>
       </div>
 
-      <div class="space-y-1.5">
-        <label for="slipQrInput" class="block text-xs font-semibold text-slate-200">หรือวางข้อมูล QR ของสลิป (ถ้ามี)</label>
-        <input id="slipQrInput" type="text" placeholder="วางข้อความ QR สลิป (ไม่บังคับหากอัปโหลดรูป)"
-          class="w-full bg-[#1a1724] border border-[#2b263c] focus:border-rose-500/70 outline-none rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+      <!-- โหมด 1: โอนผ่านธนาคาร (ตรวจสลิป Slip2Go) -->
+      <div id="bankTopupSection" class="space-y-5">
+        <div class="rounded-2xl bg-[#0d0c11] border border-[#201c2a] p-4 space-y-3.5">
+          <div>
+            <p class="text-xs text-slate-400">ธนาคาร</p>
+            <p id="dispBankName" class="text-base font-bold text-white mt-0.5">-</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-400">ชื่อบัญชี</p>
+            <p id="dispAccountName" class="text-base font-bold text-white mt-0.5">-</p>
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-0.5">
+            <div>
+              <p class="text-xs text-slate-400">เลขที่บัญชี</p>
+              <p id="dispBankAccount" class="text-xl font-bold tracking-wide text-white font-mono mt-0.5">-</p>
+            </div>
+            <button type="button" onclick="copyCurrentReceiveAccount()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#17151e] hover:bg-[#201c29] border border-[#2b2738] text-xs font-semibold text-slate-200 active:scale-95 transition shrink-0">
+              <svg class="ic w-3.5 h-3.5 text-slate-300"><use href="#i-copy"/></svg>
+              <span>คัดลอก</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-sm font-semibold text-slate-200">อัปโหลดรูปภาพสลิปโอนเงิน</p>
+          <input id="slipFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" onchange="handleSlipFileChange(event)" class="hidden">
+
+          <div id="slipDropZone"
+            onclick="$('slipFileInput').click()"
+            ondragover="handleSlipDragOver(event)"
+            ondragleave="handleSlipDragLeave(event)"
+            ondrop="handleSlipDrop(event)"
+            class="dropzone-box rounded-2xl p-6 text-center cursor-pointer flex flex-col items-center justify-center min-h-[190px] space-y-2.5">
+            <div id="slipEmptyState" class="flex flex-col items-center space-y-2">
+              <div class="w-11 h-11 rounded-full bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center">
+                <svg class="ic w-5 h-5"><use href="#i-upload"/></svg>
+              </div>
+              <p class="text-sm font-semibold text-slate-200">คลิกเพื่อเลือกไฟล์ หรือลากรูปลิปมาวางที่นี่</p>
+              <p class="text-xs text-slate-400">รองรับรูปภาพ JPG, PNG, WEBP (สูงสุด 10MB)</p>
+            </div>
+
+            <div id="slipPreviewWrap" class="hidden w-full space-y-2.5" onclick="event.stopPropagation()">
+              <img id="slipPreviewImg" src="" alt="ตัวอย่างสลิป" class="max-h-56 mx-auto rounded-xl border border-[#2c273d] object-contain bg-[#121018]">
+              <div class="flex items-center justify-center gap-2">
+                <button type="button" onclick="$('slipFileInput').click()" class="px-3 py-1.5 rounded-lg bg-[#1c1826] border border-[#2e283e] text-xs font-medium text-slate-200">
+                  เปลี่ยนรูปสลิป
+                </button>
+                <button type="button" onclick="clearSlipFile()" class="px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs font-medium text-rose-300">
+                  ลบรูปออก
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <button id="slipVerifyBtn" type="button" onclick="verifySlipTopup()" class="btn-crimson disabled:opacity-50 w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer flex items-center justify-center gap-2">
+      <!-- โหมด 2: TrueMoney Wallet (รับซองอั่งเปา) -->
+      <div id="tmnTopupSection" class="hidden space-y-5">
+        <div class="rounded-2xl bg-[#0d0c11] border border-[#201c2a] p-4 space-y-3">
+          <div>
+            <p class="text-xs text-slate-400">ช่องทางรับเงิน</p>
+            <p class="text-base font-bold text-orange-400 mt-0.5">TrueMoney Wallet · ซองอั่งเปา</p>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs text-slate-400">เบอร์ผู้รับซองอั่งเปา</p>
+              <p id="dispTmnPhone" class="text-xl font-bold tracking-wide text-white font-mono mt-0.5">-</p>
+            </div>
+            <button type="button" onclick="copyCurrentReceiveAccount()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#17151e] hover:bg-[#201c29] border border-[#2b2738] text-xs font-semibold text-slate-200 active:scale-95 transition shrink-0">
+              <svg class="ic w-3.5 h-3.5 text-slate-300"><use href="#i-copy"/></svg>
+              <span>คัดลอก</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <label for="angpaoInput" class="block text-sm font-semibold text-slate-200">ลิงก์หรือรหัสซองอั่งเปา TrueMoney</label>
+          <input id="angpaoInput" type="text" placeholder="วางลิงก์ https://gift.truemoney.com/campaign/?v=... หรือรหัสซอง"
+            class="w-full bg-[#0d0c11] border border-[#292534] focus:border-rose-500 outline-none rounded-xl px-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
+        </div>
+      </div>
+
+      <!-- กล่องคำเตือนด้านล่าง -->
+      <div class="rounded-xl bg-[#211912] border border-[#4a3219] px-3.5 py-3 flex items-center gap-2.5 text-xs text-amber-200 leading-relaxed">
+        <svg class="ic w-4 h-4 text-amber-400 shrink-0"><use href="#i-info"/></svg>
+        <p id="payInfo">กรุณาโอนเงินเข้าบัญชีที่ระบุไว้เท่านั้น และอัปโหลดสลิปที่มี QR Code ชัดเจน ระบบจะตรวจสอบและเติมเงินให้อัตโนมัติ</p>
+      </div>
+
+      <!-- ปุ่มยืนยันการเติมเงินสีแดงเต็มด้านล่าง -->
+      <button id="topupSubmitBtn" type="button" onclick="submitTopupAction()"
+        class="btn-crimson disabled:opacity-50 w-full py-3.5 rounded-xl text-sm font-bold text-white cursor-pointer flex items-center justify-center gap-2">
         <svg class="ic w-4 h-4"><use href="#i-check"/></svg>
-        <span>ตรวจสอบสลิปและเติมเงิน</span>
+        <span id="topupSubmitText">ยืนยันการเติมเงิน</span>
       </button>
-
-      <div class="pt-1 space-y-1 text-xs text-slate-400 leading-relaxed">
-        <p>ยอดเติมขั้นต่ำ <span class="minTopupVal">1</span> บาท · ยอดเงินเข้าตรงไม่ปัดเศษขึ้นหรือลง</p>
-        <p>ระบบตรวจสอบสลิปอัตโนมัติผ่าน Slip2Go และป้องกันการใช้สลิปซ้ำ</p>
-      </div>
     </div>
 
     <!-- ประวัติการเติมเงิน -->
@@ -795,7 +914,7 @@
   </div>
 </nav>
 
-<!-- Quick Menu Modal (ขีด 3 ขีดซ้ายบน) -->
+<!-- Quick Menu Modal -->
 <div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-start justify-start p-4">
   <div class="card modal-pop rounded-2xl p-4 w-72 space-y-1.5 mt-12">
     <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#262334]">
@@ -812,7 +931,7 @@
     </button>
     <button type="button" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-card"/></svg>
-      <span>เติมเงิน (ธนาคาร / ทรูมันนี่)</span>
+      <span>เติมเงิน (ธนาคาร / ซองอั่งเปา)</span>
     </button>
     <button type="button" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('orders'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
       <svg class="ic w-4 h-4 text-slate-400"><use href="#i-clock"/></svg>
@@ -863,11 +982,11 @@ let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, q
 let userOrders = [], orderSourceFilter = 'all', resellerKeyItems = [], maxApiKeys = 5, clientIpText = '';
 let pendingShopAfterTopup = false;
 let slipImageBase64 = '';
+let topupMethod = 'bank';
 let adminTab = 'overview', adminUserFilter = '', adminSelectedTier = 'normal', adminUsersCache = [];
 let soundEnabled = localStorage.getItem('nxs_sound') !== 'off';
 let audioCtx = null;
 
-// ไม่ปัดเศษขึ้นหรือลง
 function exactNum(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
@@ -1021,8 +1140,8 @@ async function copyKeyText(txt) {
       copied = false;
     }
   }
-  if (copied) flash('คัดลอกข้อมูลเรียบร้อยแล้ว');
-  else flash('อุปกรณ์บล็อกการคัดลอกอัตโนมัติ กรุณากดค้างที่ข้อความคีย์เพื่อคัดลอก');
+  if (copied) flash('คัดลอกเรียบร้อยแล้ว');
+  else flash('อุปกรณ์บล็อกการคัดลอกอัตโนมัติ กรุณากดค้างที่ข้อความเพื่อคัดลอก');
 }
 
 function openApiDocsModal() {
@@ -1038,26 +1157,88 @@ function closeApiDocsModal() {
   $('apiDocsModal').classList.add('hidden');
 }
 
-function handleSlipFileChange(ev) {
-  const file = ev?.target?.files?.[0];
-  if (!file) {
-    slipImageBase64 = '';
-    $('slipPreviewWrap').classList.add('hidden');
-    return;
+function selectTopupMethod(m) {
+  topupMethod = m === 'truemoney' ? 'truemoney' : 'bank';
+  const isBank = topupMethod === 'bank';
+
+  $('tabMethodBank').classList.toggle('active', isBank);
+  $('tabMethodTmn').classList.toggle('active', !isBank);
+  $('checkMethodBank').classList.toggle('hidden', !isBank);
+  $('checkMethodTmn').classList.toggle('hidden', isBank);
+
+  $('bankTopupSection').classList.toggle('hidden', !isBank);
+  $('tmnTopupSection').classList.toggle('hidden', isBank);
+
+  if (isBank) {
+    $('methodHeaderIcon').innerHTML = '<svg class="ic w-5 h-5"><use href="#i-bank"/></svg>';
+    $('methodHeaderTitle').textContent = 'โอนผ่านบัญชีธนาคาร';
+    $('methodHeaderSub').textContent = 'โอนเงินตามบัญชีด้านล่าง แล้วแนบรูปสลิปเพื่อตรวจสอบ';
+    $('topupSubmitText').textContent = 'ยืนยันการเติมเงิน (ตรวจสลิป)';
+  } else {
+    $('methodHeaderIcon').innerHTML = '<span class="font-extrabold text-sm text-orange-400">W</span>';
+    $('methodHeaderTitle').textContent = 'เติมเงินซองอั่งเปา TrueMoney Wallet';
+    $('methodHeaderSub').textContent = 'กรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney เพื่อรับยอดเงินเข้าบัญชีทันที';
+    $('topupSubmitText').textContent = 'รับซองอั่งเปา TrueMoney';
+  }
+}
+
+function copyCurrentReceiveAccount() {
+  const txt = topupMethod === 'truemoney'
+    ? String($('dispTmnPhone')?.textContent || '').trim()
+    : String($('dispBankAccount')?.textContent || '').trim();
+  if (!txt || txt === '-') return flash('ยังไม่มีเลขที่บัญชีหรือเบอร์รับโอนที่ตั้งค่าไว้');
+  copyKeyText(txt);
+}
+
+function readSlipFile(file) {
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) {
+    return flash('ขนาดไฟล์รูปสลิปต้องไม่เกิน 10MB');
   }
   const reader = new FileReader();
   reader.onload = () => {
     slipImageBase64 = String(reader.result || '');
     $('slipPreviewImg').src = slipImageBase64;
+    $('slipEmptyState').classList.add('hidden');
     $('slipPreviewWrap').classList.remove('hidden');
   };
   reader.readAsDataURL(file);
 }
 
-function showTopupSuccessModal(d, goShopAfter = false) {
+function handleSlipFileChange(ev) {
+  const file = ev?.target?.files?.[0];
+  if (file) readSlipFile(file);
+}
+
+function handleSlipDragOver(ev) {
+  ev.preventDefault();
+  $('slipDropZone')?.classList.add('dragover');
+}
+
+function handleSlipDragLeave(ev) {
+  ev.preventDefault();
+  $('slipDropZone')?.classList.remove('dragover');
+}
+
+function handleSlipDrop(ev) {
+  ev.preventDefault();
+  $('slipDropZone')?.classList.remove('dragover');
+  const file = ev?.dataTransfer?.files?.[0];
+  if (file) readSlipFile(file);
+}
+
+function clearSlipFile() {
+  slipImageBase64 = '';
+  if ($('slipFileInput')) $('slipFileInput').value = '';
+  if ($('slipPreviewImg')) $('slipPreviewImg').src = '';
+  $('slipPreviewWrap')?.classList.add('hidden');
+  $('slipEmptyState')?.classList.remove('hidden');
+}
+
+function showTopupSuccessModal(d, goShopAfter = false, detailLabel = '') {
   pendingShopAfterTopup = Boolean(goShopAfter);
   $('topupSuccessAmount').textContent = `+฿${fmtMoney(d.amount || 0)}`;
-  $('topupSuccessDetail').textContent = `ตรวจสอบสลิปสำเร็จ · อ้างอิง ${d.refId || '-'}`;
+  $('topupSuccessDetail').textContent = detailLabel || `อ้างอิง ${d.refId || '-'}`;
   $('topupSuccessBalance').textContent = `฿${fmtMoney(d.balance || 0)}`;
   $('topupAnimModal').classList.remove('hidden');
   playOrderSuccessSound();
@@ -1771,22 +1952,15 @@ async function loadTopup() {
   if (me?.payInfo) {
     $('payInfo').textContent = me.payInfo;
   } else {
-    $('payInfo').textContent = 'โอนเงินผ่านบัญชีธนาคารหรือทรูมันนี่ แล้วอัปโหลดสลิปเพื่อตรวจสอบอัตโนมัติผ่าน Slip2Go';
+    $('payInfo').textContent = 'กรุณาโอนเงินเข้าบัญชีที่ระบุไว้เท่านั้น และอัปโหลดสลิปที่มี QR Code ชัดเจน ระบบจะตรวจสอบและเติมเงินให้อัตโนมัติ';
   }
 
-  const lines = [];
-  if (me?.bankName || me?.bankAccount) {
-    lines.push(`<p><b>ธนาคาร:</b> ${esc(me.bankName || '-')} · เลขที่ <span class="text-rose-300 font-mono">${esc(me.bankAccount || '-')}</span></p>`);
-  }
-  if (me?.accountName) {
-    lines.push(`<p><b>ชื่อบัญชีผู้รับ:</b> ${esc(me.accountName)}</p>`);
-  }
-  if (me?.truemoneyPhone) {
-    lines.push(`<p><b>ทรูมันนี่:</b> <span class="text-amber-300 font-mono">${esc(me.truemoneyPhone)}</span></p>`);
-  }
-  $('receiveChannelsBody').innerHTML = lines.length
-    ? lines.join('')
-    : '<p class="text-slate-400">กรุณาตรวจสอบเลขบัญชีหรือเบอร์รับโอนจากแอดมิน หรือตั้งค่าในเมนูผู้ดูแลระบบ</p>';
+  $('dispBankName').textContent = me?.bankName || '-';
+  $('dispAccountName').textContent = me?.accountName || '-';
+  $('dispBankAccount').textContent = me?.bankAccount || '-';
+  $('dispTmnPhone').textContent = me?.truemoneyPhone || '-';
+
+  selectTopupMethod(topupMethod);
 
   const d = await api('topups');
   const list = Array.isArray(d.topups) ? d.topups : [];
@@ -1805,11 +1979,13 @@ async function loadTopup() {
   $('topupList').innerHTML = list.map(t => {
     const amt = exactNum(t.amount || 0);
     const dt = formatThaiDateTime(t.at);
+    const isAngpao = String(t.ref || '').startsWith('angpao:');
+    const title = isAngpao ? 'ซองอั่งเปา TrueMoney' : 'โอนเงิน / ตรวจสลิป';
     return `
       <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
         <div class="min-w-0 space-y-1">
           <div class="flex items-center gap-2">
-            <span class="font-bold text-sm text-white">โอนเงิน / ตรวจสลิป</span>
+            <span class="font-bold text-sm text-white">${esc(title)}</span>
             ${statusBadge(t.status)}
           </div>
           <p class="text-xs text-slate-400">${esc(dt)} · ${esc(t.ref || '-')}</p>
@@ -1820,30 +1996,56 @@ async function loadTopup() {
   }).join('');
 }
 
-async function verifySlipTopup() {
+async function submitTopupAction() {
   getAudioContext();
-  const qrText = String($('slipQrInput')?.value || '').trim();
-  if (!slipImageBase64 && !qrText) {
-    return flash('กรุณาเลือกรูปสลิป หรือวางข้อมูล QR ของสลิปก่อนตรวจสอบ');
+  if (topupMethod === 'truemoney') {
+    await redeemAngpaoTopup();
+  } else {
+    await verifySlipTopup();
   }
-  $('slipVerifyBtn').disabled = true;
-  flash('กำลังตรวจสอบสลิปผ่าน Slip2Go...');
-  const d = await api('topup/slip', {
-    imageBase64: slipImageBase64,
-    qrText
-  });
-  $('slipVerifyBtn').disabled = false;
+}
+
+async function redeemAngpaoTopup() {
+  const voucherUrl = String($('angpaoInput')?.value || '').trim();
+  if (!voucherUrl) {
+    return flash('กรุณากรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney ก่อนกดรับซอง');
+  }
+  $('topupSubmitBtn').disabled = true;
+  flash('กำลังตรวจสอบและรับซองอั่งเปา TrueMoney...');
+  const d = await api('topup/angpao', { voucherUrl });
+  $('topupSubmitBtn').disabled = false;
 
   if (d.success) {
-    slipImageBase64 = '';
-    if ($('slipFileInput')) $('slipFileInput').value = '';
-    if ($('slipQrInput')) $('slipQrInput').value = '';
-    if ($('slipPreviewWrap')) $('slipPreviewWrap').classList.add('hidden');
+    $('angpaoInput').value = '';
     flash('');
     const wasLocked = !canAccessShop();
     await loadMe();
     drawTop();
-    showTopupSuccessModal(d, wasLocked && canAccessShop());
+    showTopupSuccessModal(d, wasLocked && canAccessShop(), `รับซองอั่งเปาสำเร็จ · รหัส ${d.refId || '-'}`);
+  } else {
+    playOrderFailSound();
+    flash(d.message || 'รับซองอั่งเปาไม่สำเร็จ กรุณาตรวจสอบลิงก์และลองใหม่อีกครั้ง');
+  }
+}
+
+async function verifySlipTopup() {
+  if (!slipImageBase64) {
+    return flash('กรุณาอัปโหลดรูปภาพสลิปโอนเงินที่มี QR Code ก่อนกดยืนยันการเติมเงิน');
+  }
+  $('topupSubmitBtn').disabled = true;
+  flash('กำลังตรวจสอบสลิปผ่าน Slip2Go...');
+  const d = await api('topup/slip', {
+    imageBase64: slipImageBase64
+  });
+  $('topupSubmitBtn').disabled = false;
+
+  if (d.success) {
+    clearSlipFile();
+    flash('');
+    const wasLocked = !canAccessShop();
+    await loadMe();
+    drawTop();
+    showTopupSuccessModal(d, wasLocked && canAccessShop(), `ตรวจสอบสลิปสำเร็จ · อ้างอิง ${d.refId || '-'}`);
   } else {
     playOrderFailSound();
     flash(d.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
@@ -2424,7 +2626,7 @@ async function loadAdmin() {
     bodyHtml = `
       <div class="card rounded-2xl p-4 space-y-3 border-amber-500/35">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="font-bold text-base text-amber-300">ตั้งค่า Slip2Go API & บัญชีรับโอน (ธนาคาร / ทรูมันนี่)</h3>
+          <h3 class="font-bold text-base text-amber-300">ตั้งค่า Slip2Go API & บัญชีรับโอน (ธนาคาร / TrueMoney)</h3>
           <span class="text-[11px] px-2.5 py-0.5 rounded-full border ${cfg.slipEnabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border-rose-500/30'}">
             ${cfg.slipEnabled ? 'พร้อมตรวจสลิป Slip2Go' : 'ยังไม่ได้ใส่ Secret Key'}
           </span>
@@ -2447,13 +2649,13 @@ async function loadAdmin() {
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label class="block text-xs text-slate-300 mb-1">ธนาคาร / พร้อมเพย์</label>
-            <input id="cfgBankName" value="${esc(cfg.bankName || '')}" placeholder="เช่น กสิกรไทย (KBANK) หรือ พร้อมเพย์"
+            <label class="block text-xs text-slate-300 mb-1">ธนาคาร</label>
+            <input id="cfgBankName" value="${esc(cfg.bankName || '')}" placeholder="เช่น ธ.เกียรตินาคินภัทร"
               class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">เลขที่บัญชี / เลขพร้อมเพย์</label>
-            <input id="cfgBankAccount" value="${esc(cfg.bankAccount || '')}" placeholder="เช่น 1234567890"
+            <label class="block text-xs text-slate-300 mb-1">เลขที่บัญชีธนาคาร</label>
+            <input id="cfgBankAccount" value="${esc(cfg.bankAccount || '')}" placeholder="เช่น 2810783018"
               class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
           </div>
         </div>
@@ -2465,7 +2667,7 @@ async function loadAdmin() {
               class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
           </div>
           <div>
-            <label class="block text-xs text-slate-300 mb-1">เบอร์ทรูมันนี่ (ถ้ามี)</label>
+            <label class="block text-xs text-slate-300 mb-1">เบอร์ TrueMoney Wallet</label>
             <input id="cfgPhone" value="${esc(cfg.truemoneyPhone || '')}" placeholder="เช่น 0812345678"
               class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
           </div>
@@ -2478,12 +2680,12 @@ async function loadAdmin() {
 
         <div>
           <label class="block text-xs text-slate-300 mb-1">ข้อความประกาศด้านบนหน้าเว็บ (เว้นว่างเพื่อซ่อน)</label>
-          <input id="cfgAnnouncement" value="${esc(cfg.announcement || '')}" placeholder="เช่น เปิดให้บริการ 24 ชม. ติดต่อแอดมินเพื่อเปิดแผง"
+          <input id="cfgAnnouncement" value="${esc(cfg.announcement || '')}" placeholder="เช่น ระบบแผงตัวแทนจำหน่าย ติดต่อแอดมินเพื่อเปิดแผง"
             class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
         </div>
         <div>
           <label class="block text-xs text-slate-300 mb-1">ข้อความคำแนะนำหน้าเติมเงิน</label>
-          <input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" placeholder="เช่น โอนเงินแล้วแนบสลิป ระบบเติมเงินให้อัตโนมัติ"
+          <input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" placeholder="กรุณาโอนเงินเข้าบัญชีที่ระบุไว้เท่านั้น และอัปโหลดสลิปที่มี QR Code ชัดเจน ระบบจะตรวจสอบและเติมเงินให้อัตโนมัติ"
             class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
         </div>
         ${cfg.updatedAt ? `<p class="text-[11px] text-slate-500">อัปเดตล่าสุด: ${new Date(cfg.updatedAt).toLocaleString('th-TH')} โดย ${esc(cfg.updatedBy || 'admin')}</p>` : ''}
@@ -2495,35 +2697,34 @@ async function loadAdmin() {
       <div class="card rounded-2xl p-4 space-y-2">
         <h3 class="font-bold text-sm">ประวัติการปรับยอดเงินล่าสุด</h3>
         ${(logRes.logs || []).map(l => `
-          <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
+          <div class="py-2 border-b border-[#242032] last:border-b-0 text-xs flex justify-between items-center gap-2">
             <div>
-              <b class="text-slate-200">${esc(l.u)}</b>
-              <span class="${exactNum(l.delta) >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
-                ${exactNum(l.delta) >= 0 ? '+' : ''}${fmtMoney(l.delta)}฿
-              </span>
-              <span class="text-slate-400"> → คงเหลือ ฿${fmtMoney(l.balance)}</span>
-              ${l.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(l.note)}</span>` : ''}
+              <b>${esc(l.u)}</b>
+              <span class="text-slate-400">(${esc(l.mode === 'set' ? 'กำหนดยอด' : 'ปรับยอด')})</span>
+              ${l.note ? `<span class="text-slate-400">· ${esc(l.note)}</span>` : ''}
+              <div class="text-[11px] text-slate-500">${new Date(l.at).toLocaleString('th-TH')} โดย ${esc(l.by || 'admin')}</div>
             </div>
-            <span class="text-slate-500 shrink-0">${new Date(l.at).toLocaleString('th-TH')}</span>
+            <div class="text-right">
+              <div class="font-semibold ${Number(l.delta) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${Number(l.delta) >= 0 ? '+' : ''}฿${fmtMoney(l.delta || 0)}</div>
+              <div class="text-[11px] text-slate-400">คงเหลือ ฿${fmtMoney(l.balance || 0)}</div>
+            </div>
           </div>
         `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปรับยอดเงิน</p>'}
       </div>
 
       <div class="card rounded-2xl p-4 space-y-2">
-        <h3 class="font-bold text-sm">ประวัติการปรับสถานะบัญชีล่าสุด</h3>
-        ${(verifyRes.logs || []).map(v => `
-          <div class="border-t border-[#242032] pt-2 text-xs flex justify-between items-center gap-2">
+        <h3 class="font-bold text-sm">ประวัติการปลดล็อก / ล็อกบัญชี</h3>
+        ${(verifyRes.logs || []).map(l => `
+          <div class="py-2 border-b border-[#242032] last:border-b-0 text-xs flex justify-between items-center gap-2">
             <div>
-              <b class="text-slate-200">${esc(v.u)}</b>
-              <span class="${v.action === 'unlock' ? 'text-emerald-400' : 'text-rose-400'} font-semibold ml-1">
-                ${v.action === 'unlock' ? 'ปลดล็อกแล้ว' : 'ตั้งเป็นรอการยืนยัน'}
-              </span>
-              <span class="text-slate-400"> (${esc(v.state)})</span>
-              ${v.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(v.note)}</span>` : ''}
+              <b>${esc(l.u)}</b>
+              <span class="${l.state === 'verified' ? 'text-emerald-400' : 'text-amber-300'}">(${esc(l.state === 'verified' ? 'ปลดล็อกแล้ว' : 'ตั้งเป็นรอยืนยัน')})</span>
+              ${l.note ? `<span class="text-slate-400">· ${esc(l.note)}</span>` : ''}
+              <div class="text-[11px] text-slate-500">${new Date(l.at).toLocaleString('th-TH')} โดย ${esc(l.by || 'admin')}</div>
             </div>
-            <span class="text-slate-500 shrink-0">${new Date(v.at).toLocaleString('th-TH')}</span>
+            <span class="text-slate-300 font-medium">ยอด ฿${fmtMoney(l.balance || 0)}</span>
           </div>
-        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปรับสถานะบัญชี</p>'}
+        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปลดล็อกบัญชี</p>'}
       </div>
     `;
   }
@@ -2533,93 +2734,81 @@ async function loadAdmin() {
 }
 
 async function submitAdminCreateUser() {
-  const username = String($('newUserName')?.value || '').toLowerCase().trim();
+  const username = String($('newUserName')?.value || '').trim().toLowerCase();
   const password = String($('newUserPass')?.value || '');
   const tier = String($('newUserTier')?.value || 'normal');
-  const initialBalance = exactNum($('newUserBal')?.value ?? 0);
+  const initialBalance = exactNum($('newUserBal')?.value || 0);
   const unlocked = String($('newUserUnlocked')?.value || 'true') === 'true';
 
   if (!username || !password) {
-    return flash('กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน');
+    return flash('กรุณากรอกชื่อผู้ใช้และรหัสผ่านสำหรับยูสตัวแทนใหม่');
   }
   $('createUserBtn').disabled = true;
   const d = await api('admin/create-user', { username, password, tier, initialBalance, unlocked });
   $('createUserBtn').disabled = false;
 
   if (!d.success) return flash(d.message || 'เปิดยูสไม่สำเร็จ');
-  $('newUserName').value = '';
-  $('newUserPass').value = '';
-  $('newUserBal').value = '0';
-  flash(`เปิดยูส "${d.username}" (${tierLabel(d.tier)}) ยอดเริ่มต้น ฿${fmtMoney(d.balance)} เรียบร้อยแล้ว`);
+  adminUserFilter = username;
+  adminSelectedTier = d.tier || tier;
+  flash(`เปิดยูส "${d.username}" (${tierLabel(d.tier)}) ยอดเงิน ฿${fmtMoney(d.balance)} เรียบร้อยแล้ว`);
   await loadAdmin();
 }
 
-async function submitAdminMargins() {
-  const resellerMarginType = $('admResellerMarginType').value;
-  const resellerMargin = exactNum($('admResellerMargin').value);
-  const vipMarginType = $('admVipMarginType').value;
-  const vipMargin = exactNum($('admVipMargin').value);
-
-  if ([resellerMargin, vipMargin].some(n => !Number.isFinite(n))) {
-    return flash('กรุณากรอกค่าบวกกำไรให้ถูกต้อง');
-  }
-  $('saveMarginBtn').disabled = true;
-  const d = await api('admin/settings', {
-    resellerMarginType,
-    resellerMargin,
-    normalMarginType: resellerMarginType,
-    normalMargin: resellerMargin,
-    shopMarginType: resellerMarginType,
-    shopMargin: resellerMargin,
-    vipMarginType,
-    vipMargin
-  });
-  $('saveMarginBtn').disabled = false;
-  if (!d.success) return flash(d.message || 'บันทึกค่าบวกกำไรไม่สำเร็จ');
-  flash('บันทึกค่าบวกกำไรของตัวแทนปกติและตัวแทน VIP เรียบร้อยแล้ว');
-  loadAdmin();
-}
-
 async function submitAdminTier() {
-  const username = String($('tierTargetUser')?.value || '').toLowerCase().trim();
-  const tier = String($('tierTargetSelect')?.value || 'normal').toLowerCase().trim() === 'vip' ? 'vip' : 'normal';
+  const username = String($('tierTargetUser')?.value || '').trim().toLowerCase();
+  const tier = String($('tierTargetSelect')?.value || 'normal');
   if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการปรับยศ');
   $('saveTierBtn').disabled = true;
   const d = await api('admin/tier', { username, tier });
   $('saveTierBtn').disabled = false;
   if (!d.success) return flash(d.message || 'ปรับยศไม่สำเร็จ');
-
-  adminUserFilter = d.username;
+  adminUserFilter = username;
   adminSelectedTier = d.tier;
-  if (me && String(me.username || '').toLowerCase() === d.username) {
-    await loadMe();
-    drawTop();
-  }
-  flash(`ปรับยศของบัญชี ${d.username} เป็น "${tierLabel(d.tier)}" เรียบร้อยแล้ว`);
+  await loadMe();
+  drawTop();
+  flash(`ปรับยศของ "${d.username}" เป็น "${tierLabel(d.tier)}" เรียบร้อยแล้ว`);
   await loadAdmin();
 }
 
 async function refreshAdminProducts() {
   await api('admin/products?refresh=1');
-  flash('รีเฟรชรายการสินค้าจากซัพพลายเออร์แล้ว');
-  loadAdmin();
+  flash('รีเฟรชรายการสินค้าและสต็อกจากซัพพลายเออร์แล้ว');
+  await loadAdmin();
+}
+
+async function submitAdminMargins() {
+  const resellerMarginType = $('admResellerMarginType')?.value || 'amount';
+  const resellerMargin = exactNum($('admResellerMargin')?.value ?? 0);
+  const vipMarginType = $('admVipMarginType')?.value || 'amount';
+  const vipMargin = exactNum($('admVipMargin')?.value ?? 0);
+
+  $('saveMarginBtn').disabled = true;
+  const d = await api('admin/settings', {
+    resellerMarginType,
+    resellerMargin,
+    vipMarginType,
+    vipMargin
+  });
+  $('saveMarginBtn').disabled = false;
+  if (!d.success) return flash(d.message || 'บันทึกค่าบวกกำไรไม่สำเร็จ');
+  flash('บันทึกค่าบวกกำไรแยกตามยศเรียบร้อยแล้ว (ไม่ปัดเศษ)');
+  await loadAdmin();
 }
 
 async function toggleAdminProduct(prodId) {
-  const cfgRes = await api('admin/settings');
-  const currentDisabled = new Set((cfgRes.settings?.disabledProductIds || []).map(String));
-  const key = String(prodId);
-  if (currentDisabled.has(key)) currentDisabled.delete(key);
-  else currentDisabled.add(key);
+  const currentIds = new Set((adminUsersCache.length ? (await api('admin/settings')).settings?.disabledProductIds || [] : []).map(String));
+  const idStr = String(prodId);
+  if (currentIds.has(idStr)) currentIds.delete(idStr);
+  else currentIds.add(idStr);
 
-  const d = await api('admin/settings', { disabledProductIds: [...currentDisabled] });
+  const d = await api('admin/settings', { disabledProductIds: [...currentIds] });
   if (!d.success) return flash(d.message || 'อัปเดตสถานะสินค้าไม่สำเร็จ');
-  flash('อัปเดตสถานะสินค้าเรียบร้อยแล้ว');
-  loadAdmin();
+  flash('อัปเดตสถานะเปิด/ปิดสินค้าเรียบร้อยแล้ว');
+  await loadAdmin();
 }
 
 async function submitAdminSettings() {
-  const slip2goApiUrl = String($('cfgSlipUrl')?.value || 'https://connect.slip2go.com').trim();
+  const slip2goApiUrl = String($('cfgSlipUrl')?.value || '').trim();
   const slip2goSecretKey = String($('cfgSlipSecret')?.value || '').trim();
   const bankName = String($('cfgBankName')?.value || '').trim();
   const bankAccount = String($('cfgBankAccount')?.value || '').trim();
@@ -2628,10 +2817,6 @@ async function submitAdminSettings() {
   const minTopup = exactNum($('cfgMinTopup')?.value ?? 1);
   const announcement = String($('cfgAnnouncement')?.value || '').trim();
   const adminNote = String($('cfgAdminNote')?.value || '').trim();
-
-  if (!Number.isFinite(minTopup) || minTopup < 0 || minTopup > 100000) {
-    return flash('กรุณาระบุยอดเติมขั้นต่ำระหว่าง 0 ถึง 100,000 บาท');
-  }
 
   $('saveCfgBtn').disabled = true;
   const d = await api('admin/settings', {
@@ -2647,94 +2832,81 @@ async function submitAdminSettings() {
   });
   $('saveCfgBtn').disabled = false;
 
-  if (!d.success) return flash(d.message);
+  if (!d.success) return flash(d.message || 'บันทึกการตั้งค่าไม่สำเร็จ');
   await loadMe();
   drawTop();
   flash('บันทึกการตั้งค่า Slip2Go และบัญชีรับโอนเรียบร้อยแล้ว');
-  loadAdmin();
+  await loadAdmin();
 }
 
-async function submitAdminClearTokensFromMember() {
-  const username = String($('verUser')?.value || $('admUser')?.value || '').trim();
-  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการล้าง API Key');
-  if (!confirm(`ยืนยันล้าง API Key ของ "${username}" ออกทั้งหมด? ประวัติการสั่งซื้อจะไม่ถูกลบ`)) return;
+async function submitAdminBalance() {
+  const username = String($('admUser')?.value || '').trim();
+  const mode = $('admMode')?.value || 'adjust';
+  const amount = exactNum($('admAmount')?.value);
+  const note = String($('admNote')?.value || '').trim();
 
-  const d = await api('admin/clear-tokens', { username });
-  if (!d.success) return flash(d.message);
-  flash(`ล้าง API Key ของบัญชี ${d.username} เรียบร้อยแล้ว (${d.clearedCount} คีย์)`);
-  loadAdmin();
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้');
+  if (!Number.isFinite(amount) || (mode === 'adjust' && amount === 0)) {
+    return flash('กรุณาระบุจำนวนเงินให้ถูกต้อง');
+  }
+
+  $('admBalBtn').disabled = true;
+  const d = await api('admin/balance', { username, mode, amount, note });
+  $('admBalBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'ปรับยอดเงินไม่สำเร็จ');
+  adminUserFilter = username.toLowerCase();
+  await loadMe();
+  drawTop();
+  flash(`อัปเดตยอดเงินของ "${d.username}" สำเร็จ · ยอดคงเหลือปัจจุบัน ฿${fmtMoney(d.balance)}`);
+  await loadAdmin();
 }
 
 async function submitAdminVerifyUnlock() {
-  const username = String($('verUser').value || '').trim();
-  const action = $('verAction').value;
-  const note = String($('verNote').value || '').trim();
+  const username = String($('verUser')?.value || '').trim();
+  const action = $('verAction')?.value || 'unlock';
+  const note = String($('verNote')?.value || '').trim();
+
   if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการทำรายการ');
 
   $('verSubmitBtn').disabled = true;
   const d = await api('admin/verify-unlock', { username, action, note });
   $('verSubmitBtn').disabled = false;
-  if (!d.success) return flash(d.message);
 
-  $('verNote').value = '';
-  if (me && me.username === d.username) {
-    await loadMe();
-    drawTop();
-  }
-  flash(
-    d.action === 'unlock'
-      ? `ปลดล็อกสิทธิ์การใช้งานให้บัญชี ${d.username} เรียบร้อยแล้ว`
-      : `ตั้งสถานะบัญชี ${d.username} เป็นรอการยืนยันเรียบร้อยแล้ว`
-  );
-  loadAdmin();
-}
-
-async function submitAdminBalance() {
-  const username = String($('admUser').value || '').trim();
-  const mode = $('admMode').value;
-  const amount = exactNum($('admAmount').value);
-  const note = String($('admNote').value || '').trim();
-  if (!username || !Number.isFinite(amount)) {
-    return flash('กรุณากรอกชื่อผู้ใช้และจำนวนเงินให้ครบถ้วน');
-  }
-  $('admBalBtn').disabled = true;
-  const d = await api('admin/balance', { username, mode, amount, note });
-  $('admBalBtn').disabled = false;
-  if (!d.success) return flash(d.message);
-  $('admAmount').value = '';
-  $('admNote').value = '';
-  if (me && me.username === d.username) {
-    await loadMe();
-    drawTop();
-  }
-  flash(`ปรับยอดเงินของบัญชี ${d.username} สำเร็จ (ยอดคงเหลือ ฿${fmtMoney(d.balance)})`);
-  loadAdmin();
-}
-
-window.addEventListener('hashchange', () => {
-  const { wantsShop } = sanitizeUrlTarget();
-  if (wantsShop && !canAccessShop()) enforceGuard(true);
-});
-window.addEventListener('popstate', () => {
-  const { wantsShop } = sanitizeUrlTarget();
-  if (wantsShop && !canAccessShop()) enforceGuard(true);
-});
-
-(async () => {
-  initStoreImages();
-  syncSoundUi();
-  const { wantsShop } = sanitizeUrlTarget();
+  if (!d.success) return flash(d.message || 'อัปเดตสถานะไม่สำเร็จ');
+  adminUserFilter = username.toLowerCase();
   await loadMe();
   drawTop();
+  flash(`อัปเดตสถานะของ "${d.username}" เป็น "${d.state === 'verified' ? 'ปลดล็อกแล้ว' : 'รอยืนยัน'}" เรียบร้อยแล้ว`);
+  await loadAdmin();
+}
+
+async function submitAdminClearTokensFromMember() {
+  const username = String($('verUser')?.value || $('admUser')?.value || '').trim();
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการล้าง API Key');
+  if (!confirm(`ยืนยันล้าง API Key ทั้งหมดของบัญชี "${username}"?`)) return;
+
+  const d = await api('admin/clear-tokens', { username });
+  if (!d.success) return flash(d.message || 'ล้าง API Key ไม่สำเร็จ');
+  flash(`ล้าง API Key ของ "${d.username}" สำเร็จ (${d.clearedCount} คีย์)`);
+  await loadAdmin();
+}
+
+initStoreImages();
+syncSoundUi();
+(async () => {
+  const { wantsShop } = sanitizeUrlTarget();
+  await loadMe();
   if (!me) {
     openLoginPage();
     if (wantsShop) flash('กรุณาเข้าสู่ระบบก่อนใช้งาน (ติดต่อแอดมินเพื่อเปิดแผง/ยูส)');
-  } else if (!canAccessShop()) {
-    show('topup');
-    if (wantsShop) flash(`กรุณาเติมเงินขั้นต่ำ ${fmtMoney(minTopupAmount())} บาทก่อนเข้าใช้งานหน้าสั่งซื้อ`);
-  } else {
-    show('home');
+    return;
   }
+  if (!canAccessShop()) {
+    show('topup');
+    return;
+  }
+  show(wantsShop ? 'shop' : 'home');
 })();
 </script>
 </body>
