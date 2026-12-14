@@ -9,140 +9,42 @@ app.use(express.json({ limit: '512kb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
 const E = process.env;
-const DB_URL = (E.KV_REST_API_URL || E.UPSTASH_REDIS_REST_URL || '').trim();
-const DB_TOKEN = (E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN || '').trim();
-const SECRET = (E.SECRET || 'nexusstore_default_secret_key_change_me').trim();
+const DB_URL = E.KV_REST_API_URL || E.UPSTASH_REDIS_REST_URL;
+const DB_TOKEN = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
+const SECRET = E.SECRET || '';
 const MARGIN = Number(E.PROFIT_MARGIN) || 10;
 const RESELLER_MARGIN = Number(E.RESELLER_MARGIN) || 0;
-const ADMIN = String(E.ADMIN_USER || 'admin').toLowerCase().trim();
+const ADMIN = (E.ADMIN_USER || '').toLowerCase();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 100;
 const ANGPAO_FEE_RATE = 0.03;
+const PRODUCT_CACHE_TTL_MS = 20000;
 
-// Fallback in-memory store when Redis/KV env vars are not set on Vercel
-const memStrings = new Map();
-const memSets = new Map();
-const memLists = new Map();
-
-function memGetSet(key) {
-  if (!memSets.has(key)) memSets.set(key, new Set());
-  return memSets.get(key);
-}
-
-function memGetList(key) {
-  if (!memLists.has(key)) memLists.set(key, []);
-  return memLists.get(key);
-}
-
-async function memExec(cmd) {
-  const op = String(cmd[0] || '').toUpperCase();
-  const key = String(cmd[1] ?? '');
-
-  if (op === 'GET') {
-    return memStrings.has(key) ? memStrings.get(key) : null;
-  }
-  if (op === 'SET') {
-    const val = String(cmd[2] ?? '');
-    const hasNX = cmd.slice(3).some(x => String(x).toUpperCase() === 'NX');
-    if (hasNX && memStrings.has(key)) return null;
-    memStrings.set(key, val);
-    return 'OK';
-  }
-  if (op === 'SETNX') {
-    if (memStrings.has(key)) return 0;
-    memStrings.set(key, String(cmd[2] ?? ''));
-    return 1;
-  }
-  if (op === 'DEL') {
-    const existed = memStrings.delete(key) ? 1 : 0;
-    memSets.delete(key);
-    memLists.delete(key);
-    return existed;
-  }
-  if (op === 'INCR') {
-    const next = (Number(memStrings.get(key)) || 0) + 1;
-    memStrings.set(key, String(next));
-    return next;
-  }
-  if (op === 'INCRBY') {
-    const delta = Number(cmd[2]) || 0;
-    const next = (Number(memStrings.get(key)) || 0) + delta;
-    memStrings.set(key, String(next));
-    return next;
-  }
-  if (op === 'DECRBY') {
-    const delta = Number(cmd[2]) || 0;
-    const next = (Number(memStrings.get(key)) || 0) - delta;
-    memStrings.set(key, String(next));
-    return next;
-  }
-  if (op === 'EXPIRE') {
-    return 1;
-  }
-  if (op === 'SADD') {
-    const s = memGetSet(key);
-    let added = 0;
-    for (const v of cmd.slice(2)) {
-      const sv = String(v);
-      if (!s.has(sv)) {
-        s.add(sv);
-        added++;
-      }
-    }
-    return added;
-  }
-  if (op === 'SMEMBERS') {
-    return [...memGetSet(key)];
-  }
-  if (op === 'LPUSH') {
-    const l = memGetList(key);
-    for (const v of cmd.slice(2)) {
-      l.unshift(String(v));
-    }
-    return l.length;
-  }
-  if (op === 'LRANGE') {
-    const l = memGetList(key);
-    const start = Number(cmd[2]) || 0;
-    const stop = Number(cmd[3]) ?? -1;
-    if (stop < 0) return l.slice(start);
-    return l.slice(start, stop + 1);
-  }
-  if (op === 'LLEN') {
-    return memGetList(key).length;
-  }
-  if (op === 'MGET') {
-    return cmd.slice(1).map(k => (memStrings.has(String(k)) ? memStrings.get(String(k)) : null));
-  }
-  return null;
-}
+let productCache = {
+  items: null,
+  expiresAt: 0
+};
 
 const db = async (...cmd) => {
   if (!DB_URL || !DB_TOKEN) {
-    return memExec(cmd);
+    throw new Error('missing KV/Upstash REST configuration');
   }
-  try {
-    const { data } = await axios.post(DB_URL, cmd, {
-      headers: { Authorization: `Bearer ${DB_TOKEN}` },
-      timeout: 10000
-    });
-    if (data && data.error) throw new Error(data.error);
-    return data.result;
-  } catch (err) {
-    console.warn('KV fallback to memory for cmd:', cmd[0], err.message);
-    return memExec(cmd);
-  }
+  const { data } = await axios.post(DB_URL, cmd, {
+    headers: { Authorization: `Bearer ${DB_TOKEN}` },
+    timeout: 10000
+  });
+  if (data.error) throw new Error(data.error);
+  return data.result;
 };
 
 const TOKEN = (E.SUPPLIER_API_TOKEN || '').trim();
-const SUPPLIER_URL = (E.SUPPLIER_API_URL || '').trim();
 const supplier = axios.create({
-  baseURL: SUPPLIER_URL || 'http://localhost',
+  baseURL: (E.SUPPLIER_API_URL || '').trim(),
   headers: {
     Authorization: `Bearer ${TOKEN}`,
     'X-API-Key': TOKEN,
-    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/1.0)',
+    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.1)',
     Accept: 'application/json'
   },
   timeout: 15000
@@ -228,6 +130,7 @@ async function getStoreSettings() {
     truemoneyPhone,
     angpaoApiUrl,
     angpaoApiKey,
+    hasAngpaoApiKey: Boolean(angpaoApiKey),
     adminNote,
     minTopup,
     angpaoEnabled: Boolean(truemoneyPhone || angpaoApiUrl),
@@ -285,6 +188,7 @@ app.post('/api/register', h(async (req, res) => {
   const rawVoucher = String(req.body.voucherLink || '').trim().slice(0, 200);
   const voucherCode = extractVoucherCode(rawVoucher);
 
+  if (!SECRET) return res.status(500).json({ success: false, message: 'ระบบยังไม่ได้ตั้งค่าความปลอดภัย' });
   if (!/^[a-z0-9_]{4,20}$/.test(u) || pw.length < 6 || pw.length > 128)
     return res.status(400).json({ success: false, message: 'กรุณากรอกชื่อผู้ใช้ 4-20 ตัวอักษร (a-z, 0-9, _) และรหัสผ่าน 6-128 ตัวอักษร' });
   if (req.body.passwordConfirm !== undefined && pw !== pwConfirm)
@@ -315,21 +219,9 @@ app.post('/api/register', h(async (req, res) => {
 app.post('/api/login', h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const pw = String(req.body.password || '');
+  const raw = await db('GET', 'user:' + u);
   const bad = () => res.status(401).json({ success: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
-  if (!u || !pw) return bad();
-
-  let raw = await db('GET', 'user:' + u);
-  // Auto-bootstrap ADMIN account on first login if not in DB yet
-  if (!raw && ADMIN && u === ADMIN && pw.length >= 4) {
-    const salt = crypto.randomBytes(16).toString('hex');
-    const created = JSON.stringify({ salt, hash: hashPw(pw, salt) });
-    await db('SETNX', 'user:' + u, created);
-    await db('SADD', 'users:all', u).catch(() => {});
-    await db('SET', 'reg_verify:' + u, 'verified').catch(() => {});
-    raw = await db('GET', 'user:' + u);
-  }
-
-  if (!raw) return bad();
+  if (!raw || !pw) return bad();
   await db('SADD', 'users:all', u).catch(() => {});
   const { salt, hash } = JSON.parse(raw);
   if (!verifyPw(pw, salt, hash)) return bad();
@@ -434,8 +326,12 @@ function buildProductSummary(baseId, name, meta, pkgList) {
   };
 }
 
-async function getProducts() {
-  if (!SUPPLIER_URL) return [];
+async function getProducts(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && Array.isArray(productCache.items) && productCache.expiresAt > now) {
+    return productCache.items;
+  }
+
   const r = await supplier.get(P_PRODUCTS);
   const raw = Array.isArray(r.data?.data)
     ? r.data.data
@@ -485,18 +381,31 @@ async function getProducts() {
     }
   });
 
-  return groupOrder.map(key => {
+  const normalized = groupOrder.map(key => {
     const g = groupedMap.get(key);
     return buildProductSummary(g.id, g.name, g, g.packages);
   });
+
+  productCache = {
+    items: normalized,
+    expiresAt: now + PRODUCT_CACHE_TTL_MS
+  };
+
+  return normalized;
 }
 
 function extractKeysFromOrderResponse(payload) {
   if (!payload) return [];
   const d = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-  if (Array.isArray(d?.keys) && d.keys.length) return d.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
-  if (Array.isArray(payload?.keys) && payload.keys.length) return payload.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
-  if (Array.isArray(d?.items) && d.items.length) return d.items.map(x => typeof x === 'object' ? (x.key || x.code || x.serial || '') : String(x)).filter(Boolean);
+  if (Array.isArray(d?.keys) && d.keys.length) {
+    return d.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
+  }
+  if (Array.isArray(payload?.keys) && payload.keys.length) {
+    return payload.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
+  }
+  if (Array.isArray(d?.items) && d.items.length) {
+    return d.items.map(x => typeof x === 'object' ? (x.key || x.code || x.serial || '') : String(x)).filter(Boolean);
+  }
   const single = d?.key || payload?.key || d?.code || payload?.code || d?.serial || payload?.license || d?.token || d?.account;
   return single ? [String(single)] : [];
 }
@@ -533,7 +442,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
   }
 
   const lockKey = 'buylock:' + u;
-  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 10);
+  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 15);
   if (!acquired) {
     return { status: 429, body: { success: false, message: 'กำลังดำเนินการสั่งซื้อ กรุณารอสักครู่' } };
   }
@@ -552,7 +461,9 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
       p.packages.find(x => String(x.id) === String(productId)) ||
       p.packages[0];
     if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจที่เลือก' } };
-    if (pkg.stock < qty) return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
+    if (pkg.stock < qty) {
+      return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
+    }
 
     const unitPrice = sourceLabel === 'API' ? Math.ceil(Number(pkg.price || 0) + RESELLER_MARGIN) : Number(pkg.price || 0);
     const totalPrice = unitPrice * qty;
@@ -571,9 +482,25 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
       }
     } catch (e) {
       console.error('supplier order failed:', e.message);
+      if (keys.length > 0) {
+        await db('LPUSH', 'partial_orders:all', JSON.stringify({
+          user: u,
+          product: p.name,
+          pkg: pkg.label,
+          requestedQty: qty,
+          receivedKeys: keys,
+          error: e.message,
+          at: Date.now()
+        })).catch(() => {});
+      }
       return {
         status: 502,
-        body: { success: false, message: 'ซื้อสินค้าไม่สำเร็จเนื่องจากเกิดปัญหาระหว่างเซิร์ฟเวอร์โปรดติดต่อแอดมิน' }
+        body: {
+          success: false,
+          message: keys.length > 0
+            ? `ได้รับคีย์บางส่วน (${keys.length}/${qty}) แต่ระบบซัพพลายเออร์ขัดข้อง กรุณาติดต่อแอดมินพร้อมแจ้งเวลาทำรายการ`
+            : 'ซื้อสินค้าไม่สำเร็จเนื่องจากเกิดปัญหาระหว่างเซิร์ฟเวอร์โปรดติดต่อแอดมิน'
+        }
       };
     }
 
@@ -596,6 +523,19 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     await db('LPUSH', 'orders:' + u, JSON.stringify(order));
     await db('LPUSH', 'orders:all', JSON.stringify(order));
 
+    // อัปเดต cache สต็อกคร่าว ๆ ทันที
+    if (Array.isArray(productCache.items)) {
+      productCache.items = productCache.items.map(prod => {
+        if (String(prod.id) !== String(p.id)) return prod;
+        const nextPkgs = (prod.packages || []).map(itemPkg => {
+          if (String(itemPkg.id) !== String(pkg.id)) return itemPkg;
+          return { ...itemPkg, stock: Math.max(0, Number(itemPkg.stock || 0) - qty) };
+        });
+        const nextTotalStock = nextPkgs.reduce((s, x) => s + Math.max(0, Number(x.stock) || 0), 0);
+        return { ...prod, packages: nextPkgs, stock: nextTotalStock };
+      });
+    }
+
     return {
       status: 200,
       body: {
@@ -617,7 +557,8 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
   try {
-    res.json({ success: true, products: await getProducts() });
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    res.json({ success: true, products: await getProducts(forceRefresh) });
   } catch (e) {
     console.error('supplier error:', e.message);
     res.json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', products: [] });
@@ -892,6 +833,20 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
   res.json({ success: true, apiKey: newKey });
 }));
 
+app.delete('/api/my-api-key', auth, h(async (req, res) => {
+  const targetKey = String(req.body?.apiKey || req.query?.apiKey || '').trim();
+  if (!targetKey) {
+    return res.status(400).json({ success: false, message: 'กรุณาระบุ API Key ที่ต้องการยกเลิก' });
+  }
+  const owner = await db('GET', 'apikey:' + targetKey);
+  if (!owner || owner !== req.user) {
+    return res.status(404).json({ success: false, message: 'ไม่พบ API Key นี้ในบัญชีของคุณ' });
+  }
+  await db('DEL', 'apikey:' + targetKey).catch(() => {});
+  await db('SREM', 'apikeys:' + req.user, targetKey).catch(() => {});
+  res.json({ success: true, message: 'ยกเลิก API Key เรียบร้อยแล้ว' });
+}));
+
 const handleGetBalance = h(async (req, res) => {
   const bal = Number(req.balance) || 0;
   res.json({
@@ -905,7 +860,8 @@ const handleGetBalance = h(async (req, res) => {
 });
 
 const handleGetProductsV1 = h(async (req, res) => {
-  const list = getResellerProducts(await getProducts());
+  const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  const list = getResellerProducts(await getProducts(forceRefresh));
   res.json({ success: true, products: list, data: list });
 });
 
@@ -928,7 +884,7 @@ app.get('/apiv1/balance', apiKeyAuth, handleGetBalance);
 app.get('/apiv1/products', apiKeyAuth, handleGetProductsV1);
 app.post('/apiv1/order', apiKeyAuth, handleCreateOrderV1);
 
-// ---------- เมนูแอดมิน ----------
+// ---------- เมนูแอดมิน: ตั้งค่าบัญชี & เบอร์รับซองวอ & ยอดเติมขั้นต่ำ ----------
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
@@ -936,7 +892,7 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
     settings: {
       truemoneyPhone: cfg.truemoneyPhone,
       angpaoApiUrl: cfg.angpaoApiUrl,
-      angpaoApiKey: cfg.angpaoApiKey,
+      hasAngpaoApiKey: cfg.hasAngpaoApiKey,
       adminNote: cfg.adminNote,
       minTopup: cfg.minTopup,
       angpaoEnabled: cfg.angpaoEnabled,
@@ -947,9 +903,11 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
 }));
 
 app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
+  const currentCfg = await getStoreSettings();
   const rawPhone = String(req.body.truemoneyPhone ?? '').replace(/[^\d]/g, '').slice(0, 15);
   const rawAngpaoUrl = String(req.body.angpaoApiUrl ?? '').trim().slice(0, 300);
-  const rawAngpaoKey = String(req.body.angpaoApiKey ?? '').trim().slice(0, 300);
+  const incomingKey = String(req.body.angpaoApiKey ?? '').trim().slice(0, 300);
+  const rawAngpaoKey = incomingKey ? incomingKey : currentCfg.angpaoApiKey;
   const rawAdminNote = String(req.body.adminNote ?? '').trim().slice(0, 500);
   const rawMinTopup = Number(req.body.minTopup);
 
@@ -981,7 +939,7 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     settings: {
       truemoneyPhone: current.truemoneyPhone,
       angpaoApiUrl: current.angpaoApiUrl,
-      angpaoApiKey: current.angpaoApiKey,
+      hasAngpaoApiKey: current.hasAngpaoApiKey,
       adminNote: current.adminNote,
       minTopup: current.minTopup,
       angpaoEnabled: current.angpaoEnabled,
@@ -1168,6 +1126,6 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
 }));
 
 if (require.main === module) {
-  app.listen(process.env.PORT || 3000, () => console.log('running'));
+  app.listen(process.env.PORT || 3000, () => console.log('running on port', process.env.PORT || 3000));
 }
 module.exports = app;
