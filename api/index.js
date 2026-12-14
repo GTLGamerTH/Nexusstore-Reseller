@@ -45,7 +45,7 @@ const supplier = axios.create({
   headers: {
     Authorization: `Bearer ${TOKEN}`,
     'X-API-Key': TOKEN,
-    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.2)',
+    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.3)',
     Accept: 'application/json'
   },
   timeout: 15000
@@ -122,6 +122,26 @@ function extractVoucherCode(input) {
   return s.slice(0, 64);
 }
 
+function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
+  const cost = Math.max(0, Number(costPrice) || 0);
+  const val = Number(value) || 0;
+  if (type === 'percent') {
+    return Math.max(0, Math.ceil(cost * (1 + val / 100)));
+  }
+  return Math.max(0, Math.ceil(cost + val));
+}
+
+async function getUserTier(u) {
+  if (!u) return 'normal';
+  if (ADMIN && u === ADMIN) return 'vip';
+  try {
+    const t = await db('GET', 'tier:' + u);
+    return t === 'vip' ? 'vip' : 'normal';
+  } catch {
+    return 'normal';
+  }
+}
+
 async function getStoreSettings() {
   const envPhone = (E.TRUEMONEY_PHONE || '').trim();
   const envAngpaoUrl = (E.ANGPAO_API_URL || '').trim();
@@ -141,11 +161,22 @@ async function getStoreSettings() {
   const rawMin = Number(saved.minTopup);
   const minTopup = Number.isFinite(rawMin) && rawMin >= 1 && rawMin <= 100000 ? Math.floor(rawMin) : DEFAULT_MIN_TOPUP;
 
+  const shopMarginType = saved.shopMarginType === 'percent' ? 'percent' : 'amount';
   const shopMargin = Number.isFinite(Number(saved.shopMargin)) ? Number(saved.shopMargin) : DEFAULT_MARGIN;
+
+  const resellerMarginType = saved.resellerMarginType === 'percent' ? 'percent' : 'amount';
   const resellerMargin = Number.isFinite(Number(saved.resellerMargin)) ? Number(saved.resellerMargin) : DEFAULT_RESELLER_MARGIN;
+
+  const vipMarginType = saved.vipMarginType === 'percent' ? 'percent' : 'amount';
+  const vipMargin = Number.isFinite(Number(saved.vipMargin))
+    ? Number(saved.vipMargin)
+    : (resellerMarginType === 'amount' ? Math.max(0, resellerMargin - 3) : Math.max(0, resellerMargin - 5));
+
   const disabledProductIds = Array.isArray(saved.disabledProductIds)
     ? saved.disabledProductIds.map(String)
     : [];
+
+  const announcement = String(saved.announcement ?? '').trim().slice(0, 240);
 
   return {
     truemoneyPhone,
@@ -154,9 +185,14 @@ async function getStoreSettings() {
     hasAngpaoApiKey: Boolean(angpaoApiKey),
     adminNote,
     minTopup,
+    shopMarginType,
     shopMargin,
+    resellerMarginType,
     resellerMargin,
+    vipMarginType,
+    vipMargin,
     disabledProductIds,
+    announcement,
     angpaoEnabled: Boolean(truemoneyPhone || angpaoApiUrl),
     updatedAt: saved.updatedAt || null,
     updatedBy: saved.updatedBy || null
@@ -168,19 +204,20 @@ async function getUserAccess(u, minTopupOverride) {
     ? Number(minTopupOverride)
     : (await getStoreSettings()).minTopup;
   const balance = Number(await db('GET', 'bal:' + u)) || 0;
+  const tier = await getUserTier(u);
   if (ADMIN && u === ADMIN) {
-    return { balance, unlocked: true, needsVerify: false, minTopup };
+    return { balance, tier, unlocked: true, needsVerify: false, minTopup };
   }
   const verifyState = await db('GET', 'reg_verify:' + u);
   if (verifyState === 'pending') {
     const hasTopup = Number(await db('LLEN', 'tl:' + u)) > 0;
     if (balance >= minTopup || hasTopup) {
       await db('SET', 'reg_verify:' + u, 'verified');
-      return { balance, unlocked: true, needsVerify: false, minTopup };
+      return { balance, tier, unlocked: true, needsVerify: false, minTopup };
     }
-    return { balance, unlocked: false, needsVerify: true, minTopup };
+    return { balance, tier, unlocked: false, needsVerify: true, minTopup };
   }
-  return { balance, unlocked: true, needsVerify: false, minTopup };
+  return { balance, tier, unlocked: true, needsVerify: false, minTopup };
 }
 
 const requireShopAccess = async (req, res, next) => {
@@ -188,6 +225,7 @@ const requireShopAccess = async (req, res, next) => {
     const cfg = await getStoreSettings();
     const access = await getUserAccess(req.user, cfg.minTopup);
     req.balance = access.balance;
+    req.tier = access.tier;
     req.minTopup = access.minTopup;
     if (access.unlocked) return next();
     return res.status(403).json({
@@ -195,6 +233,7 @@ const requireShopAccess = async (req, res, next) => {
       needTopup: true,
       needsVerify: access.needsVerify,
       balance: access.balance,
+      tier: access.tier,
       minTopup: access.minTopup,
       message: `บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${access.minTopup} บาทเพื่อยืนยันการสมัครก่อนเข้าใช้งานหน้าสั่งซื้อ`
     });
@@ -223,6 +262,7 @@ app.post('/api/register', h(async (req, res) => {
   if (!ok) return res.status(409).json({ success: false, message: 'ชื่อผู้ใช้นี้ถูกใช้งานแล้ว' });
 
   await db('SADD', 'users:all', u).catch(() => {});
+  await db('SET', 'tier:' + u, 'normal').catch(() => {});
   const isAdminUser = ADMIN && u === ADMIN;
   await db('SET', 'reg_verify:' + u, isAdminUser ? 'verified' : 'pending');
   if (rawVoucher) {
@@ -233,6 +273,7 @@ app.post('/api/register', h(async (req, res) => {
     success: true,
     token: makeToken(u),
     voucherCode,
+    tier: 'normal',
     unlocked: isAdminUser,
     needsVerify: !isAdminUser,
     balance: 0,
@@ -297,7 +338,8 @@ app.get('/api/me', auth, h(async (req, res) => {
     ...access,
     admin: req.user === ADMIN,
     angpaoEnabled: cfg.angpaoEnabled,
-    payInfo: cfg.adminNote
+    payInfo: cfg.adminNote,
+    announcement: cfg.announcement
   });
 }));
 
@@ -308,28 +350,6 @@ function splitDurationFromName(rawName) {
     return { baseName: m[1].trim(), pkgLabel: m[2].trim() };
   }
   return { baseName: name || 'สินค้าไม่มีชื่อ', pkgLabel: '' };
-}
-
-function normalizePackages(item, basePrice, baseStock, fallbackLabel = 'มาตรฐาน', margin = DEFAULT_MARGIN) {
-  const rawPkgs = item.packages || item.variants || item.options || item.plans || item.durations || item.tiers || item.skus;
-  if (Array.isArray(rawPkgs) && rawPkgs.length) {
-    return rawPkgs.map((pkg, idx) => ({
-      id: pkg.id ?? pkg.code ?? `${item.id}-pkg-${idx}`,
-      rawId: pkg.id ?? null,
-      rawCode: pkg.code ?? null,
-      label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${idx + 1}`,
-      stock: Number(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
-      price: Math.ceil(Number(pkg.price ?? pkg.cost ?? basePrice) + margin)
-    }));
-  }
-  return [{
-    id: item.id,
-    rawId: item.id ?? null,
-    rawCode: item.code ?? null,
-    label: item.package_label || item.duration || fallbackLabel,
-    stock: Number(baseStock ?? 99),
-    price: Math.ceil(Number(basePrice) + margin)
-  }];
 }
 
 function buildProductSummary(baseId, name, meta, pkgList, disabled = false) {
@@ -433,21 +453,37 @@ async function getRawSupplierGrouped(forceRefresh = false) {
   return list;
 }
 
-async function getProducts(forceRefresh = false, cfgOverride = null) {
+function resolveTierMarginConfig(cfg, tier = 'normal') {
+  if (tier === 'vip') {
+    return { type: cfg.vipMarginType, value: cfg.vipMargin };
+  }
+  return { type: cfg.resellerMarginType, value: cfg.resellerMargin };
+}
+
+async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal') {
   const cfg = cfgOverride || (await getStoreSettings());
   const grouped = await getRawSupplierGrouped(forceRefresh);
   const disabledSet = new Set(cfg.disabledProductIds || []);
+  const tierRule = resolveTierMarginConfig(cfg, tier);
 
   return grouped.map(g => {
     const isDisabled = disabledSet.has(String(g.id));
-    const pkgList = g.rawPackages.map(pk => ({
-      id: pk.id,
-      rawId: pk.rawId,
-      rawCode: pk.rawCode,
-      label: pk.label,
-      stock: isDisabled ? 0 : Number(pk.stock ?? 0),
-      price: Math.ceil(Number(pk.costPrice || 0) + cfg.shopMargin)
-    }));
+    const pkgList = g.rawPackages.map(pk => {
+      const cost = Number(pk.costPrice || 0);
+      const webPrice = calcPriceWithMargin(cost, cfg.shopMarginType, cfg.shopMargin);
+      const tierPrice = calcPriceWithMargin(cost, tierRule.type, tierRule.value);
+      return {
+        id: pk.id,
+        rawId: pk.rawId,
+        rawCode: pk.rawCode,
+        label: pk.label,
+        stock: isDisabled ? 0 : Number(pk.stock ?? 0),
+        costPrice: cost,
+        webPrice,
+        tierPrice,
+        price: webPrice
+      };
+    });
     return buildProductSummary(g.id, g.name, g, pkgList, isDisabled);
   });
 }
@@ -493,7 +529,7 @@ async function callSupplierOrder(product, pkg, quantity) {
   return body;
 }
 
-async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '', apiKeyMeta = null }) {
+async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '', apiKeyMeta = null, userTier = null }) {
   const qty = Math.floor(Number(quantity ?? 1));
   if (!(qty >= 1 && qty <= 50)) {
     return { status: 400, body: { success: false, message: 'จำนวนสินค้าต้องอยู่ระหว่าง 1 ถึง 50 รายการ' } };
@@ -507,8 +543,9 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 
   try {
     const cfg = await getStoreSettings();
+    const tier = userTier || (await getUserTier(u));
     const currentBal = Number(await db('GET', 'bal:' + u)) || 0;
-    const rawProds = await getProducts(false, cfg);
+    const rawProds = await getProducts(false, cfg, tier);
     const p = rawProds.find(x =>
       String(x.id) === String(productId) ||
       (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === String(productId)))
@@ -525,10 +562,9 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
       return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
     }
 
-    const diffMargin = cfg.resellerMargin - cfg.shopMargin;
     const unitPrice = sourceLabel === 'API'
-      ? Math.max(0, Math.ceil(Number(pkg.price || 0) + diffMargin))
-      : Number(pkg.price || 0);
+      ? Number(pkg.tierPrice ?? pkg.price ?? 0)
+      : Number(pkg.webPrice ?? pkg.price ?? 0);
     const totalPrice = unitPrice * qty;
     if (currentBal < totalPrice) {
       return { status: 402, body: { success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' } };
@@ -573,10 +609,13 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     }
 
     const left = Number(await db('DECRBY', 'bal:' + u, totalPrice));
+    const tierTag = tier === 'vip' ? 'VIP' : 'ปกติ';
     const order = {
       id: crypto.randomUUID(),
       user: u,
-      name: `${p.name} (${pkg.label})${sourceLabel ? ` [${sourceLabel}${apiKeyMeta?.name ? `: ${apiKeyMeta.name}` : ''}]` : ''}`,
+      tier,
+      source: sourceLabel === 'API' ? 'API' : 'WEB',
+      name: `${p.name} (${pkg.label}) [${tierTag}${sourceLabel ? ` · ${sourceLabel}` : ''}${apiKeyMeta?.name ? `: ${apiKeyMeta.name}` : ''}]`,
       qty,
       price: totalPrice,
       key: finalKeys.join('\n'),
@@ -619,7 +658,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
   try {
     const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-    res.json({ success: true, products: await getProducts(forceRefresh) });
+    res.json({ success: true, tier: req.tier, products: await getProducts(forceRefresh, null, req.tier) });
   } catch (e) {
     console.error('supplier error:', e.message);
     res.json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', products: [] });
@@ -632,7 +671,8 @@ app.post('/api/buy', auth, requireShopAccess, h(async (req, res) => {
     productId: req.body.productId ?? req.body.product_id,
     packageId: req.body.packageId ?? req.body.package_id ?? req.body.variant_id,
     quantity: req.body.quantity ?? req.body.qty,
-    sourceLabel: ''
+    sourceLabel: '',
+    userTier: req.tier
   });
   res.status(result.status).json(result.body);
 }));
@@ -862,6 +902,7 @@ const apiKeyAuth = async (req, res, next) => {
     await db('SET', 'apikey:' + key, JSON.stringify(rec)).catch(() => {});
 
     req.user = rec.user;
+    req.tier = access.tier;
     req.apiKey = key;
     req.apiKeyMeta = rec;
     req.balance = access.balance;
@@ -872,11 +913,10 @@ const apiKeyAuth = async (req, res, next) => {
   }
 };
 
-function getResellerProducts(rawProducts, cfg) {
-  const diffMargin = (cfg?.resellerMargin ?? DEFAULT_RESELLER_MARGIN) - (cfg?.shopMargin ?? DEFAULT_MARGIN);
+function getResellerProducts(rawProducts) {
   return rawProducts.map(p => {
     const pkgs = (p.packages || []).map(pk => {
-      const pkgPrice = Math.max(0, Math.ceil(Number(pk.price || 0) + diffMargin));
+      const pkgPrice = Number(pk.tierPrice ?? pk.price ?? 0);
       return {
         id: pk.id,
         package_id: pk.id,
@@ -996,18 +1036,19 @@ const handleGetBalance = h(async (req, res) => {
   res.json({
     success: true,
     username: req.user,
+    tier: req.tier || 'normal',
     balance: bal,
     credit: bal,
     amount: bal,
-    data: { balance: bal, credit: bal, amount: bal }
+    data: { balance: bal, credit: bal, amount: bal, tier: req.tier || 'normal' }
   });
 });
 
 const handleGetProductsV1 = h(async (req, res) => {
   const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const list = getResellerProducts(await getProducts(forceRefresh, cfg), cfg);
-  res.json({ success: true, products: list, data: list });
+  const list = getResellerProducts(await getProducts(forceRefresh, cfg, req.tier || 'normal'));
+  res.json({ success: true, tier: req.tier || 'normal', products: list, data: list });
 });
 
 const handleCreateOrderV1 = h(async (req, res) => {
@@ -1017,7 +1058,8 @@ const handleCreateOrderV1 = h(async (req, res) => {
     packageId: req.body.package_id ?? req.body.packageId ?? req.body.variant_id ?? req.body.option_id,
     quantity: req.body.quantity ?? req.body.qty,
     sourceLabel: 'API',
-    apiKeyMeta: req.apiKeyMeta
+    apiKeyMeta: req.apiKeyMeta,
+    userTier: req.tier || 'normal'
   });
   res.status(result.status).json(result.body);
 });
@@ -1041,9 +1083,14 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
       hasAngpaoApiKey: cfg.hasAngpaoApiKey,
       adminNote: cfg.adminNote,
       minTopup: cfg.minTopup,
+      shopMarginType: cfg.shopMarginType,
       shopMargin: cfg.shopMargin,
+      resellerMarginType: cfg.resellerMarginType,
       resellerMargin: cfg.resellerMargin,
+      vipMarginType: cfg.vipMarginType,
+      vipMargin: cfg.vipMargin,
       disabledProductIds: cfg.disabledProductIds,
+      announcement: cfg.announcement,
       angpaoEnabled: cfg.angpaoEnabled,
       updatedAt: cfg.updatedAt,
       updatedBy: cfg.updatedBy
@@ -1064,10 +1111,27 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   const rawAdminNote = req.body.adminNote !== undefined
     ? String(req.body.adminNote || '').trim().slice(0, 500)
     : currentCfg.adminNote;
+  const announcement = req.body.announcement !== undefined
+    ? String(req.body.announcement || '').trim().slice(0, 240)
+    : currentCfg.announcement;
 
   const rawMinTopup = req.body.minTopup !== undefined ? Number(req.body.minTopup) : currentCfg.minTopup;
+
+  const shopMarginType = req.body.shopMarginType !== undefined
+    ? (req.body.shopMarginType === 'percent' ? 'percent' : 'amount')
+    : currentCfg.shopMarginType;
   const shopMargin = req.body.shopMargin !== undefined ? Number(req.body.shopMargin) : currentCfg.shopMargin;
+
+  const resellerMarginType = req.body.resellerMarginType !== undefined
+    ? (req.body.resellerMarginType === 'percent' ? 'percent' : 'amount')
+    : currentCfg.resellerMarginType;
   const resellerMargin = req.body.resellerMargin !== undefined ? Number(req.body.resellerMargin) : currentCfg.resellerMargin;
+
+  const vipMarginType = req.body.vipMarginType !== undefined
+    ? (req.body.vipMarginType === 'percent' ? 'percent' : 'amount')
+    : currentCfg.vipMarginType;
+  const vipMargin = req.body.vipMargin !== undefined ? Number(req.body.vipMargin) : currentCfg.vipMargin;
+
   const disabledProductIds = Array.isArray(req.body.disabledProductIds)
     ? req.body.disabledProductIds.map(String).slice(0, 200)
     : currentCfg.disabledProductIds;
@@ -1081,8 +1145,9 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   if (!Number.isFinite(rawMinTopup) || Math.trunc(rawMinTopup) !== rawMinTopup || rawMinTopup < 1 || rawMinTopup > 100000) {
     return res.status(400).json({ success: false, message: 'ยอดเติมขั้นต่ำต้องเป็นจำนวนเต็มระหว่าง 1 ถึง 100,000 บาท' });
   }
-  if (!Number.isFinite(shopMargin) || Math.abs(shopMargin) > 100000 || !Number.isFinite(resellerMargin) || Math.abs(resellerMargin) > 100000) {
-    return res.status(400).json({ success: false, message: 'ค่าบวกกำไรต้องเป็นตัวเลขที่เหมาะสม' });
+  const marginNums = [shopMargin, resellerMargin, vipMargin];
+  if (marginNums.some(n => !Number.isFinite(n) || n < -50 || n > 100000)) {
+    return res.status(400).json({ success: false, message: 'ค่าบวกกำไรต้องอยู่ในช่วงที่เหมาะสม' });
   }
 
   const nextCfg = {
@@ -1090,9 +1155,14 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     angpaoApiUrl: rawAngpaoUrl,
     angpaoApiKey: rawAngpaoKey,
     adminNote: rawAdminNote,
+    announcement,
     minTopup: rawMinTopup,
+    shopMarginType,
     shopMargin,
+    resellerMarginType,
     resellerMargin,
+    vipMarginType,
+    vipMargin,
     disabledProductIds,
     updatedAt: Date.now(),
     updatedBy: req.user
@@ -1108,15 +1178,34 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       angpaoApiUrl: current.angpaoApiUrl,
       hasAngpaoApiKey: current.hasAngpaoApiKey,
       adminNote: current.adminNote,
+      announcement: current.announcement,
       minTopup: current.minTopup,
+      shopMarginType: current.shopMarginType,
       shopMargin: current.shopMargin,
+      resellerMarginType: current.resellerMarginType,
       resellerMargin: current.resellerMargin,
+      vipMarginType: current.vipMarginType,
+      vipMargin: current.vipMargin,
       disabledProductIds: current.disabledProductIds,
       angpaoEnabled: current.angpaoEnabled,
       updatedAt: current.updatedAt,
       updatedBy: current.updatedBy
     }
   });
+}));
+
+app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
+  const targetUser = cleanUser(req.body.username);
+  const tier = String(req.body.tier || '').toLowerCase() === 'vip' ? 'vip' : 'normal';
+  if (!/^[a-z0-9_]{4,20}$/.test(targetUser)) {
+    return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้ไม่ถูกต้อง' });
+  }
+  const exists = await db('GET', 'user:' + targetUser);
+  if (!exists) {
+    return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้นี้ในระบบ' });
+  }
+  await db('SET', 'tier:' + targetUser, tier);
+  res.json({ success: true, username: targetUser, tier });
 }));
 
 app.get('/api/admin/products', auth, admin, h(async (req, res) => {
@@ -1126,14 +1215,18 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   const disabledSet = new Set(cfg.disabledProductIds || []);
   const items = grouped.map(g => {
     const isDisabled = disabledSet.has(String(g.id));
-    const pkgs = g.rawPackages.map(pk => ({
-      id: pk.id,
-      label: pk.label,
-      stock: isDisabled ? 0 : Number(pk.stock ?? 0),
-      costPrice: Number(pk.costPrice || 0),
-      shopPrice: Math.ceil(Number(pk.costPrice || 0) + cfg.shopMargin),
-      resellerPrice: Math.max(0, Math.ceil(Number(pk.costPrice || 0) + cfg.resellerMargin))
-    }));
+    const pkgs = g.rawPackages.map(pk => {
+      const cost = Number(pk.costPrice || 0);
+      return {
+        id: pk.id,
+        label: pk.label,
+        stock: isDisabled ? 0 : Number(pk.stock ?? 0),
+        costPrice: cost,
+        shopPrice: calcPriceWithMargin(cost, cfg.shopMarginType, cfg.shopMargin),
+        normalPrice: calcPriceWithMargin(cost, cfg.resellerMarginType, cfg.resellerMargin),
+        vipPrice: calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin)
+      };
+    });
     return {
       id: String(g.id),
       name: g.name,
@@ -1146,8 +1239,12 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   res.json({
     success: true,
     products: items,
+    shopMarginType: cfg.shopMarginType,
     shopMargin: cfg.shopMargin,
-    resellerMargin: cfg.resellerMargin
+    resellerMarginType: cfg.resellerMarginType,
+    resellerMargin: cfg.resellerMargin,
+    vipMarginType: cfg.vipMarginType,
+    vipMargin: cfg.vipMargin
   });
 }));
 
@@ -1305,10 +1402,12 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
     users.map(async u => {
       const bal = Number(await db('GET', 'bal:' + u)) || 0;
       const st = await db('GET', 'reg_verify:' + u);
+      const tier = await getUserTier(u);
       const keys = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
       return {
         username: u,
         balance: bal,
+        tier,
         verified: ADMIN && u === ADMIN ? true : st !== 'pending',
         apiKeyCount: Array.isArray(keys) ? keys.length : 0
       };
