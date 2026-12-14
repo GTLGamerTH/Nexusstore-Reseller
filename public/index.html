@@ -956,7 +956,7 @@ let token = localStorage.getItem('t') || '', me = null, cur = 'login';
 let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
 let userOrders = [], orderSourceFilter = 'all', resellerKeyItems = [], maxApiKeys = 5, clientIpText = '';
 let pendingShopAfterTopup = false;
-let adminTab = 'overview', adminSelectedUser = '';
+let adminTab = 'overview', adminUserFilter = '', adminSelectedTier = 'normal', adminUsersCache = [];
 let soundEnabled = localStorage.getItem('nxs_sound') !== 'off';
 let audioCtx = null;
 
@@ -1028,11 +1028,11 @@ function toggleSoundSetting() {
 }
 
 function tierLabel(tier) {
-  return tier === 'vip' ? 'ตัวแทน VIP' : 'ตัวแทนปกติ';
+  return String(tier || '').toLowerCase() === 'vip' ? 'ตัวแทน VIP' : 'ตัวแทนปกติ';
 }
 
 function tierBadgeClass(tier) {
-  return tier === 'vip'
+  return String(tier || '').toLowerCase() === 'vip'
     ? 'bg-amber-500/15 text-amber-300 border-amber-400/40'
     : 'bg-[#1a1624] text-slate-200 border-[#2e2840]';
 }
@@ -2147,29 +2147,44 @@ function renderOrdersList() {
   });
 }
 
-// ---------- หน้าผู้ดูแลระบบ ----------
+// ---------- หน้าผู้ดูแลระบบ แยกหมวดหมู่ ----------
 function switchAdminTab(tab) {
   adminTab = tab;
   loadAdmin();
 }
 
 function quickSelectMember(username) {
-  adminSelectedUser = String(username || '').trim().toLowerCase();
+  const cleanU = String(username || '').toLowerCase().trim();
+  const found = adminUsersCache.find(u => String(u.username || '').toLowerCase() === cleanU);
+  adminUserFilter = cleanU;
+  adminSelectedTier = found?.tier === 'vip' ? 'vip' : 'normal';
   adminTab = 'members';
   loadAdmin();
 }
 
-async function quickSetMemberTier(username, nextTier) {
-  const clean = String(username || '').trim().toLowerCase();
-  if (!clean) return;
-  const d = await api('admin/tier', { username: clean, tier: nextTier });
-  if (!d.success) return flash(d.message || 'ปรับยศไม่สำเร็จ');
-  if (me && me.username === d.username) {
-    await loadMe();
-    drawTop();
+function filterAdminMemberList(val) {
+  adminUserFilter = String(val || '').toLowerCase().trim();
+  const q = adminUserFilter;
+  const filteredUsers = adminUsersCache.filter(u => !q || String(u.username || '').toLowerCase().includes(q));
+  const countEl = $('admMemberCountLabel');
+  const listEl = $('admMemberRowsBox');
+  if (countEl) countEl.textContent = `${filteredUsers.length} บัญชี`;
+  if (listEl) {
+    listEl.innerHTML = filteredUsers.map(u => `
+      <div class="py-2.5 text-xs flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <b class="text-slate-100">${esc(u.username)}</b>
+          <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span>
+          <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span>
+          ${u.apiKeyCount ? `<span class="ml-1.5 text-slate-400">API ${esc(u.apiKeyCount)} คีย์</span>` : ''}
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="font-bold text-rose-300">฿${Number(u.balance || 0).toLocaleString()}</span>
+          <button type="button" onclick="quickSelectMember('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
+        </div>
+      </div>
+    `).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>';
   }
-  flash(`ปรับยศของ "${d.username}" เป็น "${tierLabel(d.tier)}" เรียบร้อยแล้ว`);
-  loadAdmin();
 }
 
 function previewMarginCalc() {
@@ -2202,8 +2217,9 @@ async function loadAdmin() {
   const vipType = cfg.vipMarginType || 'amount';
   const vipVal = cfg.vipMargin ?? 0;
 
-  const usersArr = overRes.users || [];
-  const allOrdersArr = overRes.orders || [];
+  const usersArr = Array.isArray(overRes.users) ? overRes.users : [];
+  adminUsersCache = usersArr;
+  const allOrdersArr = Array.isArray(overRes.orders) ? overRes.orders : [];
   const totalSales = allOrdersArr.reduce((s, o) => s + (Number(o.price) || 0), 0);
   const pendingVerifyCount = usersArr.filter(u => !u.verified).length;
   const adminProducts = Array.isArray(prodRes.products) ? prodRes.products : [];
@@ -2369,20 +2385,18 @@ async function loadAdmin() {
       </div>
     `;
   } else if (adminTab === 'members') {
-    const q = String(adminSelectedUser || '').trim().toLowerCase();
+    const q = String(adminUserFilter || '').trim().toLowerCase();
     const filteredUsers = usersArr.filter(u => !q || String(u.username || '').toLowerCase().includes(q));
-    const matchedUserObj = usersArr.find(u => String(u.username || '').toLowerCase() === q);
-    const defaultTierVal = matchedUserObj?.tier === 'vip' ? 'vip' : 'normal';
 
     bodyHtml = `
-      <div class="card rounded-2xl p-4 space-y-3 border-amber-500/30">
+      <div class="card rounded-2xl p-4 space-y-3 border-amber-500/25">
         <h3 class="font-bold text-base text-amber-300">ปรับยศตัวแทน (ตัวแทนปกติ / ตัวแทน VIP)</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input id="tierTargetUser" value="${esc(adminSelectedUser)}" placeholder="ระบุชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
+          <input id="tierTargetUser" value="${esc(adminUserFilter)}" oninput="adminUserFilter = String(this.value || '').toLowerCase().trim()" placeholder="ระบุชื่อผู้ใช้" autocapitalize="none"
             class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
-          <select id="tierTargetSelect" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
-            <option value="normal" ${defaultTierVal === 'normal' ? 'selected' : ''}>ตัวแทนปกติ (Normal)</option>
-            <option value="vip" ${defaultTierVal === 'vip' ? 'selected' : ''}>ตัวแทน VIP</option>
+          <select id="tierTargetSelect" onchange="adminSelectedTier = this.value" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
+            <option value="normal" ${adminSelectedTier !== 'vip' ? 'selected' : ''}>ตัวแทนปกติ</option>
+            <option value="vip" ${adminSelectedTier === 'vip' ? 'selected' : ''}>ตัวแทน VIP</option>
           </select>
         </div>
         <button id="saveTierBtn" type="button" onclick="submitAdminTier()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
@@ -2393,7 +2407,7 @@ async function loadAdmin() {
       <div class="card rounded-2xl p-4 space-y-3">
         <h3 class="font-bold text-base">ปรับยอดเงินคงเหลือของผู้ใช้</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input id="admUser" value="${esc(adminSelectedUser)}" placeholder="ระบุชื่อผู้ใช้" autocapitalize="none"
+          <input id="admUser" value="${esc(adminUserFilter)}" placeholder="ระบุชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
             class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
           <select id="admMode" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
             <option value="adjust">เพิ่มหรือลดยอดเงิน (+/-)</option>
@@ -2414,7 +2428,7 @@ async function loadAdmin() {
       <div class="card rounded-2xl p-4 space-y-3">
         <h3 class="font-bold text-base">อนุมัติปลดล็อกยอดเติมขั้นต่ำ & ล้าง Token รายบุคคล</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input id="verUser" value="${esc(adminSelectedUser)}" placeholder="ระบุชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
+          <input id="verUser" value="${esc(adminUserFilter)}" placeholder="ระบุชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
             class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
           <select id="verAction" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
             <option value="unlock">ปลดล็อกสิทธิ์การใช้งาน (verified)</option>
@@ -2436,36 +2450,25 @@ async function loadAdmin() {
       <div class="card rounded-2xl p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <h3 class="font-bold text-base">รายชื่อสมาชิกทั้งหมด</h3>
-          <span class="text-xs text-slate-400">${filteredUsers.length} บัญชี</span>
+          <span id="admMemberCountLabel" class="text-xs text-slate-400">${filteredUsers.length} บัญชี</span>
         </div>
-        <input id="admMemberSearch" value="${esc(adminSelectedUser)}" oninput="adminSelectedUser = this.value; loadAdmin()" placeholder="ค้นหาหรือกรอกชื่อสมาชิก..."
+        <input id="admMemberSearch" value="${esc(adminUserFilter)}" oninput="filterAdminMemberList(this.value)" placeholder="ค้นหาชื่อสมาชิก..."
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
-        <div class="divide-y divide-[#242032] max-h-80 overflow-y-auto">
-          ${filteredUsers.map(u => {
-            const isVip = u.tier === 'vip';
-            return `
-              <div class="py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <b class="text-slate-100">${esc(u.username)}</b>
-                  <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span>
-                  <span class="ml-1 text-slate-400">· คงเหลือ ฿${Number(u.balance || 0).toLocaleString()}</span>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" onclick="quickSetMemberTier('${esc(u.username)}', '${isVip ? 'normal' : 'vip'}')"
-                    class="px-2.5 py-1 rounded-lg font-semibold active:scale-95 ${
-                      isVip
-                        ? 'bg-[#221d30] border border-[#322c44] text-slate-200'
-                        : 'bg-amber-600 text-white'
-                    }">
-                    ${isVip ? 'ปรับเป็นปกติ' : 'ปรับเป็น VIP'}
-                  </button>
-                  <button type="button" onclick="quickSelectMember('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">
-                    เลือก
-                  </button>
-                </div>
+        <div id="admMemberRowsBox" class="divide-y divide-[#242032] max-h-72 overflow-y-auto">
+          ${filteredUsers.map(u => `
+            <div class="py-2.5 text-xs flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <b class="text-slate-100">${esc(u.username)}</b>
+                <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span>
+                <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span>
+                ${u.apiKeyCount ? `<span class="ml-1.5 text-slate-400">API ${esc(u.apiKeyCount)} คีย์</span>` : ''}
               </div>
-            `;
-          }).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>'}
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold text-rose-300">฿${Number(u.balance || 0).toLocaleString()}</span>
+                <button type="button" onclick="quickSelectMember('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
+              </div>
+            </div>
+          `).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>'}
         </div>
       </div>
     `;
@@ -2585,20 +2588,22 @@ async function submitAdminMargins() {
 }
 
 async function submitAdminTier() {
-  const username = String($('tierTargetUser')?.value || '').trim().toLowerCase();
-  const tier = String($('tierTargetSelect')?.value || 'normal');
+  const username = String($('tierTargetUser')?.value || '').toLowerCase().trim();
+  const tier = String($('tierTargetSelect')?.value || 'normal').toLowerCase().trim() === 'vip' ? 'vip' : 'normal';
   if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการปรับยศ');
   $('saveTierBtn').disabled = true;
   const d = await api('admin/tier', { username, tier });
   $('saveTierBtn').disabled = false;
   if (!d.success) return flash(d.message || 'ปรับยศไม่สำเร็จ');
-  adminSelectedUser = d.username;
-  if (me && me.username === d.username) {
+
+  adminUserFilter = d.username;
+  adminSelectedTier = d.tier;
+  if (me && String(me.username || '').toLowerCase() === d.username) {
     await loadMe();
     drawTop();
   }
   flash(`ปรับยศของบัญชี ${d.username} เป็น "${tierLabel(d.tier)}" เรียบร้อยแล้ว`);
-  loadAdmin();
+  await loadAdmin();
 }
 
 async function refreshAdminProducts() {
