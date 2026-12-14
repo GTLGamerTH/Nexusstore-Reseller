@@ -18,6 +18,7 @@ const ADMIN = (E.ADMIN_USER || '').toLowerCase().trim();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 1;
+const TMN_WORKER_URL = (E.TMN_WORKER_URL || 'https://tmn-redeem.sxnporcaex.workers.dev').trim().replace(/\/+$/, '');
 const PRODUCT_CACHE_TTL_MS = 20000;
 const MAX_API_KEYS_PER_USER = 5;
 
@@ -692,7 +693,7 @@ async function markVerifiedIfQualified(u, amount, minTopup) {
   return st !== 'pending';
 }
 
-// ---------- เติมเงินผ่านธนาคาร & ทรูมันนี่ ด้วย Slip2Go API ----------
+// ---------- เติมเงินผ่านธนาคาร ด้วย Slip2Go API ----------
 function extractSlip2GoAmount(dataObj) {
   if (!dataObj || typeof dataObj !== 'object') return 0;
   const raw =
@@ -746,7 +747,7 @@ function matchReceiverConfig(dataObj, cfg) {
       expectedAcc.endsWith(recvAccRaw.slice(-4)) ||
       recvAccRaw === expectedAcc;
     if (!tailMatch) {
-      return { ok: false, reason: 'เลขที่บัญชีหรือเบอร์ผู้รับบนสลิปไม่ตรงกับบัญชีของระบบ' };
+      return { ok: false, reason: 'เลขที่บัญชีผู้รับบนสลิปไม่ตรงกับบัญชีของระบบ' };
     }
   }
   if (expectedName && recvName && !recvName.includes(expectedName) && !expectedName.includes(recvName)) {
@@ -903,6 +904,139 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       grossAmount: amount,
       fee: 0,
       refId,
+      balance,
+      unlocked,
+      minTopup
+    });
+  } finally {
+    await db('DEL', lockKey).catch(() => {});
+  }
+}));
+
+// ---------- เติมเงินซองอั่งเปา TrueMoney Wallet ผ่าน Cloudflare Worker ----------
+function parseAngpaoInput(rawInput) {
+  const s = String(rawInput || '').trim();
+  const vMatch = s.match(/[?&]v=([A-Za-z0-9_-]{8,120})/i);
+  if (vMatch && vMatch[1]) {
+    return { voucherCode: vMatch[1], voucherUrl: s };
+  }
+  const codeOnly = s.replace(/^.*\/redeem\/?/i, '').split(/[?&#]/)[0].trim();
+  if (/^[A-Za-z0-9_-]{8,120}$/.test(codeOnly)) {
+    return {
+      voucherCode: codeOnly,
+      voucherUrl: /^https?:\/\//i.test(s) ? s : `https://gift.truemoney.com/campaign/?v=${codeOnly}`
+    };
+  }
+  return null;
+}
+
+app.post('/api/topup/angpao', auth, h(async (req, res) => {
+  const u = req.user;
+  const cfg = await getStoreSettings();
+  const minTopup = cfg.minTopup;
+
+  const rawVoucher = String(req.body.voucherUrl || req.body.voucher || req.body.url || req.body.code || '').trim();
+  const parsedVoucher = parseAngpaoInput(rawVoucher);
+  if (!parsedVoucher) {
+    return res.status(400).json({ success: false, message: 'กรุณากรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney ให้ถูกต้อง' });
+  }
+
+  const n = await db('INCR', 'rl:angpao:' + u);
+  if (n === 1) await db('EXPIRE', 'rl:angpao:' + u, 60);
+  if (n > 8) {
+    return res.status(429).json({ success: false, message: 'รับซองอั่งเปาบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
+  }
+
+  const voucherKey = 'angpao:' + parsedVoucher.voucherCode.toLowerCase();
+  const lockKey = 'angpaolock:' + parsedVoucher.voucherCode.toLowerCase();
+  const locked = await db('SET', lockKey, u, 'NX', 'EX', 30);
+  if (!locked) {
+    return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้กำลังถูกตรวจสอบอยู่ กรุณารอสักครู่' });
+  }
+
+  try {
+    const alreadyUsed = await db('GET', voucherKey);
+    if (alreadyUsed) {
+      return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
+    }
+
+    let workerData = null;
+    try {
+      const resp = await axios.post(
+        TMN_WORKER_URL,
+        {
+          voucher_url: parsedVoucher.voucherUrl,
+          voucher_code: parsedVoucher.voucherCode,
+          voucher: parsedVoucher.voucherUrl,
+          code: parsedVoucher.voucherCode,
+          phone: cfg.truemoneyPhone || undefined
+        },
+        {
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          timeout: 15000,
+          validateStatus: () => true
+        }
+      );
+      workerData = resp.data || {};
+      const isOk =
+        resp.status >= 200 &&
+        resp.status < 300 &&
+        workerData.success !== false &&
+        String(workerData.status || '').toLowerCase() !== 'error' &&
+        String(workerData.status || '').toLowerCase() !== 'failed';
+
+      if (!isOk) {
+        const msg = workerData.message || workerData.error || 'รับซองอั่งเปาไม่สำเร็จ กรุณาตรวจสอบลิงก์และลองใหม่อีกครั้ง';
+        return res.status(400).json({ success: false, message: msg });
+      }
+    } catch (e) {
+      console.error('tmn worker error:', e.message);
+      return res.status(502).json({ success: false, message: 'เชื่อมต่อระบบรับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
+    }
+
+    const rawAmt =
+      workerData.amount ??
+      workerData.data?.amount ??
+      workerData.data?.my_ticket?.amount_baht ??
+      workerData.amount_baht ??
+      0;
+    const amount = exactNum(rawAmt);
+    if (!(amount > 0 && amount <= 1000000)) {
+      return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องจากซองอั่งเปา' });
+    }
+    if (amount < minTopup) {
+      return res.status(400).json({
+        success: false,
+        message: `ยอดซองอั่งเปา ${formatMoney(amount)} บาท น้อยกว่ายอดเติมขั้นต่ำ ${formatMoney(minTopup)} บาท`
+      });
+    }
+
+    const currentBal = exactNum(await db('GET', 'bal:' + u));
+    const balance = exactNum(currentBal + amount);
+    await db('SET', 'bal:' + u, String(balance));
+    await db('SET', voucherKey, JSON.stringify({ u, amount, at: Date.now() }));
+
+    const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
+    const t = {
+      id: crypto.randomUUID(),
+      u,
+      amount,
+      grossAmount: amount,
+      fee: 0,
+      ref: `angpao:${parsedVoucher.voucherCode}`,
+      status: 'approved',
+      at: Date.now()
+    };
+    await db('SET', 'topup:' + t.id, JSON.stringify(t));
+    await db('LPUSH', 'tl:' + u, t.id);
+    await db('LPUSH', 'tl:all', t.id);
+
+    return res.json({
+      success: true,
+      amount,
+      grossAmount: amount,
+      fee: 0,
+      refId: parsedVoucher.voucherCode,
       balance,
       unlocked,
       minTopup
