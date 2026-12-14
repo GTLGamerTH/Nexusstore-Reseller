@@ -12,8 +12,8 @@ const E = process.env;
 const DB_URL = E.KV_REST_API_URL || E.UPSTASH_REDIS_REST_URL;
 const DB_TOKEN = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
 const SECRET = E.SECRET || '';
-const DEFAULT_MARGIN = Number(E.PROFIT_MARGIN) || 10;
-const DEFAULT_RESELLER_MARGIN = Number(E.RESELLER_MARGIN) || 0;
+const DEFAULT_NORMAL_MARGIN = Number(E.RESELLER_MARGIN ?? E.PROFIT_MARGIN) || 0;
+const DEFAULT_VIP_MARGIN = Number(E.VIP_MARGIN) || 0;
 const ADMIN = (E.ADMIN_USER || '').toLowerCase();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
@@ -45,7 +45,7 @@ const supplier = axios.create({
   headers: {
     Authorization: `Bearer ${TOKEN}`,
     'X-API-Key': TOKEN,
-    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.3)',
+    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.4)',
     Accept: 'application/json'
   },
   timeout: 15000
@@ -161,16 +161,17 @@ async function getStoreSettings() {
   const rawMin = Number(saved.minTopup);
   const minTopup = Number.isFinite(rawMin) && rawMin >= 1 && rawMin <= 100000 ? Math.floor(rawMin) : DEFAULT_MIN_TOPUP;
 
-  const shopMarginType = saved.shopMarginType === 'percent' ? 'percent' : 'amount';
-  const shopMargin = Number.isFinite(Number(saved.shopMargin)) ? Number(saved.shopMargin) : DEFAULT_MARGIN;
-
-  const resellerMarginType = saved.resellerMarginType === 'percent' ? 'percent' : 'amount';
-  const resellerMargin = Number.isFinite(Number(saved.resellerMargin)) ? Number(saved.resellerMargin) : DEFAULT_RESELLER_MARGIN;
+  const normalMarginType = saved.resellerMarginType === 'percent'
+    ? 'percent'
+    : (saved.shopMarginType === 'percent' ? 'percent' : 'amount');
+  const normalMargin = Number.isFinite(Number(saved.resellerMargin))
+    ? Number(saved.resellerMargin)
+    : (Number.isFinite(Number(saved.shopMargin)) ? Number(saved.shopMargin) : DEFAULT_NORMAL_MARGIN);
 
   const vipMarginType = saved.vipMarginType === 'percent' ? 'percent' : 'amount';
   const vipMargin = Number.isFinite(Number(saved.vipMargin))
     ? Number(saved.vipMargin)
-    : (resellerMarginType === 'amount' ? Math.max(0, resellerMargin - 3) : Math.max(0, resellerMargin - 5));
+    : DEFAULT_VIP_MARGIN;
 
   const disabledProductIds = Array.isArray(saved.disabledProductIds)
     ? saved.disabledProductIds.map(String)
@@ -185,10 +186,12 @@ async function getStoreSettings() {
     hasAngpaoApiKey: Boolean(angpaoApiKey),
     adminNote,
     minTopup,
-    shopMarginType,
-    shopMargin,
-    resellerMarginType,
-    resellerMargin,
+    normalMarginType,
+    normalMargin,
+    resellerMarginType: normalMarginType,
+    resellerMargin: normalMargin,
+    shopMarginType: normalMarginType,
+    shopMargin: normalMargin,
     vipMarginType,
     vipMargin,
     disabledProductIds,
@@ -457,7 +460,7 @@ function resolveTierMarginConfig(cfg, tier = 'normal') {
   if (tier === 'vip') {
     return { type: cfg.vipMarginType, value: cfg.vipMargin };
   }
-  return { type: cfg.resellerMarginType, value: cfg.resellerMargin };
+  return { type: cfg.normalMarginType, value: cfg.normalMargin };
 }
 
 async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal') {
@@ -470,8 +473,9 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
     const isDisabled = disabledSet.has(String(g.id));
     const pkgList = g.rawPackages.map(pk => {
       const cost = Number(pk.costPrice || 0);
-      const webPrice = calcPriceWithMargin(cost, cfg.shopMarginType, cfg.shopMargin);
-      const tierPrice = calcPriceWithMargin(cost, tierRule.type, tierRule.value);
+      const normalPrice = calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
+      const vipPrice = calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
+      const activePrice = calcPriceWithMargin(cost, tierRule.type, tierRule.value);
       return {
         id: pk.id,
         rawId: pk.rawId,
@@ -479,9 +483,10 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
         label: pk.label,
         stock: isDisabled ? 0 : Number(pk.stock ?? 0),
         costPrice: cost,
-        webPrice,
-        tierPrice,
-        price: webPrice
+        normalPrice,
+        vipPrice,
+        tierPrice: activePrice,
+        price: activePrice
       };
     });
     return buildProductSummary(g.id, g.name, g, pkgList, isDisabled);
@@ -562,9 +567,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
       return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
     }
 
-    const unitPrice = sourceLabel === 'API'
-      ? Number(pkg.tierPrice ?? pkg.price ?? 0)
-      : Number(pkg.webPrice ?? pkg.price ?? 0);
+    const unitPrice = Number(pkg.price ?? pkg.tierPrice ?? 0);
     const totalPrice = unitPrice * qty;
     if (currentBal < totalPrice) {
       return { status: 402, body: { success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' } };
@@ -1083,8 +1086,8 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
       hasAngpaoApiKey: cfg.hasAngpaoApiKey,
       adminNote: cfg.adminNote,
       minTopup: cfg.minTopup,
-      shopMarginType: cfg.shopMarginType,
-      shopMargin: cfg.shopMargin,
+      normalMarginType: cfg.normalMarginType,
+      normalMargin: cfg.normalMargin,
       resellerMarginType: cfg.resellerMarginType,
       resellerMargin: cfg.resellerMargin,
       vipMarginType: cfg.vipMarginType,
@@ -1117,15 +1120,13 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
 
   const rawMinTopup = req.body.minTopup !== undefined ? Number(req.body.minTopup) : currentCfg.minTopup;
 
-  const shopMarginType = req.body.shopMarginType !== undefined
-    ? (req.body.shopMarginType === 'percent' ? 'percent' : 'amount')
-    : currentCfg.shopMarginType;
-  const shopMargin = req.body.shopMargin !== undefined ? Number(req.body.shopMargin) : currentCfg.shopMargin;
+  const rawNormalType = req.body.resellerMarginType ?? req.body.normalMarginType ?? req.body.shopMarginType;
+  const normalMarginType = rawNormalType !== undefined
+    ? (rawNormalType === 'percent' ? 'percent' : 'amount')
+    : currentCfg.normalMarginType;
 
-  const resellerMarginType = req.body.resellerMarginType !== undefined
-    ? (req.body.resellerMarginType === 'percent' ? 'percent' : 'amount')
-    : currentCfg.resellerMarginType;
-  const resellerMargin = req.body.resellerMargin !== undefined ? Number(req.body.resellerMargin) : currentCfg.resellerMargin;
+  const rawNormalVal = req.body.resellerMargin ?? req.body.normalMargin ?? req.body.shopMargin;
+  const normalMargin = rawNormalVal !== undefined ? Number(rawNormalVal) : currentCfg.normalMargin;
 
   const vipMarginType = req.body.vipMarginType !== undefined
     ? (req.body.vipMarginType === 'percent' ? 'percent' : 'amount')
@@ -1145,8 +1146,8 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   if (!Number.isFinite(rawMinTopup) || Math.trunc(rawMinTopup) !== rawMinTopup || rawMinTopup < 1 || rawMinTopup > 100000) {
     return res.status(400).json({ success: false, message: 'ยอดเติมขั้นต่ำต้องเป็นจำนวนเต็มระหว่าง 1 ถึง 100,000 บาท' });
   }
-  const marginNums = [shopMargin, resellerMargin, vipMargin];
-  if (marginNums.some(n => !Number.isFinite(n) || n < -50 || n > 100000)) {
+  const marginNums = [normalMargin, vipMargin];
+  if (marginNums.some(n => !Number.isFinite(n) || n < -90 || n > 100000)) {
     return res.status(400).json({ success: false, message: 'ค่าบวกกำไรต้องอยู่ในช่วงที่เหมาะสม' });
   }
 
@@ -1157,10 +1158,12 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     adminNote: rawAdminNote,
     announcement,
     minTopup: rawMinTopup,
-    shopMarginType,
-    shopMargin,
-    resellerMarginType,
-    resellerMargin,
+    normalMarginType,
+    normalMargin,
+    resellerMarginType: normalMarginType,
+    resellerMargin: normalMargin,
+    shopMarginType: normalMarginType,
+    shopMargin: normalMargin,
     vipMarginType,
     vipMargin,
     disabledProductIds,
@@ -1180,8 +1183,8 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       adminNote: current.adminNote,
       announcement: current.announcement,
       minTopup: current.minTopup,
-      shopMarginType: current.shopMarginType,
-      shopMargin: current.shopMargin,
+      normalMarginType: current.normalMarginType,
+      normalMargin: current.normalMargin,
       resellerMarginType: current.resellerMarginType,
       resellerMargin: current.resellerMargin,
       vipMarginType: current.vipMarginType,
@@ -1222,8 +1225,7 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
         label: pk.label,
         stock: isDisabled ? 0 : Number(pk.stock ?? 0),
         costPrice: cost,
-        shopPrice: calcPriceWithMargin(cost, cfg.shopMarginType, cfg.shopMargin),
-        normalPrice: calcPriceWithMargin(cost, cfg.resellerMarginType, cfg.resellerMargin),
+        normalPrice: calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin),
         vipPrice: calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin)
       };
     });
@@ -1239,10 +1241,10 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   res.json({
     success: true,
     products: items,
-    shopMarginType: cfg.shopMarginType,
-    shopMargin: cfg.shopMargin,
-    resellerMarginType: cfg.resellerMarginType,
-    resellerMargin: cfg.resellerMargin,
+    normalMarginType: cfg.normalMarginType,
+    normalMargin: cfg.normalMargin,
+    resellerMarginType: cfg.normalMarginType,
+    resellerMargin: cfg.normalMargin,
     vipMarginType: cfg.vipMarginType,
     vipMargin: cfg.vipMargin
   });
