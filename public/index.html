@@ -148,9 +148,6 @@
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
     <path d="m5 13 4 4L19 7"/>
   </symbol>
-  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>
-  </symbol>
   <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
@@ -173,6 +170,10 @@
   </symbol>
   <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
     <path d="M18 6 6 18M6 6l12 12"/>
+  </symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 5 6 9H3v6h3l5 4V5z"/>
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/>
   </symbol>
 </svg>
 
@@ -207,7 +208,11 @@
 </header>
 
 <!-- Main Container -->
-<main class="max-w-3xl mx-auto px-4 pt-6">
+<main class="max-w-3xl mx-auto px-4 pt-5">
+  <div id="announceBanner" class="hidden mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/12 border border-amber-500/35 text-xs sm:text-sm text-amber-200 flex items-center gap-2">
+    <span class="font-bold shrink-0">ประกาศ:</span>
+    <span id="announceText"></span>
+  </div>
   <div id="msg" class="hidden view-enter mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-sm text-rose-200"></div>
 
   <!-- หน้าเข้าสู่ระบบ -->
@@ -304,7 +309,10 @@
   <!-- หน้าหลัก -->
   <section id="v-home" class="hidden view-enter space-y-4">
     <div class="space-y-2.5 pt-1">
-      <h2 id="homeGreeting" class="text-2xl sm:text-3xl font-bold tracking-tight text-white">สวัสดีตัวแทน</h2>
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h2 id="homeGreeting" class="text-2xl sm:text-3xl font-bold tracking-tight text-white">สวัสดีตัวแทน</h2>
+        <span id="homeTierBadge" class="text-xs px-2.5 py-1 rounded-full font-semibold border bg-[#1a1624] text-slate-200 border-[#2e2840]">ตัวแทนปกติ</span>
+      </div>
       <p class="text-sm text-slate-400">ซื้อคีย์ราคาส่ง เติมเงิน และดูประวัติได้จากที่นี่</p>
       <div class="pt-1">
         <button type="button" onclick="show('shop')" class="btn-crimson inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
@@ -601,6 +609,12 @@
 
     <div id="ordersSummary" class="grid grid-cols-2 gap-3"></div>
 
+    <div class="flex flex-wrap gap-2 text-xs">
+      <button type="button" onclick="setOrderFilter('all')" id="ordFilterAll" class="px-3 py-1.5 rounded-full border pill-active font-semibold">ทั้งหมด</button>
+      <button type="button" onclick="setOrderFilter('WEB')" id="ordFilterWeb" class="px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]">สั่งผ่านเว็บ</button>
+      <button type="button" onclick="setOrderFilter('API')" id="ordFilterApi" class="px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]">สั่งผ่าน API</button>
+    </div>
+
     <div class="relative">
       <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-search"/></svg>
       <input id="orderSearch" type="text" oninput="renderOrdersList()" placeholder="ค้นหาชื่อสินค้า แพ็กเกจ หรือคีย์ในประวัติ"
@@ -613,18 +627,21 @@
   <!-- หน้าคีย์ API แยกเฉพาะ -->
   <section id="v-api" class="hidden view-enter space-y-4">
     <div class="card rounded-2xl p-5 space-y-4">
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2">
           <svg class="ic w-5 h-5 text-rose-400"><use href="#i-link"/></svg>
           <h2 class="font-bold text-lg text-white">คีย์ API (เชื่อมเว็บ/บอทของคุณ)</h2>
         </div>
-        <span id="apiKeyQuotaBadge" class="text-xs px-2.5 py-1 rounded-full bg-[#1e1a29] border border-[#2f2940] text-slate-300 font-semibold">
-          0/5 คีย์
-        </span>
+        <div class="flex items-center gap-2">
+          <span id="apiTierBadge" class="text-xs px-2.5 py-1 rounded-full font-semibold border bg-rose-500/15 text-rose-300 border-rose-500/35">ตัวแทนปกติ</span>
+          <span id="apiKeyQuotaBadge" class="text-xs px-2.5 py-1 rounded-full bg-[#1e1a29] border border-[#2f2940] text-slate-300 font-semibold">
+            0/5 คีย์
+          </span>
+        </div>
       </div>
 
       <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
-        ให้ระบบของคุณดึงสินค้าและซื้อคีย์จากร้านนี้อัตโนมัติ ตัดเงินจากยอดในบัญชีนี้ตามราคาที่คุณเห็น ลิงก์ API:
+        ให้ระบบของคุณดึงสินค้าและซื้อคีย์จากร้านนี้อัตโนมัติ ตัดเงินจากยอดในบัญชีนี้ตามเรทยศของคุณ ลิงก์ API:
         <span id="apiBaseUrlText" class="text-rose-300 font-mono break-all"></span>
       </p>
 
@@ -665,7 +682,6 @@
       </div>
     </div>
 
-    <!-- รายการคีย์ที่สร้างแล้ว -->
     <div id="resellerKeyList" class="space-y-2.5"></div>
   </section>
 
@@ -897,6 +913,13 @@
       <svg class="ic w-4 h-4 text-rose-400"><use href="#i-link"/></svg>
       <span>คีย์ API (เชื่อมเว็บ/บอท)</span>
     </button>
+    <button type="button" onclick="toggleSoundSetting()" class="w-full flex items-center justify-between gap-2 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-slate-200">
+      <span class="flex items-center gap-2.5">
+        <svg class="ic w-4 h-4 text-emerald-400"><use href="#i-vol"/></svg>
+        <span>เสียงแจ้งเตือนออเดอร์</span>
+      </span>
+      <span id="soundToggleLabel" class="text-xs px-2 py-0.5 rounded-md bg-[#221d30] text-emerald-300 font-semibold">เปิดอยู่</span>
+    </button>
     <button type="button" id="changePwMenuBtn" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => openChangePwModal())" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-amber-300">
       <svg class="ic w-4 h-4 text-amber-400"><use href="#i-lock"/></svg>
       <span>เปลี่ยนรหัสผ่าน</span>
@@ -928,9 +951,89 @@ const ALL_VIEWS = ['login', 'register', 'home', 'shop', 'topup', 'orders', 'api'
 
 let token = localStorage.getItem('t') || '', me = null, cur = 'login';
 let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
-let userOrders = [], resellerKeyItems = [], maxApiKeys = 5, clientIpText = '';
+let userOrders = [], orderSourceFilter = 'all', resellerKeyItems = [], maxApiKeys = 5, clientIpText = '';
 let pendingShopAfterTopup = false;
 let adminTab = 'overview', adminUserFilter = '';
+let soundEnabled = localStorage.getItem('nxs_sound') !== 'off';
+let audioCtx = null;
+
+// ---------- ระบบเสียง Web Audio (ฟังง่าย เข้ากับธีมเว็บ) ----------
+function getAudioContext() {
+  if (!soundEnabled) return null;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playToneSequence(notes) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    notes.forEach(n => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = n.type || 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.delay);
+
+      const peak = n.gain ?? 0.12;
+      gain.gain.setValueAtTime(0.0001, now + n.delay);
+      gain.gain.exponentialRampToValueAtTime(peak, now + n.delay + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.delay + n.duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.delay);
+      osc.stop(now + n.delay + n.duration + 0.02);
+    });
+  } catch {}
+}
+
+function playOrderSuccessSound() {
+  playToneSequence([
+    { freq: 587.33, delay: 0.00, duration: 0.13, type: 'triangle', gain: 0.12 },
+    { freq: 783.99, delay: 0.09, duration: 0.15, type: 'triangle', gain: 0.13 },
+    { freq: 1046.50, delay: 0.18, duration: 0.24, type: 'sine', gain: 0.13 }
+  ]);
+}
+
+function playOrderFailSound() {
+  playToneSequence([
+    { freq: 349.23, delay: 0.00, duration: 0.16, type: 'sine', gain: 0.12 },
+    { freq: 261.63, delay: 0.14, duration: 0.24, type: 'sine', gain: 0.12 }
+  ]);
+}
+
+function syncSoundUi() {
+  if ($('soundToggleLabel')) {
+    $('soundToggleLabel').textContent = soundEnabled ? 'เปิดอยู่' : 'ปิดอยู่';
+    $('soundToggleLabel').className = soundEnabled
+      ? 'text-xs px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 font-semibold'
+      : 'text-xs px-2 py-0.5 rounded-md bg-[#221d30] text-slate-400 font-semibold';
+  }
+}
+
+function toggleSoundSetting() {
+  soundEnabled = !soundEnabled;
+  localStorage.setItem('nxs_sound', soundEnabled ? 'on' : 'off');
+  syncSoundUi();
+  if (soundEnabled) playOrderSuccessSound();
+  flash(soundEnabled ? 'เปิดเสียงแจ้งเตือนออเดอร์แล้ว' : 'ปิดเสียงแจ้งเตือนออเดอร์แล้ว');
+}
+
+function tierLabel(tier) {
+  return tier === 'vip' ? 'ตัวแทน VIP' : 'ตัวแทนปกติ';
+}
+
+function tierBadgeClass(tier) {
+  return tier === 'vip'
+    ? 'bg-amber-500/15 text-amber-300 border-amber-400/40'
+    : 'bg-[#1a1624] text-slate-200 border-[#2e2840]';
+}
 
 function initStoreImages() {
   document.querySelectorAll('img[data-role="logo"]').forEach(img => {
@@ -1028,6 +1131,7 @@ function showTopupSuccessModal(d, goShopAfter = false) {
   $('topupSuccessDetail').textContent = `ยอดซอง ${Number(d.grossAmount || 0).toLocaleString()} บาท · หักค่าธรรมเนียม 3% (${Number(d.fee || 0).toLocaleString()} บาท)`;
   $('topupSuccessBalance').textContent = `฿${Number(d.balance || 0).toLocaleString()}`;
   $('topupAnimModal').classList.remove('hidden');
+  playOrderSuccessSound();
 }
 
 function closeTopupAnimModal() {
@@ -1042,6 +1146,7 @@ function closeTopupAnimModal() {
 }
 
 function openOrderLoading() {
+  getAudioContext();
   $('orderAnimLoading').classList.remove('hidden');
   $('orderAnimSuccess').classList.add('hidden');
   $('orderAnimFail').classList.add('hidden');
@@ -1073,6 +1178,7 @@ function showOrderSuccessModal(order) {
 
   $('orderModalCopyAllBtn').onclick = () => copyKeyText(lines.join('\n'));
   $('orderAnimModal').classList.remove('hidden');
+  playOrderSuccessSound();
 }
 
 function showOrderFailModal(reasonText) {
@@ -1081,6 +1187,7 @@ function showOrderFailModal(reasonText) {
   $('orderAnimFail').classList.remove('hidden');
   $('orderFailReason').textContent = reasonText || 'ซื้อสินค้าไม่เสร็จกรุณาลองอีกครั้ง';
   $('orderAnimModal').classList.remove('hidden');
+  playOrderFailSound();
 }
 
 function closeOrderAnimModal() {
@@ -1231,6 +1338,7 @@ function requireAuth(fn) {
 }
 
 function openQuickMenu() {
+  syncSoundUi();
   $('changePwMenuBtn').classList.toggle('hidden', !me);
   $('adminMenuBtn').classList.toggle('hidden', !me?.admin);
   $('menuLogoutWrap').classList.toggle('hidden', !me);
@@ -1266,6 +1374,14 @@ function drawTop() {
   $('logoutNavBtn').classList.toggle('hidden', !me);
   $('regNavBtn').classList.toggle('hidden', Boolean(me));
   $('loginNavBtn').classList.toggle('hidden', Boolean(me));
+
+  if (me?.announcement) {
+    $('announceText').textContent = me.announcement;
+    $('announceBanner').classList.remove('hidden');
+  } else {
+    $('announceBanner').classList.add('hidden');
+  }
+
   if (me) {
     $('bal').textContent = '฿' + Number(me.balance || 0).toLocaleString();
     $('pkgBalance').textContent = '฿' + Number(me.balance || 0).toLocaleString();
@@ -1349,6 +1465,8 @@ function openOrderKeyPreview(orderId) {
 async function loadHomeDashboard() {
   if (!me) return;
   $('homeGreeting').textContent = `สวัสดี ${me.username}`;
+  $('homeTierBadge').textContent = tierLabel(me.tier);
+  $('homeTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me.tier)}`;
   $('statBal').textContent = `฿${Number(me.balance || 0).toLocaleString()}`;
 
   const ordRes = await api('orders');
@@ -1445,6 +1563,7 @@ async function loadHomeDashboard() {
 }
 
 async function doLogin() {
+  getAudioContext();
   $('authErr').textContent = '';
   const d = await api('login', { username: $('uName').value, password: $('uPass').value });
   if (!d.success) { $('authErr').textContent = d.message; return; }
@@ -1458,6 +1577,7 @@ async function doLogin() {
 }
 
 async function doRegisterPage() {
+  getAudioContext();
   $('regErr').textContent = '';
   const u = String($('rName').value || '').toLowerCase().trim();
   const pw = String($('rPass').value || '');
@@ -1685,6 +1805,7 @@ function updateQtyUI() {
 }
 
 function openConfirmOrderModal() {
+  getAudioContext();
   if (!enforceGuard(true)) return;
   if (!selectedProd || !selectedPkg) return;
   if (Number(selectedPkg.stock ?? 0) <= 0) {
@@ -1799,6 +1920,7 @@ async function loadTopup() {
 }
 
 async function redeemAngpao() {
+  getAudioContext();
   const link = String($('angpaoLink').value || '').trim();
   if (!link) return flash('กรุณาระบุลิงก์ซองอั่งเปาก่อนทำรายการ');
   $('angpaoBtn').disabled = true;
@@ -1814,12 +1936,16 @@ async function redeemAngpao() {
     drawTop();
     showTopupSuccessModal(d, wasLocked && canAccessShop());
   } else {
+    playOrderFailSound();
     flash(d.message || 'รับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
   }
 }
 
 async function loadApiPage() {
   $('apiBaseUrlText').textContent = window.location.origin + '/api/v1';
+  $('apiTierBadge').textContent = tierLabel(me?.tier);
+  $('apiTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me?.tier)}`;
+
   const keyRes = await api('my-api-key');
   resellerKeyItems = Array.isArray(keyRes.items)
     ? keyRes.items
@@ -1919,6 +2045,19 @@ async function deleteResellerApiKey(targetKey) {
   await loadApiPage();
 }
 
+function setOrderFilter(f) {
+  orderSourceFilter = f;
+  ['all', 'WEB', 'API'].forEach(mode => {
+    const el = $(mode === 'all' ? 'ordFilterAll' : mode === 'WEB' ? 'ordFilterWeb' : 'ordFilterApi');
+    if (!el) return;
+    const isAct = orderSourceFilter === mode;
+    el.className = isAct
+      ? 'px-3 py-1.5 rounded-full border pill-active font-semibold'
+      : 'px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]';
+  });
+  renderOrdersList();
+}
+
 async function loadOrders() {
   const ordRes = await api('orders');
   userOrders = Array.isArray(ordRes.orders) ? ordRes.orders : [];
@@ -1944,6 +2083,8 @@ function renderOrdersSummary() {
 function renderOrdersList() {
   const q = String($('orderSearch')?.value || '').trim().toLowerCase();
   const list = userOrders.filter(o => {
+    const src = o.source || (String(o.name || '').includes('[API') || String(o.name || '').includes('· API') ? 'API' : 'WEB');
+    if (orderSourceFilter !== 'all' && src !== orderSourceFilter) return false;
     if (!q) return true;
     return String(o.name || '').toLowerCase().includes(q) || String(o.key || '').toLowerCase().includes(q);
   });
@@ -2005,6 +2146,23 @@ function quickSelectMember(username) {
   adminUserFilter = username;
   adminTab = 'members';
   loadAdmin();
+}
+
+function previewMarginCalc() {
+  const cost = Math.max(0, Number($('admSimCost')?.value ?? 100) || 0);
+  const sType = $('admShopMarginType')?.value || 'amount';
+  const sVal = Number($('admShopMargin')?.value ?? 0) || 0;
+  const rType = $('admResellerMarginType')?.value || 'amount';
+  const rVal = Number($('admResellerMargin')?.value ?? 0) || 0;
+  const vType = $('admVipMarginType')?.value || 'amount';
+  const vVal = Number($('admVipMargin')?.value ?? 0) || 0;
+
+  const calc = (c, t, v) => t === 'percent' ? Math.max(0, Math.ceil(c * (1 + v / 100))) : Math.max(0, Math.ceil(c + v));
+
+  if ($('admSimPreview')) {
+    $('admSimPreview').innerHTML =
+      `ทุน ฿${cost} → หน้าเว็บ <b class="text-white">฿${calc(cost, sType, sVal)}</b> · ตัวแทนปกติ <b class="text-rose-300">฿${calc(cost, rType, rVal)}</b> · ตัวแทน VIP <b class="text-amber-300">฿${calc(cost, vType, vVal)}</b>`;
+  }
 }
 
 async function loadAdmin() {
@@ -2103,23 +2261,59 @@ async function loadAdmin() {
     bodyHtml = `
       <div class="card rounded-2xl p-4 space-y-3 border-amber-500/30">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="font-bold text-base text-amber-300">ตั้งค่าบวกกำไร (Margin) หน้าร้าน & ตัวแทน API</h3>
+          <h3 class="font-bold text-base text-amber-300">ตั้งค่าบวกกำไร (บาท หรือ %) แยกตามยศ</h3>
           <button type="button" onclick="refreshAdminProducts()" class="px-3 py-1 rounded-xl bg-[#1b1824] border border-[#2d273e] text-xs text-slate-200">
             รีเฟรชสต็อก
           </button>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs text-slate-300 mb-1">บวกกำไรหน้าเว็บ (บาท)</label>
-            <input id="admShopMargin" type="number" step="1" value="${esc(cfg.shopMargin ?? 10)}"
-              class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2">
+            <label class="block font-semibold text-slate-200">บวกกำไรหน้าเว็บ</label>
+            <div class="flex gap-1.5">
+              <select id="admShopMarginType" onchange="previewMarginCalc()" class="bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1.5 outline-none">
+                <option value="amount" ${cfg.shopMarginType !== 'percent' ? 'selected' : ''}>บาท (฿)</option>
+                <option value="percent" ${cfg.shopMarginType === 'percent' ? 'selected' : ''}>เปอร์เซ็นต์ (%)</option>
+              </select>
+              <input id="admShopMargin" type="number" step="0.5" oninput="previewMarginCalc()" value="${esc(cfg.shopMargin ?? 10)}"
+                class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-2.5 py-1.5 text-sm outline-none">
+            </div>
           </div>
-          <div>
-            <label class="block text-xs text-slate-300 mb-1">บวกกำไรตัวแทน API (บาท)</label>
-            <input id="admResellerMargin" type="number" step="1" value="${esc(cfg.resellerMargin ?? 0)}"
-              class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
+
+          <div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2">
+            <label class="block font-semibold text-rose-300">ตัวแทนปกติ (Normal)</label>
+            <div class="flex gap-1.5">
+              <select id="admResellerMarginType" onchange="previewMarginCalc()" class="bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1.5 outline-none">
+                <option value="amount" ${cfg.resellerMarginType !== 'percent' ? 'selected' : ''}>บาท (฿)</option>
+                <option value="percent" ${cfg.resellerMarginType === 'percent' ? 'selected' : ''}>เปอร์เซ็นต์ (%)</option>
+              </select>
+              <input id="admResellerMargin" type="number" step="0.5" oninput="previewMarginCalc()" value="${esc(cfg.resellerMargin ?? 0)}"
+                class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-2.5 py-1.5 text-sm outline-none">
+            </div>
+          </div>
+
+          <div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2">
+            <label class="block font-semibold text-amber-300">ตัวแทน VIP</label>
+            <div class="flex gap-1.5">
+              <select id="admVipMarginType" onchange="previewMarginCalc()" class="bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1.5 outline-none">
+                <option value="amount" ${cfg.vipMarginType !== 'percent' ? 'selected' : ''}>บาท (฿)</option>
+                <option value="percent" ${cfg.vipMarginType === 'percent' ? 'selected' : ''}>เปอร์เซ็นต์ (%)</option>
+              </select>
+              <input id="admVipMargin" type="number" step="0.5" oninput="previewMarginCalc()" value="${esc(cfg.vipMargin ?? 0)}"
+                class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-2.5 py-1.5 text-sm outline-none">
+            </div>
           </div>
         </div>
+
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-slate-400">จำลองต้นทุน:</span>
+            <input id="admSimCost" type="number" min="1" value="100" oninput="previewMarginCalc()"
+              class="w-20 bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1 text-white font-semibold outline-none">
+          </div>
+          <p id="admSimPreview" class="text-slate-300 text-right"></p>
+        </div>
+
         <button id="saveMarginBtn" type="button" onclick="submitAdminMargins()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
           บันทึกค่าบวกกำไร
         </button>
@@ -2144,7 +2338,7 @@ async function loadAdmin() {
                     }">${isOff ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</span>
                   </div>
                   <p class="text-slate-400 mt-0.5">
-                    ต้นทุน ฿${esc(firstPkg?.costPrice ?? 0)} · หน้าเว็บ ฿${esc(firstPkg?.shopPrice ?? 0)} · API ฿${esc(firstPkg?.resellerPrice ?? 0)}
+                    ทุน ฿${esc(firstPkg?.costPrice ?? 0)} · เว็บ ฿${esc(firstPkg?.shopPrice ?? 0)} · ปกติ ฿${esc(firstPkg?.normalPrice ?? 0)} · VIP ฿${esc(firstPkg?.vipPrice ?? 0)}
                   </p>
                 </div>
                 <button type="button" onclick="toggleAdminProduct('${esc(String(p.id))}')"
@@ -2164,6 +2358,21 @@ async function loadAdmin() {
     const filteredUsers = usersArr.filter(u => !q || String(u.username || '').toLowerCase().includes(q));
 
     bodyHtml = `
+      <div class="card rounded-2xl p-4 space-y-3 border-amber-500/25">
+        <h3 class="font-bold text-base text-amber-300">ปรับยศตัวแทน (ตัวแทนปกติ / ตัวแทน VIP)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="tierTargetUser" value="${esc(adminUserFilter)}" placeholder="ระบุชื่อผู้ใช้" autocapitalize="none"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
+          <select id="tierTargetSelect" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
+            <option value="normal">ตัวแทนปกติ (Normal)</option>
+            <option value="vip">ตัวแทน VIP</option>
+          </select>
+        </div>
+        <button id="saveTierBtn" type="button" onclick="submitAdminTier()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+          บันทึกยศตัวแทน
+        </button>
+      </div>
+
       <div class="card rounded-2xl p-4 space-y-3">
         <h3 class="font-bold text-base">ปรับยอดเงินคงเหลือของผู้ใช้</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2219,7 +2428,8 @@ async function loadAdmin() {
             <div class="py-2.5 text-xs flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <b class="text-slate-100">${esc(u.username)}</b>
-                <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span>
+                <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span>
+                <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span>
                 ${u.apiKeyCount ? `<span class="ml-1.5 text-slate-400">API ${esc(u.apiKeyCount)} คีย์</span>` : ''}
               </div>
               <div class="flex items-center gap-2 shrink-0">
@@ -2262,6 +2472,11 @@ async function loadAdmin() {
             API Key ของ Gateway ซองวอ ${cfg.hasAngpaoApiKey ? '<span class="text-emerald-400">(ตั้งค่าไว้แล้ว · เว้นว่างเพื่อคงค่าเดิม)</span>' : '(ไม่บังคับ)'}
           </label>
           <input id="cfgAngpaoKey" type="password" value="" placeholder="${cfg.hasAngpaoApiKey ? '•••••••• (เว้นว่างหากไม่เปลี่ยน)' : 'ไม่บังคับ'}"
+            class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">ข้อความประกาศด้านบนหน้าเว็บ (เว้นว่างเพื่อซ่อน)</label>
+          <input id="cfgAnnouncement" value="${esc(cfg.announcement || '')}" placeholder="เช่น เปิดให้บริการ 24 ชม. สมัคร VIP ทักแอดมิน"
             class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
         </div>
         <div>
@@ -2312,19 +2527,48 @@ async function loadAdmin() {
   }
 
   $('v-admin').innerHTML = headerNavHtml + bodyHtml;
+  if (adminTab === 'products') previewMarginCalc();
 }
 
 async function submitAdminMargins() {
+  const shopMarginType = $('admShopMarginType').value;
   const shopMargin = Number($('admShopMargin').value);
+  const resellerMarginType = $('admResellerMarginType').value;
   const resellerMargin = Number($('admResellerMargin').value);
-  if (!Number.isFinite(shopMargin) || !Number.isFinite(resellerMargin)) {
+  const vipMarginType = $('admVipMarginType').value;
+  const vipMargin = Number($('admVipMargin').value);
+
+  if ([shopMargin, resellerMargin, vipMargin].some(n => !Number.isFinite(n))) {
     return flash('กรุณากรอกค่าบวกกำไรให้ถูกต้อง');
   }
   $('saveMarginBtn').disabled = true;
-  const d = await api('admin/settings', { shopMargin, resellerMargin });
+  const d = await api('admin/settings', {
+    shopMarginType,
+    shopMargin,
+    resellerMarginType,
+    resellerMargin,
+    vipMarginType,
+    vipMargin
+  });
   $('saveMarginBtn').disabled = false;
   if (!d.success) return flash(d.message || 'บันทึกค่าบวกกำไรไม่สำเร็จ');
   flash('บันทึกค่าบวกกำไรเรียบร้อยแล้ว');
+  loadAdmin();
+}
+
+async function submitAdminTier() {
+  const username = String($('tierTargetUser')?.value || '').trim();
+  const tier = String($('tierTargetSelect')?.value || 'normal');
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการปรับยศ');
+  $('saveTierBtn').disabled = true;
+  const d = await api('admin/tier', { username, tier });
+  $('saveTierBtn').disabled = false;
+  if (!d.success) return flash(d.message || 'ปรับยศไม่สำเร็จ');
+  if (me && me.username === d.username) {
+    await loadMe();
+    drawTop();
+  }
+  flash(`ปรับยศของบัญชี ${d.username} เป็น "${tierLabel(d.tier)}" เรียบร้อยแล้ว`);
   loadAdmin();
 }
 
@@ -2352,6 +2596,7 @@ async function submitAdminSettings() {
   const minTopup = Number($('cfgMinTopup').value);
   const angpaoApiUrl = String($('cfgAngpaoUrl').value || '').trim();
   const angpaoApiKey = String($('cfgAngpaoKey').value || '').trim();
+  const announcement = String($('cfgAnnouncement')?.value || '').trim();
   const adminNote = String($('cfgAdminNote').value || '').trim();
 
   if (!Number.isFinite(minTopup) || minTopup < 1 || minTopup > 100000) {
@@ -2364,6 +2609,7 @@ async function submitAdminSettings() {
     minTopup,
     angpaoApiUrl,
     angpaoApiKey,
+    announcement,
     adminNote
   });
   $('saveCfgBtn').disabled = false;
@@ -2446,6 +2692,7 @@ window.addEventListener('popstate', () => {
 (async () => {
   initStoreImages();
   updateTopupCalc();
+  syncSoundUi();
   const { wantsShop, wantsRegister } = sanitizeUrlTarget();
   await loadMe();
   drawTop();
