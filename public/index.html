@@ -181,6 +181,9 @@
         <svg class="ic w-4 h-4 text-rose-400"><use href="#i-wallet"/></svg>
         <span id="bal">฿0</span>
       </button>
+      <button type="button" id="logoutNavBtn" onclick="logoutUser()" class="hidden bg-[#1b1726] active:scale-95 border border-[#2f2940] text-slate-300 hover:text-rose-300 px-3 py-1.5 rounded-xl text-xs font-medium transition">
+        ออก
+      </button>
       <button type="button" id="regNavBtn" onclick="openRegisterPage()" class="bg-[#1b1726] active:scale-95 border border-[#2f2940] text-rose-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition">
         สมัครตัวแทน
       </button>
@@ -196,7 +199,7 @@
   <div id="msg" class="hidden view-enter mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-sm text-rose-200"></div>
 
   <!-- หน้าเข้าสู่ระบบ -->
-  <section id="v-login" class="view-enter">
+  <section id="v-login" class="hidden view-enter">
     <div class="max-w-md mx-auto space-y-4">
       <div class="flex flex-col items-center text-center space-y-2 pt-1">
         <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="NexusStore"
@@ -425,9 +428,14 @@
 
     <div id="shopUnlockedWrap" class="hidden space-y-4">
       <div id="shopCatalog" class="view-enter space-y-4">
-        <div>
-          <h2 class="text-2xl font-bold tracking-tight">รายการสินค้า</h2>
-          <p class="text-sm text-slate-400 mt-0.5">เลือกสินค้าและแพ็กเกจที่ต้องการ ระบบจะจัดส่งรายการทันทีหลังทำรายการสำเร็จ</p>
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-2xl font-bold tracking-tight">รายการสินค้า</h2>
+            <p class="text-sm text-slate-400 mt-0.5">เลือกสินค้าและแพ็กเกจที่ต้องการ ระบบจะจัดส่งรายการทันทีหลังทำรายการสำเร็จ</p>
+          </div>
+          <button type="button" onclick="loadShop(true)" class="px-3 py-1.5 rounded-xl bg-[#181522] border border-[#2a253a] text-xs font-medium text-slate-200 active:scale-95 shrink-0">
+            รีเฟรช
+          </button>
         </div>
 
         <div class="relative">
@@ -1016,7 +1024,7 @@ function sanitizeUrlTarget() {
   const wantsRegister = h.includes('register') || qp.includes('register') || pathLower.endsWith('/register');
   const wantsShop = h.includes('shop') || qp.includes('shop') || pathLower.endsWith('/shop') || pathLower.includes('/buy');
   if (h || qp || pathLower.endsWith('/shop') || pathLower.includes('/buy') || pathLower.endsWith('/register')) {
-    try { history.replaceState(null, '', '/'); } catch {}
+    history.replaceState(null, '', '/');
   }
   return { wantsShop, wantsRegister };
 }
@@ -1070,9 +1078,7 @@ async function api(path, body, methodOverride) {
       body: body ? JSON.stringify(body) : undefined
     });
     return await r.json();
-  } catch {
-    return { success: false, message: 'ไม่สามารถเชื่อมต่อระบบได้ กรุณาลองใหม่อีกครั้ง' };
-  }
+  } catch { return { success: false, message: 'ไม่สามารถเชื่อมต่อระบบได้ กรุณาลองใหม่อีกครั้ง' }; }
 }
 
 function flash(t) {
@@ -1119,6 +1125,7 @@ async function loadMe() {
 function drawTop() {
   $('balBtn').classList.toggle('hidden', !me);
   $('balBtn').classList.toggle('flex', Boolean(me));
+  $('logoutNavBtn').classList.toggle('hidden', !me);
   $('regNavBtn').classList.toggle('hidden', Boolean(me));
   $('loginNavBtn').classList.toggle('hidden', Boolean(me));
   if (me) {
@@ -1306,7 +1313,7 @@ async function loadHomeDashboard() {
 async function doLogin() {
   $('authErr').textContent = '';
   const d = await api('login', { username: $('uName').value, password: $('uPass').value });
-  if (!d.success) { $('authErr').textContent = d.message || 'เข้าสู่ระบบไม่สำเร็จ'; return; }
+  if (!d.success) { $('authErr').textContent = d.message; return; }
   token = d.token; localStorage.setItem('t', token);
   await loadMe();
   if (!canAccessShop()) {
@@ -1335,7 +1342,7 @@ async function doRegisterPage() {
   });
   $('regSubmitBtn').disabled = false;
   if (!d.success) {
-    $('regErr').textContent = d.message || 'สมัครสมาชิกไม่สำเร็จ';
+    $('regErr').textContent = d.message;
     return;
   }
 
@@ -1350,12 +1357,12 @@ async function doRegisterPage() {
   }
 }
 
-async function loadShop() {
+async function loadShop(forceRefresh = false) {
   if (!enforceGuard(true)) return;
-  if (!products.length) {
+  if (!products.length || forceRefresh) {
     $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm">กำลังโหลดรายการสินค้า...</p>';
   }
-  const d = await api('products');
+  const d = await api(forceRefresh ? 'products?refresh=1' : 'products');
   if (d.needAuth) {
     me = null; token = ''; localStorage.removeItem('t');
     return enforceGuard(true);
@@ -1720,13 +1727,21 @@ function renderResellerKeys() {
     <div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
       <input type="text" readonly value="${esc(k)}" onclick="this.select()"
         class="bg-transparent text-rose-200 font-mono w-full outline-none select-all">
-      <button type="button" data-api-idx="${idx}" class="api-key-copy-btn px-2.5 py-1 rounded-lg bg-[#241f33] text-rose-300 font-medium shrink-0 active:scale-95">คัดลอก</button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" data-api-idx="${idx}" class="api-key-copy-btn px-2.5 py-1 rounded-lg bg-[#241f33] text-rose-300 font-medium active:scale-95">คัดลอก</button>
+        <button type="button" data-del-idx="${idx}" class="api-key-del-btn px-2 py-1 rounded-lg bg-rose-950/60 border border-rose-500/30 text-rose-300 font-medium active:scale-95">ลบ</button>
+      </div>
     </div>
   `).join('');
 
   box.querySelectorAll('.api-key-copy-btn').forEach(btn => {
     const idx = Number(btn.dataset.apiIdx);
     btn.addEventListener('click', () => copyKeyText(resellerKeys[idx] || ''));
+  });
+
+  box.querySelectorAll('.api-key-del-btn').forEach(btn => {
+    const idx = Number(btn.dataset.delIdx);
+    btn.addEventListener('click', () => deleteResellerApiKey(resellerKeys[idx] || ''));
   });
 }
 
@@ -1737,6 +1752,15 @@ async function createResellerApiKey() {
   if (!d.success) return flash(d.message);
   if (d.apiKey) copyKeyText(d.apiKey);
   flash('สร้าง API Key สำหรับตัวแทนเรียบร้อยแล้ว');
+  await loadOrders();
+}
+
+async function deleteResellerApiKey(targetKey) {
+  if (!targetKey) return;
+  if (!confirm('ยืนยันยกเลิก API Key นี้? ระบบที่เชื่อมคีย์นี้อยู่จะใช้งานไม่ได้ทันที')) return;
+  const d = await api('my-api-key', { apiKey: targetKey }, 'DELETE');
+  if (!d.success) return flash(d.message || 'ยกเลิก API Key ไม่สำเร็จ');
+  flash(d.message || 'ยกเลิก API Key เรียบร้อยแล้ว');
   await loadOrders();
 }
 
@@ -1815,6 +1839,9 @@ async function loadAdmin() {
           ${cfg.angpaoEnabled ? 'พร้อมรับซองวอ' : 'ยังไม่ได้ตั้งเบอร์รับซอง'}
         </span>
       </div>
+      <p class="text-xs text-slate-400">
+        หากยิงตรงจาก Vercel แล้วติด "รับซองอั่งเปาไม่สำเร็จ" แนะนำให้ใส่ Gateway URL ซองวอและ API Key เพิ่มเติม
+      </p>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div>
           <label class="block text-xs text-slate-300 mb-1">เบอร์รับซอง TrueMoney</label>
@@ -1833,8 +1860,10 @@ async function loadAdmin() {
         </div>
       </div>
       <div>
-        <label class="block text-xs text-slate-300 mb-1">API Key ของ Gateway ซองวอ (ถ้ามี)</label>
-        <input id="cfgAngpaoKey" type="password" value="${esc(cfg.angpaoApiKey || '')}" placeholder="ไม่บังคับ"
+        <label class="block text-xs text-slate-300 mb-1">
+          API Key ของ Gateway ซองวอ ${cfg.hasAngpaoApiKey ? '<span class="text-emerald-400">(ตั้งค่าไว้แล้ว · เว้นว่างเพื่อคงค่าเดิม)</span>' : '(ไม่บังคับ)'}
+        </label>
+        <input id="cfgAngpaoKey" type="password" value="" placeholder="${cfg.hasAngpaoApiKey ? '•••••••• (เว้นว่างหากไม่เปลี่ยน)' : 'ไม่บังคับ'}"
           class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
       </div>
       <div>
@@ -1852,8 +1881,9 @@ async function loadAdmin() {
   const clearTokenHtml = `
     <div class="card rounded-2xl p-4 space-y-3">
       <h2 class="font-bold text-base">ล้าง Token / API Key เฉพาะบุคคล</h2>
+      <p class="text-xs text-slate-400">กรอกชื่อผู้ใช้แล้วกดปุ่มเพื่อล้าง API Key ของคนนั้นออกทั้งหมด (ประวัติการสั่งซื้อไม่ถูกลบ)</p>
       <div class="flex flex-col sm:flex-row gap-2.5">
-        <input id="clrTokenUser" placeholder="ระบุชื่อผู้ใช้ที่ต้องการล้าง Token" autocapitalize="none"
+        <input id="clrTokenUser" placeholder="ระบุชื่อผู้ใช้ที่ต้องการล้าง Token (เช่น gujae)" autocapitalize="none"
           class="flex-1 bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
         <button id="clrTokenBtn" type="button" onclick="submitAdminClearTokens()" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white shrink-0">
           ล้าง Token เฉพาะคนนี้
@@ -1900,7 +1930,7 @@ async function loadAdmin() {
     <div class="card rounded-2xl p-4 space-y-2.5">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-sm sm:text-base">ประวัติการสั่งซื้อทั้งหมดในระบบ</h3>
-        <span class="text-xs text-slate-400">สูงสุด 100 รายการล่าสุด</span>
+        <span class="text-xs text-slate-400">แสดงสูงสุด 100 รายการล่าสุด</span>
       </div>
       <div class="space-y-2 max-h-80 overflow-y-auto">
         ${allOrdersArr.map(o => `
@@ -1924,6 +1954,7 @@ async function loadAdmin() {
   const verifyHtml = `
     <div class="card rounded-2xl p-4 space-y-3">
       <h2 class="font-bold text-base">อนุมัติปลดล็อกยอดเติมขั้นต่ำรายบุคคล</h2>
+      <p class="text-xs text-slate-400">เปิดสิทธิ์เข้าใช้งานหน้าสั่งซื้อให้บัญชีสมัครใหม่โดยไม่ต้องรอเติมขั้นต่ำ หรือปรับสถานะกลับเป็นรอการยืนยัน</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input id="verUser" placeholder="ระบุชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
@@ -1947,6 +1978,7 @@ async function loadAdmin() {
                 ${v.action === 'unlock' ? 'ปลดล็อกแล้ว' : 'ตั้งเป็นรอการยืนยัน'}
               </span>
               <span class="text-slate-400"> (${esc(v.state)})</span>
+              ${v.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(v.note)}</span>` : ''}
             </div>
             <span class="text-slate-500 shrink-0">${new Date(v.at).toLocaleString('th-TH')}</span>
           </div>
@@ -1958,6 +1990,7 @@ async function loadAdmin() {
   const formHtml = `
     <div class="card rounded-2xl p-4 space-y-3">
       <h2 class="font-bold text-base">ปรับยอดเงินคงเหลือของผู้ใช้</h2>
+      <p class="text-xs text-slate-400">ระบุจำนวนเงินเป็นบวกเพื่อเพิ่มเครดิต ใส่เครื่องหมายลบ (-) เพื่อหักเครดิต หรือเลือกตั้งยอดคงเหลือใหม่</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input id="admUser" placeholder="ระบุชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
           class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
@@ -1989,6 +2022,7 @@ async function loadAdmin() {
               ${Number(l.delta) >= 0 ? '+' : ''}${esc(l.delta)}฿
             </span>
             <span class="text-slate-400"> → คงเหลือ ฿${esc(l.balance)}</span>
+            ${l.note ? `<span class="block text-slate-500">หมายเหตุ: ${esc(l.note)}</span>` : ''}
           </div>
           <span class="text-slate-500 shrink-0">${new Date(l.at).toLocaleString('th-TH')}</span>
         </div>
@@ -2023,14 +2057,14 @@ async function submitAdminSettings() {
   if (!d.success) return flash(d.message);
   await loadMe();
   drawTop();
-  flash('บันทึกการตั้งค่าเรียบร้อยแล้ว');
+  flash('บันทึกการตั้งค่าบัญชี เบอร์รับซองวอ และยอดเติมขั้นต่ำเรียบร้อยแล้ว มีผลใช้งานทันที');
   loadAdmin();
 }
 
 async function submitAdminClearTokens() {
   const username = String($('clrTokenUser').value || '').trim();
   if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการล้าง Token');
-  if (!confirm(`ยืนยันล้าง Token / API Key ของ "${username}" ออกทั้งหมด?`)) return;
+  if (!confirm(`ยืนยันล้าง Token / API Key ของ "${username}" ออกทั้งหมด? ประวัติการสั่งซื้อจะไม่ถูกลบ`)) return;
 
   $('clrTokenBtn').disabled = true;
   const d = await api('admin/clear-tokens', { username });
@@ -2038,7 +2072,7 @@ async function submitAdminClearTokens() {
   if (!d.success) return flash(d.message);
 
   $('clrTokenUser').value = '';
-  flash(`ล้าง Token ของบัญชี ${d.username} เรียบร้อยแล้ว (${d.clearedCount} คีย์)`);
+  flash(`ล้าง Token ของบัญชี ${d.username} เรียบร้อยแล้ว (${d.clearedCount} คีย์) โดยประวัติการสั่งซื้อยังอยู่ครบ`);
   loadAdmin();
 }
 
@@ -2058,7 +2092,11 @@ async function submitAdminVerifyUnlock() {
     await loadMe();
     drawTop();
   }
-  flash('บันทึกสถานะบัญชีเรียบร้อยแล้ว');
+  flash(
+    d.action === 'unlock'
+      ? `ปลดล็อกสิทธิ์การใช้งานให้บัญชี ${d.username} เรียบร้อยแล้ว`
+      : `ตั้งสถานะบัญชี ${d.username} เป็นรอการยืนยันเรียบร้อยแล้ว`
+  );
   loadAdmin();
 }
 
@@ -2096,26 +2134,21 @@ window.addEventListener('popstate', () => {
 });
 
 (async () => {
-  try {
-    initStoreImages();
-    updateTopupCalc();
-    const { wantsShop, wantsRegister } = sanitizeUrlTarget();
-    await loadMe();
-    drawTop();
-    if (wantsRegister && !me) {
-      openRegisterPage();
-    } else if (!me) {
-      openLoginPage();
-      if (wantsShop) flash('กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า');
-    } else if (!canAccessShop()) {
-      show('topup');
-      if (wantsShop) flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชีก่อนเข้าใช้งานหน้าสั่งซื้อ`);
-    } else {
-      show('home');
-    }
-  } catch (err) {
-    console.error('init error:', err);
+  initStoreImages();
+  updateTopupCalc();
+  const { wantsShop, wantsRegister } = sanitizeUrlTarget();
+  await loadMe();
+  drawTop();
+  if (wantsRegister && !me) {
+    openRegisterPage();
+  } else if (!me) {
     openLoginPage();
+    if (wantsShop) flash('กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า');
+  } else if (!canAccessShop()) {
+    show('topup');
+    if (wantsShop) flash(`บัญชีสมัครใหม่ต้องเติมเงินขั้นต่ำ ${minTopupAmount()} บาทเพื่อยืนยันบัญชีก่อนเข้าใช้งานหน้าสั่งซื้อ`);
+  } else {
+    show('home');
   }
 })();
 </script>
