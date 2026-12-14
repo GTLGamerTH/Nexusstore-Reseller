@@ -12,14 +12,15 @@ const E = process.env;
 const DB_URL = E.KV_REST_API_URL || E.UPSTASH_REDIS_REST_URL;
 const DB_TOKEN = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
 const SECRET = E.SECRET || '';
-const MARGIN = Number(E.PROFIT_MARGIN) || 10;
-const RESELLER_MARGIN = Number(E.RESELLER_MARGIN) || 0;
+const DEFAULT_MARGIN = Number(E.PROFIT_MARGIN) || 10;
+const DEFAULT_RESELLER_MARGIN = Number(E.RESELLER_MARGIN) || 0;
 const ADMIN = (E.ADMIN_USER || '').toLowerCase();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 100;
 const ANGPAO_FEE_RATE = 0.03;
 const PRODUCT_CACHE_TTL_MS = 20000;
+const MAX_API_KEYS_PER_USER = 5;
 
 let productCache = {
   items: null,
@@ -44,7 +45,7 @@ const supplier = axios.create({
   headers: {
     Authorization: `Bearer ${TOKEN}`,
     'X-API-Key': TOKEN,
-    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.1)',
+    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.2)',
     Accept: 'application/json'
   },
   timeout: 15000
@@ -97,6 +98,20 @@ const verifyPw = (pw, salt, storedHash) => {
 };
 const cleanUser = v => String(v || '').toLowerCase().trim();
 
+function getClientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const realIp = String(req.headers['x-real-ip'] || '').trim();
+  const raw = xff || realIp || req.socket?.remoteAddress || '';
+  return raw.replace(/^::ffff:/i, '').trim();
+}
+
+function parseIpList(raw) {
+  return String(raw || '')
+    .split(/[\s,;\n]+/)
+    .map(s => s.trim().replace(/^::ffff:/i, ''))
+    .filter(Boolean);
+}
+
 function extractVoucherCode(input) {
   const s = String(input || '').trim();
   if (!s) return '';
@@ -126,6 +141,12 @@ async function getStoreSettings() {
   const rawMin = Number(saved.minTopup);
   const minTopup = Number.isFinite(rawMin) && rawMin >= 1 && rawMin <= 100000 ? Math.floor(rawMin) : DEFAULT_MIN_TOPUP;
 
+  const shopMargin = Number.isFinite(Number(saved.shopMargin)) ? Number(saved.shopMargin) : DEFAULT_MARGIN;
+  const resellerMargin = Number.isFinite(Number(saved.resellerMargin)) ? Number(saved.resellerMargin) : DEFAULT_RESELLER_MARGIN;
+  const disabledProductIds = Array.isArray(saved.disabledProductIds)
+    ? saved.disabledProductIds.map(String)
+    : [];
+
   return {
     truemoneyPhone,
     angpaoApiUrl,
@@ -133,6 +154,9 @@ async function getStoreSettings() {
     hasAngpaoApiKey: Boolean(angpaoApiKey),
     adminNote,
     minTopup,
+    shopMargin,
+    resellerMargin,
+    disabledProductIds,
     angpaoEnabled: Boolean(truemoneyPhone || angpaoApiUrl),
     updatedAt: saved.updatedAt || null,
     updatedBy: saved.updatedBy || null
@@ -286,7 +310,7 @@ function splitDurationFromName(rawName) {
   return { baseName: name || 'สินค้าไม่มีชื่อ', pkgLabel: '' };
 }
 
-function normalizePackages(item, basePrice, baseStock, fallbackLabel = 'มาตรฐาน') {
+function normalizePackages(item, basePrice, baseStock, fallbackLabel = 'มาตรฐาน', margin = DEFAULT_MARGIN) {
   const rawPkgs = item.packages || item.variants || item.options || item.plans || item.durations || item.tiers || item.skus;
   if (Array.isArray(rawPkgs) && rawPkgs.length) {
     return rawPkgs.map((pkg, idx) => ({
@@ -295,7 +319,7 @@ function normalizePackages(item, basePrice, baseStock, fallbackLabel = 'มา�
       rawCode: pkg.code ?? null,
       label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${idx + 1}`,
       stock: Number(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
-      price: Math.ceil(Number(pkg.price ?? pkg.cost ?? basePrice) + MARGIN)
+      price: Math.ceil(Number(pkg.price ?? pkg.cost ?? basePrice) + margin)
     }));
   }
   return [{
@@ -304,12 +328,12 @@ function normalizePackages(item, basePrice, baseStock, fallbackLabel = 'มา�
     rawCode: item.code ?? null,
     label: item.package_label || item.duration || fallbackLabel,
     stock: Number(baseStock ?? 99),
-    price: Math.ceil(Number(basePrice) + MARGIN)
+    price: Math.ceil(Number(basePrice) + margin)
   }];
 }
 
-function buildProductSummary(baseId, name, meta, pkgList) {
-  const totalStock = pkgList.reduce((sum, pk) => sum + Math.max(0, Number(pk.stock) || 0), 0);
+function buildProductSummary(baseId, name, meta, pkgList, disabled = false) {
+  const totalStock = disabled ? 0 : pkgList.reduce((sum, pk) => sum + Math.max(0, Number(pk.stock) || 0), 0);
   const prices = pkgList.map(pk => Number(pk.price) || 0).filter(n => Number.isFinite(n));
   const minPrice = prices.length ? Math.min(...prices) : 0;
   return {
@@ -320,13 +344,16 @@ function buildProductSummary(baseId, name, meta, pkgList) {
     badge: meta.badge || '',
     category: meta.category || 'ทั่วไป',
     popular: Boolean(meta.popular),
+    disabled,
     stock: totalStock,
     startPrice: minPrice,
-    packages: pkgList
+    packages: disabled
+      ? pkgList.map(pk => ({ ...pk, stock: 0 }))
+      : pkgList
   };
 }
 
-async function getProducts(forceRefresh = false) {
+async function getRawSupplierGrouped(forceRefresh = false) {
   const now = Date.now();
   if (!forceRefresh && Array.isArray(productCache.items) && productCache.expiresAt > now) {
     return productCache.items;
@@ -351,11 +378,28 @@ async function getProducts(forceRefresh = false) {
     const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
     const { baseName, pkgLabel } = splitDurationFromName(rawName);
     const baseStock = i.stock ?? i.quantity ?? i.qty ?? 99;
-    const basePrice = Number(i.price ?? i.min_price ?? i.cost ?? 0);
+    const rawCost = Number(i.price ?? i.min_price ?? i.cost ?? 0);
     const explicitGroup = i.group_id ?? i.parent_id ?? null;
     const groupKey = explicitGroup ? `grp:${explicitGroup}` : `name:${baseName.toLowerCase()}`;
 
-    const pkgs = normalizePackages(i, basePrice, baseStock, pkgLabel || 'มาตรฐาน');
+    const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
+    const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
+      ? rawPkgs.map((pkg, pIdx) => ({
+          id: pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`,
+          rawId: pkg.id ?? null,
+          rawCode: pkg.code ?? null,
+          label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
+          stock: Number(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
+          costPrice: Number(pkg.price ?? pkg.cost ?? rawCost)
+        }))
+      : [{
+          id: rawId,
+          rawId: i.id ?? null,
+          rawCode: i.code ?? null,
+          label: i.package_label || i.duration || pkgLabel || 'มาตรฐาน',
+          stock: Number(baseStock ?? 99),
+          costPrice: rawCost
+        }];
 
     if (!groupedMap.has(groupKey)) {
       groupedMap.set(groupKey, {
@@ -366,7 +410,7 @@ async function getProducts(forceRefresh = false) {
         badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
         category: i.category || i.platform || 'ทั่วไป',
         popular: Boolean(i.popular || i.is_popular || i.featured),
-        packages: []
+        rawPackages: []
       });
       groupOrder.push(groupKey);
     }
@@ -376,22 +420,36 @@ async function getProducts(forceRefresh = false) {
       entry.image = i.image || i.thumbnail || i.cover || i.img;
     }
     for (const pk of pkgs) {
-      const existsPkg = entry.packages.some(existing => String(existing.id) === String(pk.id));
-      if (!existsPkg) entry.packages.push(pk);
+      const existsPkg = entry.rawPackages.some(existing => String(existing.id) === String(pk.id));
+      if (!existsPkg) entry.rawPackages.push(pk);
     }
   });
 
-  const normalized = groupOrder.map(key => {
-    const g = groupedMap.get(key);
-    return buildProductSummary(g.id, g.name, g, g.packages);
-  });
-
+  const list = groupOrder.map(key => groupedMap.get(key));
   productCache = {
-    items: normalized,
+    items: list,
     expiresAt: now + PRODUCT_CACHE_TTL_MS
   };
+  return list;
+}
 
-  return normalized;
+async function getProducts(forceRefresh = false, cfgOverride = null) {
+  const cfg = cfgOverride || (await getStoreSettings());
+  const grouped = await getRawSupplierGrouped(forceRefresh);
+  const disabledSet = new Set(cfg.disabledProductIds || []);
+
+  return grouped.map(g => {
+    const isDisabled = disabledSet.has(String(g.id));
+    const pkgList = g.rawPackages.map(pk => ({
+      id: pk.id,
+      rawId: pk.rawId,
+      rawCode: pk.rawCode,
+      label: pk.label,
+      stock: isDisabled ? 0 : Number(pk.stock ?? 0),
+      price: Math.ceil(Number(pk.costPrice || 0) + cfg.shopMargin)
+    }));
+    return buildProductSummary(g.id, g.name, g, pkgList, isDisabled);
+  });
 }
 
 function extractKeysFromOrderResponse(payload) {
@@ -435,7 +493,7 @@ async function callSupplierOrder(product, pkg, quantity) {
   return body;
 }
 
-async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '' }) {
+async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '', apiKeyMeta = null }) {
   const qty = Math.floor(Number(quantity ?? 1));
   if (!(qty >= 1 && qty <= 50)) {
     return { status: 400, body: { success: false, message: 'จำนวนสินค้าต้องอยู่ระหว่าง 1 ถึง 50 รายการ' } };
@@ -448,13 +506,15 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
   }
 
   try {
+    const cfg = await getStoreSettings();
     const currentBal = Number(await db('GET', 'bal:' + u)) || 0;
-    const rawProds = await getProducts();
+    const rawProds = await getProducts(false, cfg);
     const p = rawProds.find(x =>
       String(x.id) === String(productId) ||
       (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === String(productId)))
     );
     if (!p) return { status: 404, body: { success: false, message: 'ไม่พบรายการสินค้าที่เลือก' } };
+    if (p.disabled) return { status: 400, body: { success: false, message: 'สินค้ารายการนี้ปิดใช้งานชั่วคราว' } };
 
     const pkg =
       p.packages.find(x => String(x.id) === String(packageId)) ||
@@ -465,7 +525,10 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
       return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
     }
 
-    const unitPrice = sourceLabel === 'API' ? Math.ceil(Number(pkg.price || 0) + RESELLER_MARGIN) : Number(pkg.price || 0);
+    const diffMargin = cfg.resellerMargin - cfg.shopMargin;
+    const unitPrice = sourceLabel === 'API'
+      ? Math.max(0, Math.ceil(Number(pkg.price || 0) + diffMargin))
+      : Number(pkg.price || 0);
     const totalPrice = unitPrice * qty;
     if (currentBal < totalPrice) {
       return { status: 402, body: { success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' } };
@@ -513,7 +576,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     const order = {
       id: crypto.randomUUID(),
       user: u,
-      name: `${p.name} (${pkg.label})${sourceLabel ? ` [${sourceLabel}]` : ''}`,
+      name: `${p.name} (${pkg.label})${sourceLabel ? ` [${sourceLabel}${apiKeyMeta?.name ? `: ${apiKeyMeta.name}` : ''}]` : ''}`,
       qty,
       price: totalPrice,
       key: finalKeys.join('\n'),
@@ -523,16 +586,14 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     await db('LPUSH', 'orders:' + u, JSON.stringify(order));
     await db('LPUSH', 'orders:all', JSON.stringify(order));
 
-    // อัปเดต cache สต็อกคร่าว ๆ ทันที
     if (Array.isArray(productCache.items)) {
       productCache.items = productCache.items.map(prod => {
         if (String(prod.id) !== String(p.id)) return prod;
-        const nextPkgs = (prod.packages || []).map(itemPkg => {
+        const nextPkgs = (prod.rawPackages || []).map(itemPkg => {
           if (String(itemPkg.id) !== String(pkg.id)) return itemPkg;
           return { ...itemPkg, stock: Math.max(0, Number(itemPkg.stock || 0) - qty) };
         });
-        const nextTotalStock = nextPkgs.reduce((s, x) => s + Math.max(0, Number(x.stock) || 0), 0);
-        return { ...prod, packages: nextPkgs, stock: nextTotalStock };
+        return { ...prod, rawPackages: nextPkgs };
       });
     }
 
@@ -744,23 +805,65 @@ function extractApiKey(req) {
   return '';
 }
 
+function parseApiKeyRecord(rawVal, fallbackKey = '') {
+  if (!rawVal) return null;
+  try {
+    const obj = JSON.parse(rawVal);
+    if (obj && typeof obj === 'object' && obj.user) {
+      return {
+        key: obj.key || fallbackKey,
+        user: String(obj.user),
+        name: String(obj.name || 'คีย์ API'),
+        allowedIps: Array.isArray(obj.allowedIps) ? obj.allowedIps : [],
+        createdAt: Number(obj.createdAt) || Date.now(),
+        lastUsedAt: obj.lastUsedAt ? Number(obj.lastUsedAt) : null
+      };
+    }
+  } catch {}
+  return {
+    key: fallbackKey,
+    user: String(rawVal),
+    name: 'คีย์ API',
+    allowedIps: [],
+    createdAt: Date.now(),
+    lastUsedAt: null
+  };
+}
+
 const apiKeyAuth = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const key = extractApiKey(req);
     if (!key) return res.status(401).json({ success: false, message: 'กรุณาระบุ API Key' });
-    const u = await db('GET', 'apikey:' + key);
-    if (!u) return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
+    const rawRec = await db('GET', 'apikey:' + key);
+    const rec = parseApiKeyRecord(rawRec, key);
+    if (!rec || !rec.user) return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
+
+    const clientIp = getClientIp(req);
+    if (Array.isArray(rec.allowedIps) && rec.allowedIps.length > 0) {
+      if (!clientIp || !rec.allowedIps.includes(clientIp)) {
+        return res.status(403).json({
+          success: false,
+          message: `ไม่อนุญาตให้เรียกใช้ API จาก IP นี้ (${clientIp || 'unknown'})`
+        });
+      }
+    }
+
     const cfg = await getStoreSettings();
-    const access = await getUserAccess(u, cfg.minTopup);
+    const access = await getUserAccess(rec.user, cfg.minTopup);
     if (!access.unlocked) {
       return res.status(403).json({
         success: false,
         message: `บัญชีนี้ต้องเติมเงินขั้นต่ำ ${access.minTopup} บาทเพื่อยืนยันตัวตนก่อนใช้งาน API`
       });
     }
-    req.user = u;
+
+    rec.lastUsedAt = Date.now();
+    await db('SET', 'apikey:' + key, JSON.stringify(rec)).catch(() => {});
+
+    req.user = rec.user;
     req.apiKey = key;
+    req.apiKeyMeta = rec;
     req.balance = access.balance;
     next();
   } catch (e) {
@@ -769,10 +872,11 @@ const apiKeyAuth = async (req, res, next) => {
   }
 };
 
-function getResellerProducts(rawProducts) {
+function getResellerProducts(rawProducts, cfg) {
+  const diffMargin = (cfg?.resellerMargin ?? DEFAULT_RESELLER_MARGIN) - (cfg?.shopMargin ?? DEFAULT_MARGIN);
   return rawProducts.map(p => {
     const pkgs = (p.packages || []).map(pk => {
-      const pkgPrice = Math.ceil(Number(pk.price || 0) + RESELLER_MARGIN);
+      const pkgPrice = Math.max(0, Math.ceil(Number(pk.price || 0) + diffMargin));
       return {
         id: pk.id,
         package_id: pk.id,
@@ -788,6 +892,7 @@ function getResellerProducts(rawProducts) {
         cost: pkgPrice
       };
     });
+    const minPkgPrice = pkgs.length ? Math.min(...pkgs.map(x => Number(x.price) || 0)) : p.startPrice;
     return {
       id: p.id,
       product_id: p.id,
@@ -798,8 +903,8 @@ function getResellerProducts(rawProducts) {
       image: p.image || '',
       category: p.category,
       stock: p.stock,
-      price: p.startPrice,
-      cost: p.startPrice,
+      price: minPkgPrice,
+      cost: minPkgPrice,
       packages: pkgs,
       variants: pkgs,
       options: pkgs
@@ -809,12 +914,40 @@ function getResellerProducts(rawProducts) {
 
 app.get('/api/my-api-key', auth, h(async (req, res) => {
   const rawKeys = await db('SMEMBERS', 'apikeys:' + req.user).catch(() => []);
-  const keys = Array.isArray(rawKeys) ? rawKeys.map(String).filter(Boolean) : [];
-  res.json({ success: true, keys });
+  const keyList = Array.isArray(rawKeys) ? rawKeys.map(String).filter(Boolean) : [];
+  const items = [];
+  for (const k of keyList) {
+    const rawRec = await db('GET', 'apikey:' + k).catch(() => null);
+    if (!rawRec) continue;
+    const rec = parseApiKeyRecord(rawRec, k);
+    items.push({
+      key: k,
+      name: rec.name || 'คีย์ API',
+      allowedIps: rec.allowedIps || [],
+      createdAt: rec.createdAt || Date.now(),
+      lastUsedAt: rec.lastUsedAt || null
+    });
+  }
+  items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  res.json({ success: true, keys: items.map(x => x.key), items, maxKeys: MAX_API_KEYS_PER_USER, clientIp: getClientIp(req) });
 }));
 
 app.post('/api/my-api-key', auth, h(async (req, res) => {
   const u = req.user;
+  const password = String(req.body.password || '');
+  const keyName = String(req.body.name || '').trim().slice(0, 40) || 'คีย์ API';
+  const allowedIps = parseIpList(String(req.body.allowedIps || '').slice(0, 400));
+
+  if (!password) {
+    return res.status(400).json({ success: false, message: 'กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันตัวตน' });
+  }
+  const rawUser = await db('GET', 'user:' + u);
+  if (!rawUser) return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้' });
+  const parsedUser = JSON.parse(rawUser);
+  if (!verifyPw(password, parsedUser.salt, parsedUser.hash)) {
+    return res.status(401).json({ success: false, message: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' });
+  }
+
   const access = await getUserAccess(u);
   if (!access.unlocked) {
     return res.status(403).json({
@@ -824,13 +957,23 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
   }
   const existing = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
   const count = Array.isArray(existing) ? existing.length : 0;
-  if (count >= 3) {
-    return res.status(400).json({ success: false, message: 'สร้างครบ 3 คีย์แล้ว' });
+  if (count >= MAX_API_KEYS_PER_USER) {
+    return res.status(400).json({ success: false, message: `สร้างครบ ${MAX_API_KEYS_PER_USER} คีย์แล้ว` });
   }
+
   const newKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
-  await db('SET', 'apikey:' + newKey, u);
+  const now = Date.now();
+  const rec = {
+    key: newKey,
+    user: u,
+    name: keyName,
+    allowedIps,
+    createdAt: now,
+    lastUsedAt: null
+  };
+  await db('SET', 'apikey:' + newKey, JSON.stringify(rec));
   await db('SADD', 'apikeys:' + u, newKey);
-  res.json({ success: true, apiKey: newKey });
+  res.json({ success: true, apiKey: newKey, item: rec });
 }));
 
 app.delete('/api/my-api-key', auth, h(async (req, res) => {
@@ -838,8 +981,9 @@ app.delete('/api/my-api-key', auth, h(async (req, res) => {
   if (!targetKey) {
     return res.status(400).json({ success: false, message: 'กรุณาระบุ API Key ที่ต้องการยกเลิก' });
   }
-  const owner = await db('GET', 'apikey:' + targetKey);
-  if (!owner || owner !== req.user) {
+  const rawRec = await db('GET', 'apikey:' + targetKey);
+  const rec = parseApiKeyRecord(rawRec, targetKey);
+  if (!rec || rec.user !== req.user) {
     return res.status(404).json({ success: false, message: 'ไม่พบ API Key นี้ในบัญชีของคุณ' });
   }
   await db('DEL', 'apikey:' + targetKey).catch(() => {});
@@ -860,8 +1004,9 @@ const handleGetBalance = h(async (req, res) => {
 });
 
 const handleGetProductsV1 = h(async (req, res) => {
+  const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const list = getResellerProducts(await getProducts(forceRefresh));
+  const list = getResellerProducts(await getProducts(forceRefresh, cfg), cfg);
   res.json({ success: true, products: list, data: list });
 });
 
@@ -871,7 +1016,8 @@ const handleCreateOrderV1 = h(async (req, res) => {
     productId: req.body.product_id ?? req.body.productId ?? req.body.group_id,
     packageId: req.body.package_id ?? req.body.packageId ?? req.body.variant_id ?? req.body.option_id,
     quantity: req.body.quantity ?? req.body.qty,
-    sourceLabel: 'API'
+    sourceLabel: 'API',
+    apiKeyMeta: req.apiKeyMeta
   });
   res.status(result.status).json(result.body);
 });
@@ -884,7 +1030,7 @@ app.get('/apiv1/balance', apiKeyAuth, handleGetBalance);
 app.get('/apiv1/products', apiKeyAuth, handleGetProductsV1);
 app.post('/apiv1/order', apiKeyAuth, handleCreateOrderV1);
 
-// ---------- เมนูแอดมิน: ตั้งค่าบัญชี & เบอร์รับซองวอ & ยอดเติมขั้นต่ำ ----------
+// ---------- เมนูแอดมิน ----------
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
@@ -895,6 +1041,9 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
       hasAngpaoApiKey: cfg.hasAngpaoApiKey,
       adminNote: cfg.adminNote,
       minTopup: cfg.minTopup,
+      shopMargin: cfg.shopMargin,
+      resellerMargin: cfg.resellerMargin,
+      disabledProductIds: cfg.disabledProductIds,
       angpaoEnabled: cfg.angpaoEnabled,
       updatedAt: cfg.updatedAt,
       updatedBy: cfg.updatedBy
@@ -904,12 +1053,24 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
 
 app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   const currentCfg = await getStoreSettings();
-  const rawPhone = String(req.body.truemoneyPhone ?? '').replace(/[^\d]/g, '').slice(0, 15);
-  const rawAngpaoUrl = String(req.body.angpaoApiUrl ?? '').trim().slice(0, 300);
+  const rawPhone = req.body.truemoneyPhone !== undefined
+    ? String(req.body.truemoneyPhone || '').replace(/[^\d]/g, '').slice(0, 15)
+    : currentCfg.truemoneyPhone;
+  const rawAngpaoUrl = req.body.angpaoApiUrl !== undefined
+    ? String(req.body.angpaoApiUrl || '').trim().slice(0, 300)
+    : currentCfg.angpaoApiUrl;
   const incomingKey = String(req.body.angpaoApiKey ?? '').trim().slice(0, 300);
   const rawAngpaoKey = incomingKey ? incomingKey : currentCfg.angpaoApiKey;
-  const rawAdminNote = String(req.body.adminNote ?? '').trim().slice(0, 500);
-  const rawMinTopup = Number(req.body.minTopup);
+  const rawAdminNote = req.body.adminNote !== undefined
+    ? String(req.body.adminNote || '').trim().slice(0, 500)
+    : currentCfg.adminNote;
+
+  const rawMinTopup = req.body.minTopup !== undefined ? Number(req.body.minTopup) : currentCfg.minTopup;
+  const shopMargin = req.body.shopMargin !== undefined ? Number(req.body.shopMargin) : currentCfg.shopMargin;
+  const resellerMargin = req.body.resellerMargin !== undefined ? Number(req.body.resellerMargin) : currentCfg.resellerMargin;
+  const disabledProductIds = Array.isArray(req.body.disabledProductIds)
+    ? req.body.disabledProductIds.map(String).slice(0, 200)
+    : currentCfg.disabledProductIds;
 
   if (rawPhone && !/^0\d{8,10}$/.test(rawPhone)) {
     return res.status(400).json({ success: false, message: 'รูปแบบเบอร์รับซอง TrueMoney ไม่ถูกต้อง (ต้องขึ้นต้นด้วย 0 และมี 9-11 หลัก)' });
@@ -920,6 +1081,9 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   if (!Number.isFinite(rawMinTopup) || Math.trunc(rawMinTopup) !== rawMinTopup || rawMinTopup < 1 || rawMinTopup > 100000) {
     return res.status(400).json({ success: false, message: 'ยอดเติมขั้นต่ำต้องเป็นจำนวนเต็มระหว่าง 1 ถึง 100,000 บาท' });
   }
+  if (!Number.isFinite(shopMargin) || Math.abs(shopMargin) > 100000 || !Number.isFinite(resellerMargin) || Math.abs(resellerMargin) > 100000) {
+    return res.status(400).json({ success: false, message: 'ค่าบวกกำไรต้องเป็นตัวเลขที่เหมาะสม' });
+  }
 
   const nextCfg = {
     truemoneyPhone: rawPhone,
@@ -927,6 +1091,9 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     angpaoApiKey: rawAngpaoKey,
     adminNote: rawAdminNote,
     minTopup: rawMinTopup,
+    shopMargin,
+    resellerMargin,
+    disabledProductIds,
     updatedAt: Date.now(),
     updatedBy: req.user
   };
@@ -942,10 +1109,45 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       hasAngpaoApiKey: current.hasAngpaoApiKey,
       adminNote: current.adminNote,
       minTopup: current.minTopup,
+      shopMargin: current.shopMargin,
+      resellerMargin: current.resellerMargin,
+      disabledProductIds: current.disabledProductIds,
       angpaoEnabled: current.angpaoEnabled,
       updatedAt: current.updatedAt,
       updatedBy: current.updatedBy
     }
+  });
+}));
+
+app.get('/api/admin/products', auth, admin, h(async (req, res) => {
+  const cfg = await getStoreSettings();
+  const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  const grouped = await getRawSupplierGrouped(forceRefresh);
+  const disabledSet = new Set(cfg.disabledProductIds || []);
+  const items = grouped.map(g => {
+    const isDisabled = disabledSet.has(String(g.id));
+    const pkgs = g.rawPackages.map(pk => ({
+      id: pk.id,
+      label: pk.label,
+      stock: isDisabled ? 0 : Number(pk.stock ?? 0),
+      costPrice: Number(pk.costPrice || 0),
+      shopPrice: Math.ceil(Number(pk.costPrice || 0) + cfg.shopMargin),
+      resellerPrice: Math.max(0, Math.ceil(Number(pk.costPrice || 0) + cfg.resellerMargin))
+    }));
+    return {
+      id: String(g.id),
+      name: g.name,
+      category: g.category,
+      image: g.image || '',
+      disabled: isDisabled,
+      packages: pkgs
+    };
+  });
+  res.json({
+    success: true,
+    products: items,
+    shopMargin: cfg.shopMargin,
+    resellerMargin: cfg.resellerMargin
   });
 }));
 
