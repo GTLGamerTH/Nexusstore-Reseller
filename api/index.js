@@ -16,7 +16,7 @@ const KV_URL = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_UR
 const KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 
 const SECRET = process.env.SECRET || '';
-const ADMIN = (process.env.ADMIN_USER || 'admin').toLowerCase().trim();
+const ADMIN = String(process.env.ADMIN_USER || 'admin').toLowerCase().trim();
 const DEFAULT_MIN_TOPUP = Number(process.env.MIN_TOPUP_AMOUNT ?? 1);
 const MAX_API_KEYS_PER_USER = 5;
 
@@ -32,7 +32,8 @@ const supplier = axios.create({
   headers: {
     Authorization: `Bearer ${SUPPLIER_TOKEN}`,
     'x-api-key': SUPPLIER_TOKEN,
-    Accept: 'application/json'
+    Accept: 'application/json',
+    'Content-Type': 'application/json'
   }
 });
 
@@ -150,6 +151,7 @@ async function db(...args) {
 const cleanUser = u => String(u || '').toLowerCase().trim();
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
 const verifyPw = (pw, salt, hash) => {
+  if (!pw || !salt || !hash) return false;
   const a = Buffer.from(hashPw(pw, salt), 'hex');
   const b = Buffer.from(hash, 'hex');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -306,8 +308,8 @@ const requireShopAccess = async (req, res, next) => {
 };
 
 app.post('/api/login', h(async (req, res) => {
-  const u = cleanUser(req.body.username);
-  const pw = String(req.body.password || '');
+  const u = cleanUser(req.body?.username);
+  const pw = String(req.body?.password || '');
   if (!SECRET) return res.status(500).json({ success: false, message: 'ระบบยังไม่ได้ตั้งค่า SECRET' });
   if (!/^[a-z0-9_]{3,24}$/.test(u) || !pw) {
     return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
@@ -316,7 +318,12 @@ app.post('/api/login', h(async (req, res) => {
   const raw = await db('GET', 'user:' + u);
   if (!raw) return res.status(401).json({ success: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   const user = JSON.parse(raw);
-  if (!verifyPw(pw, user.salt, user.hash)) {
+
+  const matched =
+    verifyPw(pw, user.salt, user.hash) ||
+    verifyPw(pw.trim(), user.salt, user.hash);
+
+  if (!matched) {
     return res.status(401).json({ success: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   }
 
@@ -411,7 +418,45 @@ function normalizeSupplierList(payload) {
   if (Array.isArray(payload.items)) return payload.items;
   if (Array.isArray(payload.data?.products)) return payload.data.products;
   if (Array.isArray(payload.data?.items)) return payload.data.items;
+  if (payload.data && typeof payload.data === 'object') {
+    const vals = Object.values(payload.data).filter(v => v && typeof v === 'object' && (v.name || v.title || v.id || v.price));
+    if (vals.length) return vals;
+  }
   return [];
+}
+
+async function fetchSupplierProductsRaw() {
+  const candidates = [
+    P_PRODUCTS,
+    '/products',
+    '/api/v1/products',
+    '/apiv1/products'
+  ];
+  const tried = new Set();
+  let lastErr = null;
+
+  for (const p of candidates) {
+    const cleanPath = String(p || '').trim();
+    if (!cleanPath || tried.has(cleanPath)) continue;
+    tried.add(cleanPath);
+
+    try {
+      const r = await supplier.get(cleanPath, { validateStatus: () => true });
+      if (r.status >= 200 && r.status < 300) {
+        const list = normalizeSupplierList(r.data);
+        if (list.length > 0 || cleanPath === P_PRODUCTS) {
+          return { list, usedPath: cleanPath };
+        }
+      } else {
+        lastErr = new Error(`supplier(${cleanPath}) status ${r.status}`);
+      }
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+
+  if (lastErr) throw lastErr;
+  return { list: [], usedPath: P_PRODUCTS };
 }
 
 async function getRawSupplierGrouped(forceRefresh = false) {
@@ -423,15 +468,14 @@ async function getRawSupplierGrouped(forceRefresh = false) {
     return [];
   }
 
-  const r = await supplier.get(P_PRODUCTS);
-  const rawList = normalizeSupplierList(r.data);
+  const { list: rawList } = await fetchSupplierProductsRaw();
 
   const groupedMap = new Map();
   const groupOrder = [];
 
   rawList.forEach((i, idx) => {
     const rawId = i.id ?? i.product_id ?? i.code ?? `prod-${idx}`;
-    const rawName = String(i.name || i.title || `สินค้า #${idx + 1}`).trim();
+    const rawName = String(i.name || i.title || i.product_name || `สินค้า #${idx + 1}`).trim();
     const pkgMatch = rawName.match(/^(.+?)\s*[\(\[【]([^)\]】]+)[\)\]】]\s*$/);
     const explicitGroup = i.group_id ?? i.group ?? i.parent_id ?? null;
     const baseName = explicitGroup ? rawName : (pkgMatch ? pkgMatch[1].trim() : rawName);
@@ -559,18 +603,34 @@ async function callSupplierOrder(product, pkg, quantity) {
   };
   if (pkg.rawCode) payload.package_code = pkg.rawCode;
 
-  const res = await supplier.post(P_ORDER, payload, { validateStatus: () => true });
-  const body = res.data || {};
-  const isHttpOk = res.status >= 200 && res.status < 300;
-  const isExplicitFail =
-    body.success === false ||
-    String(body.status || '').toLowerCase() === 'error' ||
-    String(body.status || '').toLowerCase() === 'failed';
-  if (!isHttpOk || isExplicitFail) {
-    const errMsg = body.message || body.error || `HTTP ${res.status}`;
-    throw new Error(`supplier(${res.status}): ${errMsg}`);
+  const candidates = [P_ORDER, '/order', '/api/v1/order', '/apiv1/order'];
+  const tried = new Set();
+  let lastErrMsg = 'order failed';
+
+  for (const p of candidates) {
+    const cleanPath = String(p || '').trim();
+    if (!cleanPath || tried.has(cleanPath)) continue;
+    tried.add(cleanPath);
+
+    const res = await supplier.post(cleanPath, payload, { validateStatus: () => true });
+    const body = res.data || {};
+    const isHttpOk = res.status >= 200 && res.status < 300;
+    const isExplicitFail =
+      body.success === false ||
+      String(body.status || '').toLowerCase() === 'error' ||
+      String(body.status || '').toLowerCase() === 'failed';
+
+    if (isHttpOk && !isExplicitFail) {
+      return body;
+    }
+
+    lastErrMsg = body.message || body.error || `HTTP ${res.status}`;
+    if (res.status !== 404 && res.status !== 405) {
+      throw new Error(`supplier(${res.status}): ${lastErrMsg}`);
+    }
   }
-  return body;
+
+  throw new Error(`supplier: ${lastErrMsg}`);
 }
 
 async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '', apiKeyMeta = null, userTier = null }) {
@@ -700,12 +760,16 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 }
 
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
+  if (!SUPPLIER_URL || !SUPPLIER_TOKEN) {
+    return res.json({ success: true, tier: req.tier, products: [], warning: 'ยังไม่ได้ตั้งค่า SUPPLIER_API_URL หรือ SUPPLIER_API_TOKEN' });
+  }
   try {
     const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-    res.json({ success: true, tier: req.tier, products: await getProducts(forceRefresh, null, req.tier) });
+    const list = await getProducts(forceRefresh, null, req.tier);
+    res.json({ success: true, tier: req.tier, products: list });
   } catch (e) {
     console.error('supplier error:', e.message);
-    res.json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', products: [] });
+    res.json({ success: true, tier: req.tier, products: [], warning: 'เชื่อมต่อซัพพลายเออร์ไม่สำเร็จชั่วคราว' });
   }
 }));
 
@@ -1530,7 +1594,13 @@ app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
 app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const grouped = await getRawSupplierGrouped(forceRefresh);
+  let grouped = [];
+  try {
+    grouped = await getRawSupplierGrouped(forceRefresh);
+  } catch (e) {
+    console.error('admin products fetch error:', e.message);
+    grouped = [];
+  }
   const disabledSet = new Set(cfg.disabledProductIds || []);
   const items = grouped.map(g => {
     const isDisabled = disabledSet.has(String(g.id));
