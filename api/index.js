@@ -7,9 +7,10 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use(express.static(path.join(__dirname, 'public')));
 
 const SUPPLIER_URL = (process.env.SUPPLIER_API_URL || '').replace(/\/+$/, '');
-const SUPPLIER_TOKEN = process.env.SUPPLIER_API_TOKEN || '';
+const SUPPLIER_TOKEN = (process.env.SUPPLIER_API_TOKEN || '').trim();
 const TMN_WORKER_URL = (process.env.TMN_WORKER_URL || 'https://tmn-redeem.sxnporcaex.workers.dev').replace(/\/+$/, '');
 
 const KV_URL = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
@@ -17,6 +18,7 @@ const KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST
 
 const SECRET = process.env.SECRET || '';
 const ADMIN = String(process.env.ADMIN_USER || 'admin').toLowerCase().trim();
+const ADMIN_INIT_PW = String(process.env.ADMIN_PASSWORD || '');
 const DEFAULT_MIN_TOPUP = Number(process.env.MIN_TOPUP_AMOUNT ?? 1);
 const MAX_API_KEYS_PER_USER = 5;
 
@@ -310,12 +312,20 @@ const requireShopAccess = async (req, res, next) => {
 app.post('/api/login', h(async (req, res) => {
   const u = cleanUser(req.body?.username);
   const pw = String(req.body?.password || '');
-  if (!SECRET) return res.status(500).json({ success: false, message: 'ระบบยังไม่ได้ตั้งค่า SECRET' });
+  if (!SECRET) return res.status(500).json({ success: false, message: 'ระบบยังไม่ได้ตั้งค่า SECRET ใน Environment Variables' });
   if (!/^[a-z0-9_]{3,24}$/.test(u) || !pw) {
     return res.status(400).json({ success: false, message: 'รูปแบบชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   }
 
-  const raw = await db('GET', 'user:' + u);
+  let raw = await db('GET', 'user:' + u);
+  if (!raw && ADMIN && u === ADMIN && ADMIN_INIT_PW) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const created = JSON.stringify({ salt, hash: hashPw(ADMIN_INIT_PW, salt) });
+    await db('SETNX', 'user:' + u, created);
+    await db('SADD', 'users:all', u).catch(() => {});
+    raw = await db('GET', 'user:' + u);
+  }
+
   if (!raw) return res.status(401).json({ success: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   const user = JSON.parse(raw);
 
@@ -419,19 +429,18 @@ function normalizeSupplierList(payload) {
   if (Array.isArray(payload.data?.products)) return payload.data.products;
   if (Array.isArray(payload.data?.items)) return payload.data.items;
   if (payload.data && typeof payload.data === 'object') {
-    const vals = Object.values(payload.data).filter(v => v && typeof v === 'object' && (v.name || v.title || v.id || v.price));
+    const vals = Object.values(payload.data).filter(v => v && typeof v === 'object' && (v.name || v.title || v.id || v.price !== undefined));
     if (vals.length) return vals;
   }
   return [];
 }
 
 async function fetchSupplierProductsRaw() {
-  const candidates = [
-    P_PRODUCTS,
-    '/products',
-    '/api/v1/products',
-    '/apiv1/products'
-  ];
+  const baseHasV1 = /\/api\/v\d+$/i.test(SUPPLIER_URL);
+  const candidates = baseHasV1
+    ? [P_PRODUCTS, '/products', '/items']
+    : [P_PRODUCTS, '/products', '/api/v1/products', '/apiv1/products'];
+
   const tried = new Set();
   let lastErr = null;
 
@@ -444,7 +453,7 @@ async function fetchSupplierProductsRaw() {
       const r = await supplier.get(cleanPath, { validateStatus: () => true });
       if (r.status >= 200 && r.status < 300) {
         const list = normalizeSupplierList(r.data);
-        if (list.length > 0 || cleanPath === P_PRODUCTS) {
+        if (list.length > 0) {
           return { list, usedPath: cleanPath };
         }
       } else {
@@ -603,7 +612,10 @@ async function callSupplierOrder(product, pkg, quantity) {
   };
   if (pkg.rawCode) payload.package_code = pkg.rawCode;
 
-  const candidates = [P_ORDER, '/order', '/api/v1/order', '/apiv1/order'];
+  const baseHasV1 = /\/api\/v\d+$/i.test(SUPPLIER_URL);
+  const candidates = baseHasV1
+    ? [P_ORDER, '/order']
+    : [P_ORDER, '/order', '/api/v1/order', '/apiv1/order'];
   const tried = new Set();
   let lastErrMsg = 'order failed';
 
@@ -761,15 +773,28 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
   if (!SUPPLIER_URL || !SUPPLIER_TOKEN) {
-    return res.json({ success: true, tier: req.tier, products: [], warning: 'ยังไม่ได้ตั้งค่า SUPPLIER_API_URL หรือ SUPPLIER_API_TOKEN' });
+    return res.json({
+      success: true,
+      tier: req.tier,
+      products: [],
+      warning: 'ยังไม่ได้ตั้งค่า SUPPLIER_API_URL หรือ SUPPLIER_API_TOKEN ใน Environment Variables'
+    });
   }
   try {
     const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
     const list = await getProducts(forceRefresh, null, req.tier);
+    if (!list.length) {
+      return res.json({
+        success: true,
+        tier: req.tier,
+        products: [],
+        warning: 'เชื่อมต่อซัพพลายเออร์ได้ แต่ไม่พบรายการสินค้า (ตรวจสอบ path หรือ Token อีกครั้ง)'
+      });
+    }
     res.json({ success: true, tier: req.tier, products: list });
   } catch (e) {
     console.error('supplier error:', e.message);
-    res.json({ success: true, tier: req.tier, products: [], warning: 'เชื่อมต่อซัพพลายเออร์ไม่สำเร็จชั่วคราว' });
+    res.json({ success: true, tier: req.tier, products: [], warning: `เชื่อมต่อซัพพลายเออร์ไม่สำเร็จ: ${e.message}` });
   }
 }));
 
@@ -1025,7 +1050,6 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   }
 }));
 
-// ---------- เติมเงินซองอั่งเปา TrueMoney Wallet ผ่าน Cloudflare Worker ----------
 function parseAngpaoInput(rawInput) {
   const s = String(rawInput || '').trim();
   const vMatch = s.match(/[?&]v=([A-Za-z0-9_-]{4,160})/i);
