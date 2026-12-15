@@ -19,6 +19,7 @@ const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 1;
 const TMN_WORKER_URL = (E.TMN_WORKER_URL || 'https://tmn-redeem.sxnporcaex.workers.dev').trim().replace(/\/+$/, '');
+const TMN_WORKER_SECRET = (E.TMN_WORKER_SECRET || '').trim();
 const PRODUCT_CACHE_TTL_MS = 20000;
 const MAX_API_KEYS_PER_USER = 5;
 
@@ -57,7 +58,6 @@ const h = fn => (req, res) =>
     res.status(500).json({ success: false, message: 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง' });
   });
 
-// คงค่าตัวเลขแบบไม่ปัดเศษขึ้นหรือลง (ปัดเศษทศนิยมเกินระดับ float ให้สะอาดระดับ 0.01 โดยไม่ปัดขึ้น/ลงราคาตามกติกา)
 function exactNum(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
@@ -125,7 +125,6 @@ function parseIpList(raw) {
     .filter(Boolean);
 }
 
-// ไม่ปัดขึ้นหรือลง: คำนวณตรงๆ
 function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
   const cost = Math.max(0, exactNum(costPrice));
   const val = exactNum(value);
@@ -258,7 +257,6 @@ const requireShopAccess = async (req, res, next) => {
   }
 };
 
-// Public info endpoint (ไม่เปิดสมัครสมาชิกเอง ต้องติดต่อแอดมินเปิดแผง)
 app.get('/api/public-info', h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
@@ -330,7 +328,6 @@ app.get('/api/me', auth, h(async (req, res) => {
     bankName: cfg.bankName,
     bankAccount: cfg.bankAccount,
     accountName: cfg.accountName,
-    truemoneyPhone: cfg.truemoneyPhone,
     payInfo: cfg.adminNote,
     announcement: cfg.announcement
   });
@@ -693,7 +690,6 @@ async function markVerifiedIfQualified(u, amount, minTopup) {
   return st !== 'pending';
 }
 
-// ---------- เติมเงินผ่านธนาคาร ด้วย Slip2Go API ----------
 function extractSlip2GoAmount(dataObj) {
   if (!dataObj || typeof dataObj !== 'object') return 0;
   const raw =
@@ -721,7 +717,7 @@ function extractSlip2GoRefId(dataObj, fallbackHash) {
 
 function matchReceiverConfig(dataObj, cfg) {
   const d = dataObj?.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
-  const expectedAcc = String(cfg.bankAccount || cfg.truemoneyPhone || '').replace(/[^\d]/g, '');
+  const expectedAcc = String(cfg.bankAccount || '').replace(/[^\d]/g, '');
   const expectedName = String(cfg.accountName || '').trim().toLowerCase();
   if (!expectedAcc && !expectedName) return { ok: true };
 
@@ -916,18 +912,41 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
 // ---------- เติมเงินซองอั่งเปา TrueMoney Wallet ผ่าน Cloudflare Worker ----------
 function parseAngpaoInput(rawInput) {
   const s = String(rawInput || '').trim();
-  const vMatch = s.match(/[?&]v=([A-Za-z0-9_-]{8,120})/i);
+  const vMatch = s.match(/[?&]v=([A-Za-z0-9_-]{6,120})/i);
   if (vMatch && vMatch[1]) {
-    return { voucherCode: vMatch[1], voucherUrl: s };
+    return {
+      voucherCode: vMatch[1],
+      voucherUrl: /^https?:\/\//i.test(s) ? s : `https://gift.truemoney.com/campaign/?v=${vMatch[1]}`
+    };
   }
   const codeOnly = s.replace(/^.*\/redeem\/?/i, '').split(/[?&#]/)[0].trim();
-  if (/^[A-Za-z0-9_-]{8,120}$/.test(codeOnly)) {
+  if (/^[A-Za-z0-9_-]{6,120}$/.test(codeOnly)) {
     return {
       voucherCode: codeOnly,
       voucherUrl: /^https?:\/\//i.test(s) ? s : `https://gift.truemoney.com/campaign/?v=${codeOnly}`
     };
   }
   return null;
+}
+
+function parseWorkerAmount(workerData) {
+  if (!workerData || typeof workerData !== 'object') return 0;
+  const candidates = [
+    workerData.amount,
+    workerData.data?.amount,
+    workerData.data?.voucher?.amount_baht,
+    workerData.data?.my_ticket?.amount_baht,
+    workerData.voucher?.amount_baht,
+    workerData.my_ticket?.amount_baht,
+    workerData.amount_baht
+  ];
+  for (const raw of candidates) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    const cleaned = String(raw).replace(/,/g, '').trim();
+    const num = Number(cleaned);
+    if (Number.isFinite(num) && num > 0) return exactNum(num);
+  }
+  return 0;
 }
 
 app.post('/api/topup/angpao', auth, h(async (req, res) => {
@@ -960,6 +979,16 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
       return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
     }
 
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+    };
+    if (TMN_WORKER_SECRET) {
+      headers.Authorization = `Bearer ${TMN_WORKER_SECRET}`;
+      headers['X-Worker-Key'] = TMN_WORKER_SECRET;
+    }
+
     let workerData = null;
     try {
       const resp = await axios.post(
@@ -972,18 +1001,23 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
           phone: cfg.truemoneyPhone || undefined
         },
         {
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          timeout: 15000,
+          headers,
+          timeout: 20000,
           validateStatus: () => true
         }
       );
-      workerData = resp.data || {};
+      workerData = resp.data && typeof resp.data === 'object' ? resp.data : { message: String(resp.data || '') };
+
+      const codeUpper = String(workerData.code ?? workerData.statusCode ?? '').toUpperCase();
+      const statusLower = String(workerData.status || '').toLowerCase();
       const isOk =
         resp.status >= 200 &&
         resp.status < 300 &&
         workerData.success !== false &&
-        String(workerData.status || '').toLowerCase() !== 'error' &&
-        String(workerData.status || '').toLowerCase() !== 'failed';
+        statusLower !== 'error' &&
+        statusLower !== 'failed' &&
+        codeUpper !== 'TARGET_ME_NOT_FOUND' &&
+        codeUpper !== 'VOUCHER_NOT_FOUND';
 
       if (!isOk) {
         const msg = workerData.message || workerData.error || 'รับซองอั่งเปาไม่สำเร็จ กรุณาตรวจสอบลิงก์และลองใหม่อีกครั้ง';
@@ -994,13 +1028,7 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
       return res.status(502).json({ success: false, message: 'เชื่อมต่อระบบรับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
     }
 
-    const rawAmt =
-      workerData.amount ??
-      workerData.data?.amount ??
-      workerData.data?.my_ticket?.amount_baht ??
-      workerData.amount_baht ??
-      0;
-    const amount = exactNum(rawAmt);
+    const amount = parseWorkerAmount(workerData);
     if (!(amount > 0 && amount <= 1000000)) {
       return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องจากซองอั่งเปา' });
     }
@@ -1050,7 +1078,6 @@ app.get('/api/topups', auth, h(async (req, res) => {
   res.json({ success: true, topups: await listTopups('tl:' + req.user) });
 }));
 
-// ---------- Reseller / Customer API ----------
 function extractApiKey(req) {
   const hKey = String(req.headers['x-api-key'] || req.headers['x-api-token'] || '').trim();
   if (hKey) return hKey;
@@ -1286,7 +1313,6 @@ app.get('/apiv1/balance', apiKeyAuth, handleGetBalance);
 app.get('/apiv1/products', apiKeyAuth, handleGetProductsV1);
 app.post('/apiv1/order', apiKeyAuth, handleCreateOrderV1);
 
-// ---------- เมนูแอดมิน: เปิดยูส / สมัครยูส ให้ตัวแทน ----------
 app.post('/api/admin/create-user', auth, admin, h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const pw = String(req.body.password || '');
