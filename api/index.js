@@ -1018,8 +1018,8 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
 
     if (rawImage) {
       const cleanBase64 = (rawImage.includes(',') ? rawImage.split(',')[1] : rawImage).replace(/\s+/g, '');
-      if (!cleanBase64 || cleanBase64.length > 5_500_000) {
-        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 4MB)' });
+      if (!cleanBase64 || cleanBase64.length > 4_200_000) {
+        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 3MB)' });
       }
       endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
       payload = {
