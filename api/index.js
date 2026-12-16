@@ -5,7 +5,7 @@ const path = require('path');
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '4.5mb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
 const E = process.env;
@@ -18,8 +18,6 @@ const ADMIN = (E.ADMIN_USER || '').toLowerCase().trim();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 1;
-const DEFAULT_MAX_SLIP_AGE_MINUTES = 60;
-const MAX_SLIP_AGE_MINUTES_LIMIT = 43200; // 30 days
 const TMN_WORKER_URL = (E.TMN_WORKER_URL || '').trim().replace(/\/+$/, '');
 const TMN_WORKER_SECRET = (E.TMN_WORKER_SECRET || '').trim();
 const PRODUCT_CACHE_TTL_MS = 20000;
@@ -72,31 +70,51 @@ function formatMoney(v) {
   return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
 }
 
-function clampSlipAgeMinutes(raw) {
-  const n = Math.floor(Number(raw));
-  if (!Number.isFinite(n) || n < 1) return DEFAULT_MAX_SLIP_AGE_MINUTES;
-  return Math.min(MAX_SLIP_AGE_MINUTES_LIMIT, n);
+function cleanUser(v) {
+  return String(v || '').toLowerCase().trim();
 }
 
-const cleanUser = v => String(v || '').toLowerCase().trim();
+function normalizeIp(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const first = s.split(',')[0].trim();
+  return first.replace(/^::ffff:/i, '').trim();
+}
 
-// Vercel-aware client IP extraction
+// Item 4: Prefer Vercel-specific trusted IP headers when available, with safe fallback
 function getClientIp(req) {
-  const vercelXff = String(req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim();
-  if (vercelXff) return vercelXff.replace(/^::ffff:/i, '').trim();
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  if (xff) return xff.replace(/^::ffff:/i, '').trim();
-  const realIp = String(req.headers['x-real-ip'] || '').trim();
-  if (realIp) return realIp.replace(/^::ffff:/i, '').trim();
-  const raw = req.socket?.remoteAddress || '';
-  return String(raw).replace(/^::ffff:/i, '').trim();
+  const vercelForwarded = normalizeIp(req.headers['x-vercel-forwarded-for']);
+  if (vercelForwarded) return vercelForwarded;
+
+  const vercelRealIp = normalizeIp(req.headers['x-real-ip']);
+  if (vercelRealIp) return vercelRealIp;
+
+  const xff = normalizeIp(req.headers['x-forwarded-for']);
+  if (xff) return xff;
+
+  return normalizeIp(req.socket?.remoteAddress || '');
 }
 
 function parseIpList(raw) {
   return String(raw || '')
     .split(/[\s,;\n]+/)
-    .map(s => s.trim().replace(/^::ffff:/i, ''))
+    .map(s => normalizeIp(s))
     .filter(Boolean);
+}
+
+// Item 3: Hash API keys before storing or looking up in Redis
+function hashApiKey(rawKey) {
+  return crypto
+    .createHmac('sha256', SECRET || 'nexus-apikey-fallback-salt')
+    .update(String(rawKey || '').trim())
+    .digest('hex');
+}
+
+function maskApiKeyValue(k) {
+  const s = String(k || '').trim();
+  if (!s) return 'nxs_••••••••';
+  if (s.length <= 12) return s.slice(0, 4) + '••••';
+  return s.slice(0, 8) + '••••••••' + s.slice(-4);
 }
 
 async function checkRateLimit(bucketKey, maxHits, windowSec = 60) {
@@ -105,7 +123,15 @@ async function checkRateLimit(bucketKey, maxHits, windowSec = 60) {
   return { count: Number(n) || 1, limited: (Number(n) || 1) > maxHits };
 }
 
-// Atomic balance helpers using Upstash/Redis INCRBYFLOAT + precision normalization
+function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
+  const cost = Math.max(0, exactNum(costPrice));
+  const val = exactNum(value);
+  if (type === 'percent') {
+    return Math.max(0, exactNum(cost * (1 + val / 100)));
+  }
+  return Math.max(0, exactNum(cost + val));
+}
+
 async function atomicAddBalance(u, delta) {
   const clean = cleanUser(u);
   const d = exactNum(delta);
@@ -127,7 +153,6 @@ async function atomicAddBalance(u, delta) {
   return normalized;
 }
 
-// Atomically deducts `amount` only if balance >= amount
 async function atomicDeductIfSufficient(u, amount) {
   const clean = cleanUser(u);
   const cost = exactNum(amount);
@@ -155,7 +180,6 @@ async function atomicDeductIfSufficient(u, amount) {
   return { ok: true, balance: afterDeduct, deducted: cost };
 }
 
-// Asynchronous password hashing (scrypt)
 function hashPwAsync(pw, salt) {
   return new Promise((resolve, reject) => {
     crypto.scrypt(String(pw), String(salt), 32, (err, derivedKey) => {
@@ -235,13 +259,11 @@ const admin = (req, res, next) =>
     ? next()
     : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
 
-function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
-  const cost = Math.max(0, exactNum(costPrice));
-  const val = exactNum(value);
-  if (type === 'percent') {
-    return Math.max(0, exactNum(cost * (1 + val / 100)));
+function resolveTierMarginConfig(cfg, tier = 'normal') {
+  if (tier === 'vip') {
+    return { type: cfg.vipMarginType, value: cfg.vipMargin };
   }
-  return Math.max(0, exactNum(cost + val));
+  return { type: cfg.normalMarginType, value: cfg.normalMargin };
 }
 
 async function getUserTier(u) {
@@ -267,26 +289,16 @@ async function getStoreSettings() {
     if (raw) saved = JSON.parse(raw);
   } catch {}
 
-  const slipProvider = String(saved.slipProvider || 'slip2go').trim().toLowerCase() === 'slip2go' ? 'slip2go' : 'slip2go';
   const slip2goApiUrl = String(saved.slip2goApiUrl ?? envSlipUrl ?? 'https://connect.slip2go.com').trim().replace(/\/+$/, '');
   const slip2goSecretKey = String(saved.slip2goSecretKey ?? envSlipSecret ?? '').trim();
-
-  const bankName = String(saved.bankName ?? '').trim().slice(0, 120);
+  const bankName = String(saved.bankName ?? '').trim().slice(0, 100);
   const bankAccount = String(saved.bankAccount ?? '').trim().slice(0, 80);
-  const accountName = String(saved.accountName ?? '').trim().slice(0, 140);
+  const accountName = String(saved.accountName ?? '').trim().slice(0, 120);
   const truemoneyPhone = String(saved.truemoneyPhone ?? E.TRUEMONEY_PHONE ?? '').trim().slice(0, 20);
   const adminNote = String(saved.adminNote ?? envAdminNote ?? '').trim().slice(0, 500);
 
-  const hasBankConfig = Boolean(bankName || bankAccount || accountName);
-  const bankEnabled = saved.bankEnabled !== undefined ? Boolean(saved.bankEnabled) : hasBankConfig;
-  const slipAutoEnabled = saved.slipAutoEnabled !== undefined ? Boolean(saved.slipAutoEnabled) : Boolean(slip2goSecretKey);
-
   const rawMin = Number(saved.minTopup);
   const minTopup = Number.isFinite(rawMin) && rawMin >= 0 && rawMin <= 100000 ? exactNum(rawMin) : DEFAULT_MIN_TOPUP;
-
-  const maxSlipAgeMinutes = saved.maxSlipAgeMinutes !== undefined
-    ? clampSlipAgeMinutes(saved.maxSlipAgeMinutes)
-    : DEFAULT_MAX_SLIP_AGE_MINUTES;
 
   const normalMarginType = saved.resellerMarginType === 'percent'
     ? 'percent'
@@ -305,12 +317,8 @@ async function getStoreSettings() {
     : [];
 
   const announcement = String(saved.announcement ?? '').trim().slice(0, 240);
-  const slipEnabled = Boolean(slipAutoEnabled && slip2goSecretKey);
 
   return {
-    bankEnabled,
-    slipAutoEnabled,
-    slipProvider,
     slip2goApiUrl,
     slip2goSecretKey,
     hasSlip2goSecret: Boolean(slip2goSecretKey),
@@ -320,7 +328,6 @@ async function getStoreSettings() {
     truemoneyPhone,
     adminNote,
     minTopup,
-    maxSlipAgeMinutes,
     normalMarginType,
     normalMargin,
     resellerMarginType: normalMarginType,
@@ -331,7 +338,7 @@ async function getStoreSettings() {
     vipMargin,
     disabledProductIds,
     announcement,
-    slipEnabled,
+    slipEnabled: Boolean(slip2goSecretKey),
     updatedAt: saved.updatedAt || null,
     updatedBy: saved.updatedBy || null
   };
@@ -389,8 +396,7 @@ app.get('/api/public-info', h(async (req, res) => {
     registrationOpen: false,
     contactMessage: 'ระบบแผงตัวแทนจำหน่าย ปิดรับสมัครอัตโนมัติ กรุณาติดต่อผู้ดูแลระบบเพื่อเปิดยูส / เปิดแผง',
     announcement: cfg.announcement,
-    minTopup: cfg.minTopup,
-    maxSlipAgeMinutes: cfg.maxSlipAgeMinutes
+    minTopup: cfg.minTopup
   });
 }));
 
@@ -477,14 +483,10 @@ app.get('/api/me', auth, h(async (req, res) => {
     username: req.user,
     ...access,
     admin: req.user === ADMIN,
-    bankEnabled: cfg.bankEnabled,
-    slipAutoEnabled: cfg.slipAutoEnabled,
     slipEnabled: cfg.slipEnabled,
     bankName: cfg.bankName,
     bankAccount: cfg.bankAccount,
     accountName: cfg.accountName,
-    minTopup: cfg.minTopup,
-    maxSlipAgeMinutes: cfg.maxSlipAgeMinutes,
     payInfo: cfg.adminNote,
     announcement: cfg.announcement
   });
@@ -598,13 +600,6 @@ async function getRawSupplierGrouped(forceRefresh = false) {
     expiresAt: now + PRODUCT_CACHE_TTL_MS
   };
   return list;
-}
-
-function resolveTierMarginConfig(cfg, tier = 'normal') {
-  if (tier === 'vip') {
-    return { type: cfg.vipMarginType, value: cfg.vipMargin };
-  }
-  return { type: cfg.normalMarginType, value: cfg.normalMargin };
 }
 
 async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal') {
@@ -902,52 +897,6 @@ function extractSlip2GoRefId(dataObj) {
   return String(ref || '').trim();
 }
 
-function parseSlipTimestampMs(dataObj) {
-  const d = dataObj?.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
-  const raw =
-    d?.dateTime ||
-    d?.transDate ||
-    d?.transactionDate ||
-    d?.timestamp ||
-    d?.date ||
-    '';
-  if (!raw) return null;
-  if (typeof raw === 'number' && Number.isFinite(raw)) {
-    return raw < 1e12 ? raw * 1000 : raw;
-  }
-  const str = String(raw).trim();
-  if (/^\d{10,13}$/.test(str)) {
-    const n = Number(str);
-    return str.length === 10 ? n * 1000 : n;
-  }
-  // Handle Thai/ISO timestamps like "2026-12-17T01:15:00+07:00" or "2026-12-17 01:15:00"
-  const normalized = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?$/.test(str)
-    ? str.replace(' ', 'T') + '+07:00'
-    : str;
-  const parsed = Date.parse(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function checkSlipAge(dataObj, maxAgeMinutes) {
-  const limitMin = clampSlipAgeMinutes(maxAgeMinutes);
-  const slipTs = parseSlipTimestampMs(dataObj);
-  if (!slipTs) {
-    return { ok: true, ageMinutes: null };
-  }
-  const ageMs = Date.now() - slipTs;
-  if (ageMs < -5 * 60 * 1000) {
-    return { ok: false, reason: 'เวลาบนสลิปไม่ถูกต้อง (เป็นเวลาในอนาคต)' };
-  }
-  const ageMinutes = ageMs / 60000;
-  if (ageMinutes > limitMin) {
-    return {
-      ok: false,
-      reason: `สลิปนี้โอนมานานเกินกำหนด (${Math.floor(ageMinutes)} นาที เกินขีดจำกัด ${limitMin} นาที)`
-    };
-  }
-  return { ok: true, ageMinutes };
-}
-
 function matchReceiverConfig(dataObj, cfg) {
   const expectedAcc = String(cfg.bankAccount || '').replace(/[^\d]/g, '');
   const expectedName = String(cfg.accountName || '').trim().toLowerCase();
@@ -1007,17 +956,10 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const minTopup = cfg.minTopup;
 
-  if (!cfg.bankEnabled) {
+  if (!cfg.slip2goSecretKey) {
     return res.status(400).json({
       success: false,
-      message: 'ระบบเติมเงินผ่านบัญชีธนาคารปิดใช้งานชั่วคราว'
-    });
-  }
-
-  if (!cfg.slipAutoEnabled || !cfg.slip2goSecretKey) {
-    return res.status(400).json({
-      success: false,
-      message: 'ระบบตรวจสลิปอัตโนมัติยังไม่ได้เปิดใช้งานหรือยังไม่ได้ตั้งค่า Secret Key'
+      message: 'ยังไม่ได้ตั้งค่า Slip2Go Secret Key ในเมนูผู้ดูแลระบบ'
     });
   }
 
@@ -1061,8 +1003,9 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
 
     if (rawImage) {
       const cleanBase64 = rawImage.includes(',') ? rawImage.split(',')[1] : rawImage;
-      if (!cleanBase64 || cleanBase64.length > 7_500_000) {
-        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปไม่ถูกต้องหรือมีขนาดใหญ่เกินไป' });
+      // Item 1: Keep raw base64 payload within Vercel's 4.5MB body budget (~3.4MB raw image)
+      if (!cleanBase64 || cleanBase64.length > 4_400_000) {
+        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 4.5MB)' });
       }
       endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
       payload = {
@@ -1123,11 +1066,6 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     const recvCheck = matchReceiverConfig(slipRespData, cfg);
     if (!recvCheck.ok) {
       return res.status(400).json({ success: false, message: recvCheck.reason });
-    }
-
-    const ageCheck = checkSlipAge(slipRespData, cfg.maxSlipAgeMinutes);
-    if (!ageCheck.ok) {
-      return res.status(400).json({ success: false, message: ageCheck.reason });
     }
 
     const amount = extractSlip2GoAmount(slipRespData);
@@ -1341,7 +1279,6 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
     }
 
     const balance = await atomicAddBalance(u, amount);
-
     const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
     const t = {
       id: crypto.randomUUID(),
@@ -1376,20 +1313,6 @@ app.get('/api/topups', auth, h(async (req, res) => {
   res.json({ success: true, topups: await listTopups('tl:' + req.user) });
 }));
 
-function hashApiKey(rawKey) {
-  return crypto
-    .createHmac('sha256', SECRET || 'nexus-api-key-pepper')
-    .update(String(rawKey || '').trim())
-    .digest('hex');
-}
-
-function maskApiKey(rawOrPrefix, last4 = '') {
-  const s = String(rawOrPrefix || '').trim();
-  if (last4) return `nxs_••••••••••••${String(last4).slice(-4)}`;
-  if (s.length <= 8) return 'nxs_••••••••';
-  return `${s.slice(0, 4)}••••••••••••${s.slice(-4)}`;
-}
-
 function extractApiKey(req) {
   const hKey = String(req.headers['x-api-key'] || req.headers['x-api-token'] || '').trim();
   if (hKey) return hKey;
@@ -1398,18 +1321,14 @@ function extractApiKey(req) {
   return '';
 }
 
-function parseApiKeyRecord(rawVal, fallbackId = '') {
+function parseApiKeyRecord(rawVal, fallbackHash = '') {
   if (!rawVal) return null;
   try {
     const obj = JSON.parse(rawVal);
     if (obj && typeof obj === 'object' && obj.user) {
-      const id = String(obj.id || obj.keyHash || fallbackId || '').trim();
-      const last4 = String(obj.last4 || (typeof obj.key === 'string' ? obj.key.slice(-4) : '') || '').trim();
       return {
-        id,
-        keyHash: String(obj.keyHash || id || '').trim(),
-        maskedKey: String(obj.maskedKey || maskApiKey(obj.key || '', last4)),
-        last4,
+        keyHash: obj.keyHash || fallbackHash,
+        maskedKey: obj.maskedKey || maskApiKeyValue(obj.key || ''),
         user: cleanUser(obj.user),
         name: String(obj.name || 'คีย์ API'),
         allowedIps: Array.isArray(obj.allowedIps) ? obj.allowedIps : [],
@@ -1418,60 +1337,34 @@ function parseApiKeyRecord(rawVal, fallbackId = '') {
       };
     }
   } catch {}
-  return null;
+  return {
+    keyHash: fallbackHash,
+    maskedKey: 'nxs_••••••••',
+    user: cleanUser(rawVal),
+    name: 'คีย์ API',
+    allowedIps: [],
+    createdAt: Date.now(),
+    lastUsedAt: null
+  };
 }
 
+// Item 3: Lookup API key by HMAC hash + enforce rate limit on /api/v1/*
 const apiKeyAuth = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    const ip = getClientIp(req) || 'unknown';
-    const ipRl = await checkRateLimit('rl:apiv1:ip:' + ip, 120, 60);
-    if (ipRl.limited) {
-      return res.status(429).json({ success: false, message: 'เรียกใช้ API ถี่เกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
-    }
-
     const key = extractApiKey(req);
     if (!key) return res.status(401).json({ success: false, message: 'กรุณาระบุ API Key' });
 
-    const keyRl = await checkRateLimit('rl:apiv1:key:' + hashApiKey(key).slice(0, 24), 90, 60);
-    if (keyRl.limited) {
-      return res.status(429).json({ success: false, message: 'คีย์ API นี้ถูกเรียกใช้งานเกินกำหนดต่อนาที' });
+    const keyHash = hashApiKey(key);
+    const ip = getClientIp(req) || 'unknown';
+    const rl = await checkRateLimit(`rl:apiv1:${keyHash}:${ip}`, 90, 60);
+    if (rl.limited) {
+      return res.status(429).json({ success: false, message: 'เรียกใช้งาน API บ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
     }
 
-    // Support hashed lookup first, with legacy plain-key fallback that migrates automatically
-    const hashed = hashApiKey(key);
-    let storageKey = 'apikeyh:' + hashed;
-    let rawRec = await db('GET', storageKey);
-    let rec = parseApiKeyRecord(rawRec, hashed);
-
-    if (!rec) {
-      const legacyRaw = await db('GET', 'apikey:' + key);
-      if (legacyRaw) {
-        const parsedLegacy = parseApiKeyRecord(legacyRaw, hashed);
-        const userName = parsedLegacy?.user || cleanUser(legacyRaw);
-        if (userName) {
-          rec = {
-            id: hashed,
-            keyHash: hashed,
-            maskedKey: maskApiKey(key, key.slice(-4)),
-            last4: key.slice(-4),
-            user: userName,
-            name: parsedLegacy?.name || 'คีย์ API',
-            allowedIps: parsedLegacy?.allowedIps || [],
-            createdAt: parsedLegacy?.createdAt || Date.now(),
-            lastUsedAt: parsedLegacy?.lastUsedAt || null
-          };
-          await db('SET', storageKey, JSON.stringify(rec)).catch(() => {});
-          await db('SADD', 'apikeys:' + userName, hashed).catch(() => {});
-          await db('SREM', 'apikeys:' + userName, key).catch(() => {});
-          await db('DEL', 'apikey:' + key).catch(() => {});
-        }
-      }
-    }
-
-    if (!rec || !rec.user) {
-      return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
-    }
+    const rawRec = await db('GET', 'apikey_h:' + keyHash);
+    const rec = parseApiKeyRecord(rawRec, keyHash);
+    if (!rec || !rec.user) return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
 
     const clientIp = getClientIp(req);
     if (Array.isArray(rec.allowedIps) && rec.allowedIps.length > 0) {
@@ -1493,11 +1386,11 @@ const apiKeyAuth = async (req, res, next) => {
     }
 
     rec.lastUsedAt = Date.now();
-    await db('SET', storageKey, JSON.stringify(rec)).catch(() => {});
+    await db('SET', 'apikey_h:' + keyHash, JSON.stringify(rec)).catch(() => {});
 
     req.user = rec.user;
     req.tier = access.tier;
-    req.apiKeyHash = hashed;
+    req.apiKeyHash = keyHash;
     req.apiKeyMeta = rec;
     req.balance = access.balance;
     next();
@@ -1546,21 +1439,18 @@ function getResellerProducts(rawProducts) {
   });
 }
 
+// Item 3: GET /api/my-api-key returns only masked keys & keyHash id (never plaintext)
 app.get('/api/my-api-key', auth, h(async (req, res) => {
-  const rawIds = await db('SMEMBERS', 'apikeys:' + req.user).catch(() => []);
-  const idList = Array.isArray(rawIds) ? rawIds.map(String).filter(Boolean) : [];
+  const rawHashes = await db('SMEMBERS', 'apikeys_h:' + req.user).catch(() => []);
+  const hashList = Array.isArray(rawHashes) ? rawHashes.map(String).filter(Boolean) : [];
   const items = [];
-  for (const entryId of idList) {
-    const isPlainLegacy = !/^[a-f0-9]{64}$/i.test(entryId);
-    const rawRec = isPlainLegacy
-      ? await db('GET', 'apikey:' + entryId).catch(() => null)
-      : await db('GET', 'apikeyh:' + entryId).catch(() => null);
+  for (const hKey of hashList) {
+    const rawRec = await db('GET', 'apikey_h:' + hKey).catch(() => null);
     if (!rawRec) continue;
-    const rec = parseApiKeyRecord(rawRec, entryId);
-    if (!rec) continue;
+    const rec = parseApiKeyRecord(rawRec, hKey);
     items.push({
-      id: rec.id || entryId,
-      maskedKey: rec.maskedKey || maskApiKey(entryId),
+      id: hKey,
+      maskedKey: rec.maskedKey || 'nxs_••••••••',
       name: rec.name || 'คีย์ API',
       allowedIps: rec.allowedIps || [],
       createdAt: rec.createdAt || Date.now(),
@@ -1594,7 +1484,7 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
       message: `กรุณาเติมเงินขั้นต่ำ ${formatMoney(access.minTopup)} บาทก่อนสร้าง API Key`
     });
   }
-  const existing = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
+  const existing = await db('SMEMBERS', 'apikeys_h:' + u).catch(() => []);
   const count = Array.isArray(existing) ? existing.length : 0;
   if (count >= MAX_API_KEYS_PER_USER) {
     return res.status(400).json({ success: false, message: `สร้างครบ ${MAX_API_KEYS_PER_USER} คีย์แล้ว` });
@@ -1602,22 +1492,20 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
 
   const newKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
   const keyHash = hashApiKey(newKey);
-  const last4 = newKey.slice(-4);
-  const maskedKey = maskApiKey(newKey, last4);
+  const maskedKey = maskApiKeyValue(newKey);
   const now = Date.now();
   const rec = {
-    id: keyHash,
     keyHash,
     maskedKey,
-    last4,
     user: u,
     name: keyName,
     allowedIps,
     createdAt: now,
     lastUsedAt: null
   };
-  await db('SET', 'apikeyh:' + keyHash, JSON.stringify(rec));
-  await db('SADD', 'apikeys:' + u, keyHash);
+  await db('SET', 'apikey_h:' + keyHash, JSON.stringify(rec));
+  await db('SADD', 'apikeys_h:' + u, keyHash);
+  // Return plaintext key once upon creation so the user can copy it immediately
   res.json({
     success: true,
     apiKey: newKey,
@@ -1633,35 +1521,31 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
 }));
 
 app.delete('/api/my-api-key', auth, h(async (req, res) => {
-  const targetId = String(req.body?.id || req.body?.apiKey || req.query?.id || req.query?.apiKey || '').trim();
-  if (!targetId) {
-    return res.status(400).json({ success: false, message: 'กรุณาระบุคีย์ API ที่ต้องการยกเลิก' });
+  const rawInput = String(req.body?.apiKey || req.query?.apiKey || req.body?.id || req.query?.id || '').trim();
+  if (!rawInput) {
+    return res.status(400).json({ success: false, message: 'กรุณาระบุ API Key ที่ต้องการยกเลิก' });
   }
+  const candidateHashes = /^[a-f0-9]{64}$/i.test(rawInput)
+    ? [rawInput.toLowerCase(), hashApiKey(rawInput)]
+    : [hashApiKey(rawInput)];
 
-  const candidateHash = /^[a-f0-9]{64}$/i.test(targetId) ? targetId.toLowerCase() : hashApiKey(targetId);
-  const hashStorageKey = 'apikeyh:' + candidateHash;
-  const rawHashRec = await db('GET', hashStorageKey).catch(() => null);
-  const rec = parseApiKeyRecord(rawHashRec, candidateHash);
-
-  if (rec && rec.user === req.user) {
-    await db('DEL', hashStorageKey).catch(() => {});
-    await db('SREM', 'apikeys:' + req.user, candidateHash).catch(() => {});
-    return res.json({ success: true, message: 'ยกเลิก API Key เรียบร้อยแล้ว' });
-  }
-
-  // Legacy plain key removal fallback
-  const legacyRaw = await db('GET', 'apikey:' + targetId).catch(() => null);
-  if (legacyRaw) {
-    const parsedLegacy = parseApiKeyRecord(legacyRaw, targetId);
-    const owner = parsedLegacy?.user || cleanUser(legacyRaw);
-    if (owner === req.user) {
-      await db('DEL', 'apikey:' + targetId).catch(() => {});
-      await db('SREM', 'apikeys:' + req.user, targetId).catch(() => {});
-      return res.json({ success: true, message: 'ยกเลิก API Key เรียบร้อยแล้ว' });
+  let matchedHash = '';
+  for (const hKey of candidateHashes) {
+    const rawRec = await db('GET', 'apikey_h:' + hKey).catch(() => null);
+    const rec = parseApiKeyRecord(rawRec, hKey);
+    if (rec && rec.user === req.user) {
+      matchedHash = hKey;
+      break;
     }
   }
 
-  return res.status(404).json({ success: false, message: 'ไม่พบ API Key นี้ในบัญชีของคุณ' });
+  if (!matchedHash) {
+    return res.status(404).json({ success: false, message: 'ไม่พบ API Key นี้ในบัญชีของคุณ' });
+  }
+
+  await db('DEL', 'apikey_h:' + matchedHash).catch(() => {});
+  await db('SREM', 'apikeys_h:' + req.user, matchedHash).catch(() => {});
+  res.json({ success: true, message: 'ยกเลิก API Key เรียบร้อยแล้ว' });
 }));
 
 const handleGetBalance = h(async (req, res) => {
@@ -1744,54 +1628,36 @@ app.post('/api/admin/create-user', auth, admin, h(async (req, res) => {
   });
 }));
 
-function serializeAdminSettings(cfg) {
-  return {
-    bankEnabled: cfg.bankEnabled,
-    slipAutoEnabled: cfg.slipAutoEnabled,
-    slipProvider: cfg.slipProvider,
-    slip2goApiUrl: cfg.slip2goApiUrl,
-    hasSlip2goSecret: cfg.hasSlip2goSecret,
-    bankName: cfg.bankName,
-    bankAccount: cfg.bankAccount,
-    accountName: cfg.accountName,
-    truemoneyPhone: cfg.truemoneyPhone,
-    adminNote: cfg.adminNote,
-    minTopup: cfg.minTopup,
-    maxSlipAgeMinutes: cfg.maxSlipAgeMinutes,
-    normalMarginType: cfg.normalMarginType,
-    normalMargin: cfg.normalMargin,
-    resellerMarginType: cfg.resellerMarginType,
-    resellerMargin: cfg.resellerMargin,
-    vipMarginType: cfg.vipMarginType,
-    vipMargin: cfg.vipMargin,
-    disabledProductIds: cfg.disabledProductIds,
-    announcement: cfg.announcement,
-    slipEnabled: cfg.slipEnabled,
-    updatedAt: cfg.updatedAt,
-    updatedBy: cfg.updatedBy
-  };
-}
-
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
     success: true,
-    settings: serializeAdminSettings(cfg)
+    settings: {
+      slip2goApiUrl: cfg.slip2goApiUrl,
+      hasSlip2goSecret: cfg.hasSlip2goSecret,
+      bankName: cfg.bankName,
+      bankAccount: cfg.bankAccount,
+      accountName: cfg.accountName,
+      truemoneyPhone: cfg.truemoneyPhone,
+      adminNote: cfg.adminNote,
+      minTopup: cfg.minTopup,
+      normalMarginType: cfg.normalMarginType,
+      normalMargin: cfg.normalMargin,
+      resellerMarginType: cfg.resellerMarginType,
+      resellerMargin: cfg.resellerMargin,
+      vipMarginType: cfg.vipMarginType,
+      vipMargin: cfg.vipMargin,
+      disabledProductIds: cfg.disabledProductIds,
+      announcement: cfg.announcement,
+      slipEnabled: cfg.slipEnabled,
+      updatedAt: cfg.updatedAt,
+      updatedBy: cfg.updatedBy
+    }
   });
 }));
 
 app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   const currentCfg = await getStoreSettings();
-
-  const bankEnabled = req.body.bankEnabled !== undefined
-    ? Boolean(req.body.bankEnabled)
-    : currentCfg.bankEnabled;
-
-  const slipAutoEnabled = req.body.slipAutoEnabled !== undefined
-    ? Boolean(req.body.slipAutoEnabled)
-    : currentCfg.slipAutoEnabled;
-
-  const slipProvider = 'slip2go';
 
   const rawSlipUrl = req.body.slip2goApiUrl !== undefined
     ? String(req.body.slip2goApiUrl || '').trim().replace(/\/+$/, '').slice(0, 300)
@@ -1801,13 +1667,13 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   const rawSlipSecret = incomingSecret ? incomingSecret : currentCfg.slip2goSecretKey;
 
   const bankName = req.body.bankName !== undefined
-    ? String(req.body.bankName || '').trim().slice(0, 120)
+    ? String(req.body.bankName || '').trim().slice(0, 100)
     : currentCfg.bankName;
   const bankAccount = req.body.bankAccount !== undefined
     ? String(req.body.bankAccount || '').trim().slice(0, 80)
     : currentCfg.bankAccount;
   const accountName = req.body.accountName !== undefined
-    ? String(req.body.accountName || '').trim().slice(0, 140)
+    ? String(req.body.accountName || '').trim().slice(0, 120)
     : currentCfg.accountName;
   const truemoneyPhone = req.body.truemoneyPhone !== undefined
     ? String(req.body.truemoneyPhone || '').trim().slice(0, 20)
@@ -1821,10 +1687,6 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     : currentCfg.announcement;
 
   const rawMinTopup = req.body.minTopup !== undefined ? exactNum(req.body.minTopup) : currentCfg.minTopup;
-
-  const rawMaxSlipAge = req.body.maxSlipAgeMinutes !== undefined
-    ? Number(req.body.maxSlipAgeMinutes)
-    : currentCfg.maxSlipAgeMinutes;
 
   const rawNormalType = req.body.resellerMarginType ?? req.body.normalMarginType ?? req.body.shopMarginType;
   const normalMarginType = rawNormalType !== undefined
@@ -1849,21 +1711,12 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   if (!Number.isFinite(rawMinTopup) || rawMinTopup < 0 || rawMinTopup > 100000) {
     return res.status(400).json({ success: false, message: 'ยอดเติมขั้นต่ำต้องอยู่ระหว่าง 0 ถึง 100,000 บาท' });
   }
-  if (!Number.isFinite(rawMaxSlipAge) || rawMaxSlipAge < 1 || rawMaxSlipAge > MAX_SLIP_AGE_MINUTES_LIMIT) {
-    return res.status(400).json({
-      success: false,
-      message: `ระยะเวลารับสลิปต้องอยู่ระหว่าง 1 ถึง ${MAX_SLIP_AGE_MINUTES_LIMIT.toLocaleString('en-US')} นาที (30 วัน)`
-    });
-  }
   const marginNums = [normalMargin, vipMargin];
   if (marginNums.some(n => !Number.isFinite(n) || n < -90 || n > 100000)) {
     return res.status(400).json({ success: false, message: 'ค่าบวกกำไรต้องอยู่ในช่วงที่เหมาะสม' });
   }
 
   const nextCfg = {
-    bankEnabled,
-    slipAutoEnabled,
-    slipProvider,
     slip2goApiUrl: rawSlipUrl || 'https://connect.slip2go.com',
     slip2goSecretKey: rawSlipSecret,
     bankName,
@@ -1873,7 +1726,6 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     adminNote: rawAdminNote,
     announcement,
     minTopup: rawMinTopup,
-    maxSlipAgeMinutes: Math.floor(rawMaxSlipAge),
     normalMarginType,
     normalMargin,
     resellerMarginType: normalMarginType,
@@ -1892,7 +1744,27 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
 
   res.json({
     success: true,
-    settings: serializeAdminSettings(current)
+    settings: {
+      slip2goApiUrl: current.slip2goApiUrl,
+      hasSlip2goSecret: current.hasSlip2goSecret,
+      bankName: current.bankName,
+      bankAccount: current.bankAccount,
+      accountName: current.accountName,
+      truemoneyPhone: current.truemoneyPhone,
+      adminNote: current.adminNote,
+      announcement: current.announcement,
+      minTopup: current.minTopup,
+      normalMarginType: current.normalMarginType,
+      normalMargin: current.normalMargin,
+      resellerMarginType: current.resellerMarginType,
+      resellerMargin: current.resellerMargin,
+      vipMarginType: current.vipMarginType,
+      vipMargin: current.vipMargin,
+      disabledProductIds: current.disabledProductIds,
+      slipEnabled: current.slipEnabled,
+      updatedAt: current.updatedAt,
+      updatedBy: current.updatedBy
+    }
   });
 }));
 
@@ -1957,17 +1829,12 @@ app.post('/api/admin/clear-tokens', auth, admin, h(async (req, res) => {
   if (!targetUser) {
     return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อผู้ใช้' });
   }
-  const keys = await db('SMEMBERS', 'apikeys:' + targetUser).catch(() => []);
-  const list = Array.isArray(keys) ? keys.map(String).filter(Boolean) : [];
-  for (const k of list) {
-    const isPlainLegacy = !/^[a-f0-9]{64}$/i.test(k);
-    if (isPlainLegacy) {
-      await db('DEL', 'apikey:' + k).catch(() => {});
-    } else {
-      await db('DEL', 'apikeyh:' + k).catch(() => {});
-    }
+  const hashes = await db('SMEMBERS', 'apikeys_h:' + targetUser).catch(() => []);
+  const list = Array.isArray(hashes) ? hashes.map(String).filter(Boolean) : [];
+  for (const hKey of list) {
+    await db('DEL', 'apikey_h:' + hKey).catch(() => {});
   }
-  await db('DEL', 'apikeys:' + targetUser).catch(() => {});
+  await db('DEL', 'apikeys_h:' + targetUser).catch(() => {});
   res.json({ success: true, username: targetUser, clearedCount: list.length });
 }));
 
@@ -1984,7 +1851,7 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
     if (!rawUser && u !== ADMIN) continue;
     const bal = exactNum(await db('GET', 'bal:' + u).catch(() => 0));
     const verifyState = await db('GET', 'reg_verify:' + u).catch(() => null);
-    const keyMembers = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
+    const keyMembers = await db('SMEMBERS', 'apikeys_h:' + u).catch(() => []);
     const tier = await getUserTier(u);
     totalBalance = exactNum(totalBalance + bal);
     users.push({
