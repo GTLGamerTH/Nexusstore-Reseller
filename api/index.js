@@ -18,7 +18,7 @@ const ADMIN = (E.ADMIN_USER || '').toLowerCase().trim();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 1;
-const TMN_WORKER_URL = (E.TMN_WORKER_URL || 'https://tmn-redeem.sxnporcaex.workers.dev').trim().replace(/\/+$/, '');
+const TMN_WORKER_URL = (E.TMN_WORKER_URL || '').trim().replace(/\/+$/, '');
 const TMN_WORKER_SECRET = (E.TMN_WORKER_SECRET || '').trim();
 const PRODUCT_CACHE_TTL_MS = 20000;
 const MAX_API_KEYS_PER_USER = 5;
@@ -70,46 +70,9 @@ function formatMoney(v) {
   return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
 }
 
-const sign = s => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
-const makeToken = u => {
-  const p = Buffer.from(JSON.stringify({ u, exp: Date.now() + 7 * 864e5 })).toString('base64url');
-  return p + '.' + sign(p);
-};
-
-const auth = (req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store');
-  try {
-    const authHeader = String(req.headers.authorization || '');
-    if (!authHeader.startsWith('Bearer ')) throw 0;
-    const [p, s] = authHeader.slice(7).trim().split('.');
-    if (!SECRET || !p || !s) throw 0;
-    const expSig = sign(p);
-    const a = Buffer.from(s);
-    const b = Buffer.from(expSig);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw 0;
-    const d = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
-    if (!d?.u || typeof d.exp !== 'number' || d.exp < Date.now()) throw 0;
-    req.user = String(d.u).toLowerCase().trim();
-    next();
-  } catch {
-    res.status(401).json({ success: false, needAuth: true, message: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
-  }
-};
-
-const admin = (req, res, next) =>
-  ADMIN && req.user === ADMIN
-    ? next()
-    : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
-
-const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
-const verifyPw = (pw, salt, storedHash) => {
-  if (!salt || !storedHash) return false;
-  const computed = Buffer.from(hashPw(String(pw), salt), 'hex');
-  const expected = Buffer.from(String(storedHash), 'hex');
-  if (computed.length !== expected.length) return false;
-  return crypto.timingSafeEqual(computed, expected);
-};
-const cleanUser = v => String(v || '').toLowerCase().trim();
+function cleanUser(v) {
+  return String(v || '').toLowerCase().trim();
+}
 
 function getClientIp(req) {
   const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -133,6 +96,136 @@ function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
   }
   return Math.max(0, exactNum(cost + val));
 }
+
+function hashPwAsync(pw, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(String(pw), String(salt), 32, (err, derivedKey) => {
+      if (err) return reject(err);
+      resolve(derivedKey.toString('hex'));
+    });
+  });
+}
+
+async function verifyPwAsync(pw, salt, storedHash) {
+  if (!salt || !storedHash) return false;
+  const computedHex = await hashPwAsync(String(pw), salt);
+  const computed = Buffer.from(computedHex, 'hex');
+  const expected = Buffer.from(String(storedHash), 'hex');
+  if (computed.length !== expected.length) return false;
+  return crypto.timingSafeEqual(computed, expected);
+}
+
+async function getBalanceAtomic(u) {
+  const clean = cleanUser(u);
+  const raw = await db('GET', 'bal:' + clean);
+  return exactNum(raw);
+}
+
+async function addBalanceAtomic(u, delta) {
+  const clean = cleanUser(u);
+  const d = exactNum(delta);
+  if (d === 0) return getBalanceAtomic(clean);
+  const res = await db('INCRBYFLOAT', 'bal:' + clean, String(d));
+  return exactNum(res);
+}
+
+async function deductBalanceAtomic(u, amount) {
+  const clean = cleanUser(u);
+  const amt = exactNum(amount);
+  if (!(amt > 0)) {
+    return { ok: true, balance: await getBalanceAtomic(clean) };
+  }
+  const lockKey = 'ballock:' + clean;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 10);
+    if (acquired) {
+      try {
+        const cur = await getBalanceAtomic(clean);
+        if (cur < amt) {
+          return { ok: false, balance: cur };
+        }
+        const after = exactNum(await db('INCRBYFLOAT', 'bal:' + clean, String(-amt)));
+        if (after < 0) {
+          await db('INCRBYFLOAT', 'bal:' + clean, String(amt)).catch(() => {});
+          return { ok: false, balance: await getBalanceAtomic(clean) };
+        }
+        return { ok: true, balance: after };
+      } finally {
+        await db('DEL', lockKey).catch(() => {});
+      }
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+  throw new Error('balance lock timeout');
+}
+
+async function setBalanceAtomic(u, targetAmount) {
+  const clean = cleanUser(u);
+  const nextVal = Math.max(0, exactNum(targetAmount));
+  const lockKey = 'ballock:' + clean;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 10);
+    if (acquired) {
+      try {
+        const cur = await getBalanceAtomic(clean);
+        const diff = exactNum(nextVal - cur);
+        if (diff !== 0) {
+          await db('INCRBYFLOAT', 'bal:' + clean, String(diff));
+        }
+        return await getBalanceAtomic(clean);
+      } finally {
+        await db('DEL', lockKey).catch(() => {});
+      }
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+  throw new Error('balance set lock timeout');
+}
+
+const sign = s => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
+const makeToken = (u, pwVer = 0) => {
+  const p = Buffer.from(JSON.stringify({ u, v: Number(pwVer) || 0, exp: Date.now() + 7 * 864e5 })).toString('base64url');
+  return p + '.' + sign(p);
+};
+
+async function getUserPwVersion(u) {
+  const raw = await db('GET', 'user:' + cleanUser(u));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Number(parsed.pwVersion || 0);
+  } catch {
+    return 0;
+  }
+}
+
+const auth = async (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const authHeader = String(req.headers.authorization || '');
+    if (!authHeader.startsWith('Bearer ')) throw 0;
+    const [p, s] = authHeader.slice(7).trim().split('.');
+    if (!SECRET || !p || !s) throw 0;
+    const expSig = sign(p);
+    const a = Buffer.from(s);
+    const b = Buffer.from(expSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw 0;
+    const d = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
+    if (!d?.u || typeof d.exp !== 'number' || d.exp < Date.now()) throw 0;
+    const clean = cleanUser(d.u);
+    const currentVer = await getUserPwVersion(clean);
+    if (currentVer === null || (Number(d.v) || 0) !== currentVer) throw 0;
+    req.user = clean;
+    next();
+  } catch {
+    res.status(401).json({ success: false, needAuth: true, message: 'กรุณาเข้าสู่ระบบก่อนใช้งาน' });
+  }
+};
+
+const admin = (req, res, next) =>
+  ADMIN && req.user === ADMIN
+    ? next()
+    : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
 
 async function getUserTier(u) {
   const clean = cleanUser(u);
@@ -185,11 +278,13 @@ async function getStoreSettings() {
     : [];
 
   const announcement = String(saved.announcement ?? '').trim().slice(0, 240);
+  const hasReceiverConfig = Boolean(bankAccount.replace(/[^\d]/g, '') || accountName);
 
   return {
     slip2goApiUrl,
     slip2goSecretKey,
     hasSlip2goSecret: Boolean(slip2goSecretKey),
+    hasReceiverConfig,
     bankName,
     bankAccount,
     accountName,
@@ -206,7 +301,7 @@ async function getStoreSettings() {
     vipMargin,
     disabledProductIds,
     announcement,
-    slipEnabled: Boolean(slip2goSecretKey),
+    slipEnabled: Boolean(slip2goSecretKey && hasReceiverConfig),
     updatedAt: saved.updatedAt || null,
     updatedBy: saved.updatedBy || null
   };
@@ -217,7 +312,7 @@ async function getUserAccess(u, minTopupOverride) {
   const minTopup = Number.isFinite(Number(minTopupOverride))
     ? exactNum(minTopupOverride)
     : (await getStoreSettings()).minTopup;
-  const balance = exactNum(await db('GET', 'bal:' + clean));
+  const balance = await getBalanceAtomic(clean);
   const tier = await getUserTier(clean);
   if (ADMIN && clean === ADMIN) {
     return { balance, tier, unlocked: true, needsVerify: false, minTopup };
@@ -271,14 +366,30 @@ app.get('/api/public-info', h(async (req, res) => {
 app.post('/api/login', h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const pw = String(req.body.password || '');
-  const raw = await db('GET', 'user:' + u);
+  const ip = getClientIp(req) || 'unknown';
   const bad = () => res.status(401).json({ success: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
-  if (!raw || !pw) return bad();
+
+  if (!u || !pw) return bad();
+
+  const rlKey = `rl:login:${ip}:${u}`;
+  const attempts = Number(await db('INCR', rlKey));
+  if (attempts === 1) await db('EXPIRE', rlKey, 300);
+  if (attempts > 10) {
+    return res.status(429).json({ success: false, message: 'พยายามเข้าสู่ระบบบ่อยเกินกำหนด กรุณารอ 5 นาทีแล้วลองใหม่' });
+  }
+
+  const raw = await db('GET', 'user:' + u);
+  if (!raw) return bad();
+
+  const parsed = JSON.parse(raw);
+  const ok = await verifyPwAsync(pw, parsed.salt, parsed.hash);
+  if (!ok) return bad();
+
+  await db('DEL', rlKey).catch(() => {});
   await db('SADD', 'users:all', u).catch(() => {});
-  const { salt, hash } = JSON.parse(raw);
-  if (!verifyPw(pw, salt, hash)) return bad();
+  const pwVersion = Number(parsed.pwVersion || 0);
   const access = await getUserAccess(u);
-  res.json({ success: true, token: makeToken(u), ...access });
+  res.json({ success: true, token: makeToken(u, pwVersion), ...access });
 }));
 
 app.post('/api/change-password', auth, h(async (req, res) => {
@@ -287,7 +398,7 @@ app.post('/api/change-password', auth, h(async (req, res) => {
   const newPw = String(req.body.newPassword || '');
   const confirmPw = String(req.body.confirmPassword ?? newPw);
 
-  const n = await db('INCR', 'rl:pw:' + u);
+  const n = Number(await db('INCR', 'rl:pw:' + u));
   if (n === 1) await db('EXPIRE', 'rl:pw:' + u, 60);
   if (n > 8) return res.status(429).json({ success: false, message: 'เปลี่ยนรหัสผ่านบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
 
@@ -305,14 +416,25 @@ app.post('/api/change-password', auth, h(async (req, res) => {
   if (!raw) return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้' });
 
   const parsed = JSON.parse(raw);
-  if (!verifyPw(currentPw, parsed.salt, parsed.hash)) {
+  const validCurrent = await verifyPwAsync(currentPw, parsed.salt, parsed.hash);
+  if (!validCurrent) {
     return res.status(400).json({ success: false, message: 'รหัสผ่านเดิมไม่ถูกต้อง' });
   }
 
   const nextSalt = crypto.randomBytes(16).toString('hex');
-  await db('SET', 'user:' + u, JSON.stringify({ salt: nextSalt, hash: hashPw(newPw, nextSalt) }));
+  const nextHash = await hashPwAsync(newPw, nextSalt);
+  const nextVersion = Number(parsed.pwVersion || 0) + 1;
+  await db('SET', 'user:' + u, JSON.stringify({
+    salt: nextSalt,
+    hash: nextHash,
+    pwVersion: nextVersion
+  }));
 
-  res.json({ success: true, message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว' });
+  res.json({
+    success: true,
+    token: makeToken(u, nextVersion),
+    message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว และยกเลิกเซสชันเก่าทั้งหมดแล้ว'
+  });
 }));
 
 app.get('/api/me', auth, h(async (req, res) => {
@@ -528,15 +650,16 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
   }
 
   const lockKey = 'buylock:' + u;
-  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 15);
+  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 120);
   if (!acquired) {
     return { status: 429, body: { success: false, message: 'กำลังดำเนินการสั่งซื้อ กรุณารอสักครู่' } };
   }
 
+  let chargedAmount = 0;
+
   try {
     const cfg = await getStoreSettings();
     const tier = userTier || (await getUserTier(u));
-    const currentBal = exactNum(await db('GET', 'bal:' + u));
     const rawProds = await getProducts(false, cfg, tier);
     const p = rawProds.find(x =>
       String(x.id) === String(productId) ||
@@ -556,51 +679,107 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 
     const unitPrice = exactNum(pkg.price ?? pkg.tierPrice ?? 0);
     const totalPrice = exactNum(unitPrice * qty);
-    if (currentBal < totalPrice) {
+
+    const chargeRes = await deductBalanceAtomic(u, totalPrice);
+    if (!chargeRes.ok) {
       return { status: 402, body: { success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' } };
     }
+    chargedAmount = totalPrice;
 
     const keys = [];
-    try {
-      for (let i = 0; i < qty; i++) {
+    let supplierErr = null;
+
+    for (let i = 0; i < qty; i++) {
+      try {
         const orderBody = await callSupplierOrder(p, pkg, 1);
         const foundKeys = extractKeysFromOrderResponse(orderBody);
         if (!foundKeys.length) throw new Error('missing key in supplier response');
         keys.push(...foundKeys);
         if (keys.length >= qty) break;
+      } catch (e) {
+        supplierErr = e;
+        console.error('supplier order failed:', e.message);
+        break;
       }
-    } catch (e) {
-      console.error('supplier order failed:', e.message);
-      if (keys.length > 0) {
+    }
+
+    const deliveredCount = Math.min(qty, keys.length);
+
+    if (deliveredCount < qty) {
+      const actualCostToKeep = exactNum(unitPrice * deliveredCount);
+      const refundAmount = exactNum(chargedAmount - actualCostToKeep);
+      let refundedBal = await getBalanceAtomic(u);
+
+      if (refundAmount > 0) {
+        refundedBal = await addBalanceAtomic(u, refundAmount);
+        chargedAmount = 0;
+      }
+
+      if (deliveredCount > 0) {
+        const deliveredKeys = keys.slice(0, deliveredCount);
+        const tierTag = tier === 'vip' ? 'VIP' : 'ปกติ';
+        const partialOrder = {
+          id: crypto.randomUUID(),
+          user: u,
+          tier,
+          source: sourceLabel === 'API' ? 'API' : 'WEB',
+          name: `${p.name} (${pkg.label}) [${tierTag}${sourceLabel ? ` · ${sourceLabel}` : ''}${apiKeyMeta?.name ? `: ${apiKeyMeta.name}` : ''}]`,
+          qty: deliveredCount,
+          price: actualCostToKeep,
+          refunded: refundAmount,
+          key: deliveredKeys.join('\n'),
+          keys: deliveredKeys,
+          partial: true,
+          at: Date.now()
+        };
+        await db('LPUSH', 'orders:' + u, JSON.stringify(partialOrder)).catch(() => {});
+        await db('LPUSH', 'orders:all', JSON.stringify(partialOrder)).catch(() => {});
         await db('LPUSH', 'partial_orders:all', JSON.stringify({
           user: u,
           product: p.name,
           pkg: pkg.label,
           requestedQty: qty,
-          receivedKeys: keys,
-          error: e.message,
+          deliveredQty: deliveredCount,
+          refundedAmount: refundAmount,
+          receivedKeys: deliveredKeys,
+          error: supplierErr?.message || 'incomplete keys',
           at: Date.now()
         })).catch(() => {});
+
+        return {
+          status: 207,
+          body: {
+            success: true,
+            partial: true,
+            order: partialOrder,
+            order_id: partialOrder.id,
+            product: p.name,
+            package: pkg.label,
+            quantity: deliveredCount,
+            requested_quantity: qty,
+            price: actualCostToKeep,
+            refunded: refundAmount,
+            balance: refundedBal,
+            keys: deliveredKeys,
+            message: `ได้รับคีย์ ${deliveredCount}/${qty} รายการ และคืนเงินส่วนที่ไม่ได้รับ ฿${formatMoney(refundAmount)} เข้าบัญชีแล้ว`
+          }
+        };
       }
+
       return {
         status: 502,
         body: {
           success: false,
-          message: keys.length > 0
-            ? `ได้รับคีย์บางส่วน (${keys.length}/${qty}) แต่ระบบซัพพลายเออร์ขัดข้อง กรุณาติดต่อแอดมินพร้อมแจ้งเวลาทำรายการ`
-            : 'ซื้อสินค้าไม่สำเร็จเนื่องจากเกิดปัญหาระหว่างเซิร์ฟเวอร์โปรดติดต่อแอดมิน'
+          refunded: refundAmount,
+          balance: refundedBal,
+          message: 'ซื้อสินค้าไม่สำเร็จเนื่องจากระบบซัพพลายเออร์ขัดข้อง ระบบคืนเงินเต็มจำนวนให้แล้ว'
         }
       };
     }
 
+    chargedAmount = 0;
+    const finalBal = await getBalanceAtomic(u);
     const finalKeys = keys.slice(0, qty);
-    if (finalKeys.length < qty) {
-      return { status: 502, body: { success: false, message: 'ซื้อสินค้าไม่เสร็จกรุณาลองอีกครั้ง' } };
-    }
-
-    const nextBal = exactNum(Math.max(0, currentBal - totalPrice));
-    await db('SET', 'bal:' + u, String(nextBal));
-
     const tierTag = tier === 'vip' ? 'VIP' : 'ปกติ';
     const order = {
       id: crypto.randomUUID(),
@@ -638,10 +817,15 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
         package: pkg.label,
         quantity: qty,
         price: totalPrice,
-        balance: nextBal,
+        balance: finalBal,
         keys: finalKeys
       }
     };
+  } catch (err) {
+    if (chargedAmount > 0) {
+      await addBalanceAtomic(u, chargedAmount).catch(() => {});
+    }
+    throw err;
   } finally {
     await db('DEL', lockKey).catch(() => {});
   }
@@ -719,7 +903,10 @@ function matchReceiverConfig(dataObj, cfg) {
   const d = dataObj?.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
   const expectedAcc = String(cfg.bankAccount || '').replace(/[^\d]/g, '');
   const expectedName = String(cfg.accountName || '').trim().toLowerCase();
-  if (!expectedAcc && !expectedName) return { ok: true };
+
+  if (!expectedAcc && !expectedName) {
+    return { ok: false, reason: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงินในระบบ กรุณาติดต่อผู้ดูแลระบบ' };
+  }
 
   const recv = d?.receiver || d?.to || {};
   const recvAccRaw = String(
@@ -737,19 +924,51 @@ function matchReceiverConfig(dataObj, cfg) {
     ''
   ).trim().toLowerCase();
 
-  if (expectedAcc && recvAccRaw) {
+  if (!recvAccRaw && !recvName) {
+    return { ok: false, reason: 'ไม่สามารถอ่านข้อมูลบัญชีผู้รับบนสลิปได้' };
+  }
+
+  if (expectedAcc) {
+    if (!recvAccRaw) {
+      return { ok: false, reason: 'ไม่พบเลขที่บัญชีผู้รับบนสลิป' };
+    }
     const tailMatch =
-      recvAccRaw.endsWith(expectedAcc.slice(-4)) ||
-      expectedAcc.endsWith(recvAccRaw.slice(-4)) ||
+      (expectedAcc.length >= 4 && recvAccRaw.endsWith(expectedAcc.slice(-4))) ||
+      (recvAccRaw.length >= 4 && expectedAcc.endsWith(recvAccRaw.slice(-4))) ||
       recvAccRaw === expectedAcc;
     if (!tailMatch) {
       return { ok: false, reason: 'เลขที่บัญชีผู้รับบนสลิปไม่ตรงกับบัญชีของระบบ' };
     }
   }
-  if (expectedName && recvName && !recvName.includes(expectedName) && !expectedName.includes(recvName)) {
-    return { ok: false, reason: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
+
+  if (expectedName) {
+    if (!recvName) {
+      return { ok: false, reason: 'ไม่พบชื่อบัญชีผู้รับบนสลิป' };
+    }
+    if (!recvName.includes(expectedName) && !expectedName.includes(recvName)) {
+      return { ok: false, reason: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
+    }
   }
+
   return { ok: true };
+}
+
+function isSlip2GoSuccessResponse(httpStatus, slipRespData) {
+  if (httpStatus < 200 || httpStatus >= 300 || !slipRespData || typeof slipRespData !== 'object') {
+    return false;
+  }
+  if (slipRespData.success === false) return false;
+  const codeStr = String(slipRespData.code ?? slipRespData.status ?? '').toUpperCase();
+  if (['ERROR', 'FAILED', 'FAIL', 'INVALID', '400', '401', '403', '404', '500'].includes(codeStr)) {
+    return false;
+  }
+  return (
+    slipRespData.success === true ||
+    codeStr === '200000' ||
+    codeStr === '200' ||
+    codeStr === 'SUCCESS' ||
+    codeStr === 'OK'
+  );
 }
 
 app.post('/api/topup/slip', auth, h(async (req, res) => {
@@ -763,6 +982,12 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       message: 'ยังไม่ได้ตั้งค่า Slip2Go Secret Key ในเมนูผู้ดูแลระบบ'
     });
   }
+  if (!cfg.hasReceiverConfig) {
+    return res.status(400).json({
+      success: false,
+      message: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงินในระบบ กรุณาติดต่อผู้ดูแลระบบ'
+    });
+  }
 
   const rawImage = String(req.body.imageBase64 || '').trim();
   const rawQrText = String(req.body.qrText || '').trim();
@@ -770,7 +995,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     return res.status(400).json({ success: false, message: 'กรุณาเลือกรูปสลิป หรือกรอกข้อมูล QR ของสลิป' });
   }
 
-  const n = await db('INCR', 'rl:slip:' + u);
+  const n = Number(await db('INCR', 'rl:slip:' + u));
   if (n === 1) await db('EXPIRE', 'rl:slip:' + u, 60);
   if (n > 8) {
     return res.status(429).json({ success: false, message: 'ตรวจสอบสลิปบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
@@ -834,15 +1059,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
         validateStatus: () => true
       });
       slipRespData = resp.data || {};
-      const codeStr = String(slipRespData.code ?? slipRespData.status ?? '').toUpperCase();
-      const isSuccess =
-        slipRespData.success === true ||
-        codeStr === '200000' ||
-        codeStr === 'SUCCESS' ||
-        codeStr === 'OK' ||
-        Boolean(slipRespData.data?.amount ?? slipRespData.amount);
-
-      if (resp.status >= 400 || !isSuccess) {
+      if (!isSlip2GoSuccessResponse(resp.status, slipRespData)) {
         const msg = slipRespData.message || slipRespData.msg || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง';
         return res.status(400).json({ success: false, message: msg });
       }
@@ -868,17 +1085,21 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     }
 
     const refId = extractSlip2GoRefId(slipRespData, fingerprint);
-    const usedRef = await db('GET', 'slip_ref:' + refId);
-    if (usedRef) {
+    const refClaimKey = 'slip_ref:' + refId;
+    const hashClaimKey = 'slip_hash:' + fingerprint;
+
+    const claimedRef = await db('SET', refClaimKey, JSON.stringify({ u, amount, at: Date.now() }), 'NX');
+    if (!claimedRef) {
       return res.status(409).json({ success: false, message: 'หมายเลขอ้างอิงสลิปนี้ถูกใช้งานไปแล้ว' });
     }
 
-    const currentBal = exactNum(await db('GET', 'bal:' + u));
-    const balance = exactNum(currentBal + amount);
-    await db('SET', 'bal:' + u, String(balance));
-    await db('SET', 'slip_hash:' + fingerprint, JSON.stringify({ u, amount, refId, at: Date.now() }));
-    await db('SET', 'slip_ref:' + refId, JSON.stringify({ u, amount, at: Date.now() }));
+    const claimedHash = await db('SET', hashClaimKey, JSON.stringify({ u, amount, refId, at: Date.now() }), 'NX');
+    if (!claimedHash) {
+      await db('DEL', refClaimKey).catch(() => {});
+      return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานไปแล้ว' });
+    }
 
+    const balance = await addBalanceAtomic(u, amount);
     const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
     const t = {
       id: crypto.randomUUID(),
@@ -949,10 +1170,29 @@ function parseWorkerAmount(workerData) {
   return 0;
 }
 
+function isWorkerSuccessResponse(httpStatus, workerData) {
+  if (httpStatus < 200 || httpStatus >= 300 || !workerData || typeof workerData !== 'object') {
+    return false;
+  }
+  if (workerData.success !== true) return false;
+  const codeUpper = String(workerData.code ?? workerData.statusCode ?? '').toUpperCase();
+  const statusLower = String(workerData.status || '').toLowerCase();
+  if (['error', 'failed', 'fail', 'invalid'].includes(statusLower)) return false;
+  if (['TARGET_ME_NOT_FOUND', 'VOUCHER_NOT_FOUND', 'ERROR', 'FAILED'].includes(codeUpper)) return false;
+  return true;
+}
+
 app.post('/api/topup/angpao', auth, h(async (req, res) => {
   const u = req.user;
   const cfg = await getStoreSettings();
   const minTopup = cfg.minTopup;
+
+  if (!TMN_WORKER_URL || !TMN_WORKER_SECRET) {
+    return res.status(503).json({
+      success: false,
+      message: 'ระบบรับซองอั่งเปายังไม่ได้ตั้งค่า TMN_WORKER_URL หรือ TMN_WORKER_SECRET'
+    });
+  }
 
   const rawVoucher = String(req.body.voucherUrl || req.body.voucher || req.body.url || req.body.code || '').trim();
   const parsedVoucher = parseAngpaoInput(rawVoucher);
@@ -960,7 +1200,7 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
     return res.status(400).json({ success: false, message: 'กรุณากรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney ให้ถูกต้อง' });
   }
 
-  const n = await db('INCR', 'rl:angpao:' + u);
+  const n = Number(await db('INCR', 'rl:angpao:' + u));
   if (n === 1) await db('EXPIRE', 'rl:angpao:' + u, 60);
   if (n > 8) {
     return res.status(429).json({ success: false, message: 'รับซองอั่งเปาบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
@@ -982,12 +1222,10 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
     const headers = {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      Authorization: `Bearer ${TMN_WORKER_SECRET}`,
+      'X-Worker-Key': TMN_WORKER_SECRET,
       'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
     };
-    if (TMN_WORKER_SECRET) {
-      headers.Authorization = `Bearer ${TMN_WORKER_SECRET}`;
-      headers['X-Worker-Key'] = TMN_WORKER_SECRET;
-    }
 
     let workerData = null;
     try {
@@ -1008,18 +1246,7 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
       );
       workerData = resp.data && typeof resp.data === 'object' ? resp.data : { message: String(resp.data || '') };
 
-      const codeUpper = String(workerData.code ?? workerData.statusCode ?? '').toUpperCase();
-      const statusLower = String(workerData.status || '').toLowerCase();
-      const isOk =
-        resp.status >= 200 &&
-        resp.status < 300 &&
-        workerData.success !== false &&
-        statusLower !== 'error' &&
-        statusLower !== 'failed' &&
-        codeUpper !== 'TARGET_ME_NOT_FOUND' &&
-        codeUpper !== 'VOUCHER_NOT_FOUND';
-
-      if (!isOk) {
+      if (!isWorkerSuccessResponse(resp.status, workerData)) {
         const msg = workerData.message || workerData.error || 'รับซองอั่งเปาไม่สำเร็จ กรุณาตรวจสอบลิงก์และลองใหม่อีกครั้ง';
         return res.status(400).json({ success: false, message: msg });
       }
@@ -1039,11 +1266,12 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
       });
     }
 
-    const currentBal = exactNum(await db('GET', 'bal:' + u));
-    const balance = exactNum(currentBal + amount);
-    await db('SET', 'bal:' + u, String(balance));
-    await db('SET', voucherKey, JSON.stringify({ u, amount, at: Date.now() }));
+    const claimed = await db('SET', voucherKey, JSON.stringify({ u, amount, at: Date.now() }), 'NX');
+    if (!claimed) {
+      return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
+    }
 
+    const balance = await addBalanceAtomic(u, amount);
     const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
     const t = {
       id: crypto.randomUUID(),
@@ -1225,7 +1453,8 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
   const rawUser = await db('GET', 'user:' + u);
   if (!rawUser) return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้' });
   const parsedUser = JSON.parse(rawUser);
-  if (!verifyPw(password, parsedUser.salt, parsedUser.hash)) {
+  const okPw = await verifyPwAsync(password, parsedUser.salt, parsedUser.hash);
+  if (!okPw) {
     return res.status(401).json({ success: false, message: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' });
   }
 
@@ -1332,14 +1561,15 @@ app.post('/api/admin/create-user', auth, admin, h(async (req, res) => {
   }
 
   const salt = crypto.randomBytes(16).toString('hex');
-  const ok = await db('SETNX', 'user:' + u, JSON.stringify({ salt, hash: hashPw(pw, salt) }));
+  const hash = await hashPwAsync(pw, salt);
+  const ok = await db('SET', 'user:' + u, JSON.stringify({ salt, hash, pwVersion: 0 }), 'NX');
   if (!ok) {
     return res.status(409).json({ success: false, message: `ชื่อผู้ใช้ "${u}" มีอยู่ในระบบแล้ว` });
   }
 
   await db('SADD', 'users:all', u).catch(() => {});
   await db('SET', 'tier:' + u, tier);
-  await db('SET', 'bal:' + u, String(initBal));
+  await setBalanceAtomic(u, initBal);
   await db('SET', 'reg_verify:' + u, unlocked ? 'verified' : 'pending');
 
   res.json({
@@ -1358,6 +1588,7 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
     settings: {
       slip2goApiUrl: cfg.slip2goApiUrl,
       hasSlip2goSecret: cfg.hasSlip2goSecret,
+      hasReceiverConfig: cfg.hasReceiverConfig,
       bankName: cfg.bankName,
       bankAccount: cfg.bankAccount,
       accountName: cfg.accountName,
@@ -1470,6 +1701,7 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     settings: {
       slip2goApiUrl: current.slip2goApiUrl,
       hasSlip2goSecret: current.hasSlip2goSecret,
+      hasReceiverConfig: current.hasReceiverConfig,
       bankName: current.bankName,
       bankAccount: current.bankAccount,
       accountName: current.accountName,
@@ -1572,7 +1804,7 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
   for (const u of [...userSet].sort()) {
     const rawUser = await db('GET', 'user:' + u).catch(() => null);
     if (!rawUser && u !== ADMIN) continue;
-    const bal = exactNum(await db('GET', 'bal:' + u).catch(() => 0));
+    const bal = await getBalanceAtomic(u).catch(() => 0);
     const verifyState = await db('GET', 'reg_verify:' + u).catch(() => null);
     const keyMembers = await db('SMEMBERS', 'apikeys:' + u).catch(() => []);
     const tier = await getUserTier(u);
@@ -1618,7 +1850,7 @@ app.post('/api/admin/verify-unlock', auth, admin, h(async (req, res) => {
   const nextState = action === 'lock' ? 'pending' : 'verified';
   await db('SET', 'reg_verify:' + targetUser, nextState);
 
-  const balance = exactNum(await db('GET', 'bal:' + targetUser));
+  const balance = await getBalanceAtomic(targetUser);
   const entry = {
     id: crypto.randomUUID(),
     u: targetUser,
@@ -1664,17 +1896,25 @@ app.post('/api/admin/balance', auth, admin, h(async (req, res) => {
   }
 
   await db('SADD', 'users:all', targetUser).catch(() => {});
-  const currentBal = exactNum(await db('GET', 'bal:' + targetUser));
+  const currentBal = await getBalanceAtomic(targetUser);
   let nextBal = currentBal;
+
   if (mode === 'set') {
     if (amount < 0) return res.status(400).json({ success: false, message: 'ยอดเงินคงเหลือต้องไม่ติดลบ' });
-    nextBal = exactNum(amount);
+    nextBal = await setBalanceAtomic(targetUser, amount);
   } else {
     if (amount === 0) return res.status(400).json({ success: false, message: 'กรุณาระบุจำนวนเงินที่ไม่ใช่ 0' });
-    nextBal = exactNum(Math.max(0, currentBal + amount));
+    if (amount < 0) {
+      const deductRes = await deductBalanceAtomic(targetUser, Math.abs(amount));
+      if (!deductRes.ok) {
+        return res.status(400).json({ success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอสำหรับการหักยอด' });
+      }
+      nextBal = deductRes.balance;
+    } else {
+      nextBal = await addBalanceAtomic(targetUser, amount);
+    }
   }
 
-  await db('SET', 'bal:' + targetUser, String(nextBal));
   const logEntry = {
     id: crypto.randomUUID(),
     u: targetUser,
