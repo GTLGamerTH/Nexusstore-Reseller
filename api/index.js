@@ -877,89 +877,69 @@ async function markVerifiedIfQualified(u, amount, minTopup) {
   return st !== 'pending';
 }
 
-function extractSlip2GoAmount(dataObj) {
-  if (!dataObj || typeof dataObj !== 'object') return 0;
-  const d = dataObj.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
-  const candidates = [d.amount, d.transferAmount, dataObj.amount, dataObj.transferAmount];
-  for (const c of candidates) {
-    if (c === undefined || c === null || c === '') continue;
-    const num = Number(String(c).replace(/,/g, '').trim());
-    if (Number.isFinite(num) && num > 0) return exactNum(num);
-  }
-  return 0;
+function normalizeBase64Slip(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const part = s.includes(',') ? s.split(',').slice(1).join(',') : s;
+  return part.replace(/\s+/g, '');
 }
 
-function extractSlip2GoRefId(dataObj) {
-  const d = dataObj?.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
-  const ref =
-    d?.transRef ||
-    d?.transactionId ||
-    d?.refId ||
-    d?.slipId ||
-    dataObj?.transRef ||
-    dataObj?.refId ||
-    '';
-  return String(ref || '').trim();
+function parseSlip2GoPayload(respBody) {
+  if (!respBody || typeof respBody !== 'object') return null;
+  const dataObj = respBody.data && typeof respBody.data === 'object' ? respBody.data : respBody;
+  const rawAmt = dataObj.amount ?? dataObj.transferAmount ?? respBody.amount;
+  const amount = exactNum(Number(String(rawAmt ?? '').replace(/,/g, '').trim()));
+  const refId = String(
+    dataObj.transRef ||
+    dataObj.transactionId ||
+    dataObj.refId ||
+    dataObj.slipId ||
+    respBody.transRef ||
+    respBody.refId ||
+    ''
+  ).trim();
+  return { amount, refId, raw: dataObj };
 }
 
-function matchReceiverConfig(dataObj, cfg) {
-  const expectedAcc = String(cfg.bankAccount || '').replace(/[^\d]/g, '');
+function checkSlipReceiver(dataObj, cfg) {
+  const expectedAcc = String(cfg.bankAccount || '').replace(/\D/g, '');
   const expectedName = String(cfg.accountName || '').trim().toLowerCase();
-
   if (!expectedAcc && !expectedName) {
-    return {
-      ok: false,
-      reason: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงินในระบบ กรุณาติดต่อผู้ดูแลระบบก่อนทำรายการเติมเงิน'
-    };
+    return { ok: false, message: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงินในระบบ' };
   }
 
-  const d = dataObj?.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
-  const recv = d?.receiver || d?.to || {};
-  const recvAccRaw = String(
+  const recv = dataObj?.receiver || dataObj?.to || {};
+  const recvAcc = String(
     recv?.account?.value ||
     recv?.accountNumber ||
     recv?.proxy?.value ||
-    recv?.bank?.account ||
-    d?.receiverAccount ||
+    dataObj?.receiverAccount ||
     ''
-  ).replace(/[^\d]/g, '');
+  ).replace(/\D/g, '');
 
   const recvName = String(
     recv?.account?.name?.th ||
     recv?.account?.name?.en ||
     (typeof recv?.account?.name === 'string' ? recv.account.name : '') ||
     recv?.name ||
-    d?.receiverName ||
+    dataObj?.receiverName ||
     ''
   ).trim().toLowerCase();
 
   if (expectedAcc) {
-    if (!recvAccRaw) {
-      return { ok: false, reason: 'ไม่พบข้อมูลเลขที่บัญชีผู้รับบนสลิป ไม่สามารถยืนยันบัญชีปลายทางได้' };
-    }
-    const tailLen = Math.min(4, expectedAcc.length, recvAccRaw.length);
-    const tailMatch =
-      (tailLen > 0 && recvAccRaw.slice(-tailLen) === expectedAcc.slice(-tailLen)) ||
-      recvAccRaw.includes(expectedAcc) ||
-      expectedAcc.includes(recvAccRaw);
-    if (!tailMatch) {
-      return { ok: false, reason: 'เลขที่บัญชีผู้รับบนสลิปไม่ตรงกับบัญชีของระบบ' };
+    const tailLen = Math.min(4, expectedAcc.length, recvAcc.length);
+    const accOk = Boolean(recvAcc) && tailLen > 0 && recvAcc.slice(-tailLen) === expectedAcc.slice(-tailLen);
+    if (!accOk) {
+      return { ok: false, message: 'เลขที่บัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
     }
   }
 
   if (expectedName) {
-    if (!recvName) {
-      return { ok: false, reason: 'ไม่พบข้อมูลชื่อบัญชีผู้รับบนสลิป ไม่สามารถยืนยันชื่อบัญชีปลายทางได้' };
-    }
-    const compactRecv = recvName.replace(/\s+/g, '');
-    const compactExp = expectedName.replace(/\s+/g, '');
-    if (
-      !recvName.includes(expectedName) &&
-      !expectedName.includes(recvName) &&
-      !compactRecv.includes(compactExp) &&
-      !compactExp.includes(compactRecv)
-    ) {
-      return { ok: false, reason: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
+    const cleanRecv = recvName.replace(/\s+/g, '');
+    const cleanExp = expectedName.replace(/\s+/g, '');
+    const nameOk = Boolean(recvName) && (cleanRecv.includes(cleanExp) || cleanExp.includes(cleanRecv));
+    if (!nameOk) {
+      return { ok: false, message: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
     }
   }
 
@@ -972,218 +952,154 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   const minTopup = cfg.minTopup;
 
   if (!cfg.slip2goSecretKey) {
-    return res.status(400).json({
-      success: false,
-      message: 'ยังไม่ได้ตั้งค่า Slip2Go Secret Key ในเมนูผู้ดูแลระบบ'
-    });
+    return res.status(400).json({ success: false, message: 'ยังไม่ได้ตั้งค่า Slip2Go Secret Key' });
   }
-
   if (!String(cfg.bankAccount || '').trim() && !String(cfg.accountName || '').trim()) {
-    return res.status(400).json({
-      success: false,
-      message: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงินในเมนูผู้ดูแลระบบ จึงยังไม่เปิดรับโอนสลิป'
-    });
+    return res.status(400).json({ success: false, message: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงิน' });
   }
 
-  const rawImage = String(req.body.imageBase64 || '').trim();
-  const rawQrText = String(req.body.qrText || '').trim();
-  if (!rawImage && !rawQrText) {
-    return res.status(400).json({ success: false, message: 'กรุณาเลือกรูปสลิป หรือกรอกข้อมูล QR ของสลิป' });
+  const base64Slip = normalizeBase64Slip(req.body.imageBase64);
+  if (!base64Slip) {
+    return res.status(400).json({ success: false, message: 'กรุณาเลือกรูปสลิปโอนเงิน' });
+  }
+  if (base64Slip.length > 4_200_000) {
+    return res.status(400).json({ success: false, message: 'ขนาดไฟล์รูปสลิปใหญ่เกินกำหนด (สูงสุด 3MB)' });
   }
 
   const rl = await checkRateLimit('rl:slip:' + u, 8, 60);
   if (rl.limited) {
-    return res.status(429).json({ success: false, message: 'ตรวจสอบสลิปบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
+    return res.status(429).json({ success: false, message: 'ทำรายการบ่อยเกินไป กรุณารอสักครู่' });
   }
 
-  const fingerprint = crypto
-    .createHash('sha256')
-    .update(rawQrText || rawImage.slice(0, 120000))
-    .digest('hex');
+  const apiUrl = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
+  const slipResp = await axios.post(
+    apiUrl,
+    {
+      payload: {
+        imageBase64: base64Slip,
+        checkCondition: { checkDuplicate: true }
+      }
+    },
+    {
+      headers: {
+        Authorization: `Bearer ${cfg.slip2goSecretKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      timeout: 15000,
+      validateStatus: () => true
+    }
+  );
 
-  const lockKey = 'sliplock:' + fingerprint;
-  const locked = await db('SET', lockKey, u, 'NX', 'EX', 30);
-  if (!locked) {
-    return res.status(409).json({ success: false, message: 'สลิปนี้กำลังถูกตรวจสอบอยู่ กรุณารอสักครู่' });
+  const body = slipResp.data && typeof slipResp.data === 'object' ? slipResp.data : null;
+  if (!body) {
+    return res.status(502).json({ success: false, message: 'การตอบกลับจาก Slip2Go ไม่ถูกต้อง' });
   }
 
-  try {
-    const alreadyUsedHash = await db('GET', 'slip_hash:' + fingerprint);
-    if (alreadyUsedHash) {
-      return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานไปแล้ว' });
-    }
+  const codeStr = String(body.code ?? body.status ?? '').toUpperCase();
+  const failed =
+    body.success === false ||
+    ['ERROR', 'FAILED', 'FAIL', 'INVALID', 'DUPLICATE', 'REJECTED'].includes(codeStr) ||
+    slipResp.status < 200 ||
+    slipResp.status >= 300;
 
-    let endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
-    let payload = {};
-
-    if (rawImage) {
-      const cleanBase64 = (rawImage.includes(',') ? rawImage.split(',')[1] : rawImage).replace(/\s+/g, '');
-      if (!cleanBase64 || cleanBase64.length > 4_200_000) {
-        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 3MB)' });
-      }
-      endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
-      payload = {
-        payload: {
-          imageBase64: cleanBase64,
-          checkCondition: {
-            checkDuplicate: true
-          }
-        }
-      };
-    } else {
-      endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`;
-      payload = {
-        payload: {
-          qrCode: rawQrText.slice(0, 1000),
-          checkCondition: {
-            checkDuplicate: true
-          }
-        }
-      };
-    }
-
-    let slipRespData = null;
-    try {
-      const resp = await axios.post(endpoint, payload, {
-        headers: {
-          Authorization: `Bearer ${cfg.slip2goSecretKey}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        timeout: 15000,
-        validateStatus: () => true
-      });
-      slipRespData = resp.data && typeof resp.data === 'object' ? resp.data : null;
-      if (!slipRespData) {
-        return res.status(502).json({ success: false, message: 'การตอบกลับจาก Slip2Go ไม่ถูกต้อง' });
-      }
-
-      const codeStr = String(slipRespData.code ?? slipRespData.status ?? '').toUpperCase();
-      const statusLower = String(slipRespData.status || '').toLowerCase();
-      const hasExplicitFailure =
-        slipRespData.success === false ||
-        ['error', 'failed', 'fail', 'invalid', 'duplicate', 'rejected'].includes(statusLower);
-      const hasSuccessCode =
-        slipRespData.success === true ||
-        codeStr === '200000' ||
-        codeStr === '200001' ||
-        codeStr === 'SUCCESS' ||
-        codeStr === 'OK' ||
-        Boolean(slipRespData.data && typeof slipRespData.data === 'object' && (slipRespData.data.amount !== undefined || slipRespData.data.transRef || slipRespData.data.refId));
-
-      if (resp.status < 200 || resp.status >= 300 || hasExplicitFailure || !hasSuccessCode) {
-        const msg = slipRespData.message || slipRespData.msg || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง';
-        return res.status(400).json({ success: false, message: msg });
-      }
-    } catch (e) {
-      console.error('slip2go api error:', e.message);
-      return res.status(502).json({ success: false, message: 'เชื่อมต่อ Slip2Go API ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
-    }
-
-    const recvCheck = matchReceiverConfig(slipRespData, cfg);
-    if (!recvCheck.ok) {
-      return res.status(400).json({ success: false, message: recvCheck.reason });
-    }
-
-    const amount = extractSlip2GoAmount(slipRespData);
-    if (!(amount > 0 && amount <= 1000000)) {
-      return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องบนสลิป' });
-    }
-    if (amount < minTopup) {
-      return res.status(400).json({
-        success: false,
-        message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่ายอดเติมขั้นต่ำ ${formatMoney(minTopup)} บาท`
-      });
-    }
-
-    const refId = extractSlip2GoRefId(slipRespData);
-    if (!refId) {
-      return res.status(400).json({ success: false, message: 'ไม่พบหมายเลขอ้างอิงธุรกรรมบนสลิป' });
-    }
-
-    const claimedRef = await db(
-      'SET',
-      'slip_ref:' + refId,
-      JSON.stringify({ u, amount, at: Date.now() }),
-      'NX',
-      'EX',
-      86400 * 30
-    );
-    if (!claimedRef) {
-      return res.status(409).json({ success: false, message: 'หมายเลขอ้างอิงสลิปนี้ถูกใช้งานไปแล้ว' });
-    }
-
-    const balance = await atomicAddBalance(u, amount);
-    await db('SET', 'slip_hash:' + fingerprint, JSON.stringify({ u, amount, refId, at: Date.now() })).catch(() => {});
-
-    const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
-    const t = {
-      id: crypto.randomUUID(),
-      u,
-      amount,
-      grossAmount: amount,
-      fee: 0,
-      ref: `slip2go:${refId}`,
-      status: 'approved',
-      at: Date.now()
-    };
-    await db('SET', 'topup:' + t.id, JSON.stringify(t));
-    await db('LPUSH', 'tl:' + u, t.id);
-    await db('LPUSH', 'tl:all', t.id);
-
-    return res.json({
-      success: true,
-      amount,
-      grossAmount: amount,
-      fee: 0,
-      refId,
-      balance,
-      unlocked,
-      minTopup
+  if (failed) {
+    return res.status(400).json({
+      success: false,
+      message: body.message || body.msg || 'ตรวจสอบสลิปไม่สำเร็จ'
     });
-  } finally {
-    await db('DEL', lockKey).catch(() => {});
   }
+
+  const parsed = parseSlip2GoPayload(body);
+  if (!parsed || !(parsed.amount > 0)) {
+    return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องบนสลิป' });
+  }
+  if (parsed.amount < minTopup) {
+    return res.status(400).json({
+      success: false,
+      message: `ยอดโอน ${formatMoney(parsed.amount)} บาท น้อยกว่าขั้นต่ำ ${formatMoney(minTopup)} บาท`
+    });
+  }
+  if (!parsed.refId) {
+    return res.status(400).json({ success: false, message: 'ไม่พบหมายเลขอ้างอิงสลิป' });
+  }
+
+  const recvCheck = checkSlipReceiver(parsed.raw, cfg);
+  if (!recvCheck.ok) {
+    return res.status(400).json({ success: false, message: recvCheck.message });
+  }
+
+  const claimed = await db(
+    'SET',
+    'slip_ref:' + parsed.refId,
+    JSON.stringify({ u, amount: parsed.amount, at: Date.now() }),
+    'NX',
+    'EX',
+    86400 * 30
+  );
+  if (!claimed) {
+    return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานไปแล้ว' });
+  }
+
+  const balance = await atomicAddBalance(u, parsed.amount);
+  const unlocked = await markVerifiedIfQualified(u, parsed.amount, minTopup);
+
+  const tx = {
+    id: crypto.randomUUID(),
+    u,
+    amount: parsed.amount,
+    grossAmount: parsed.amount,
+    fee: 0,
+    ref: `slip2go:${parsed.refId}`,
+    status: 'approved',
+    at: Date.now()
+  };
+  await db('SET', 'topup:' + tx.id, JSON.stringify(tx));
+  await db('LPUSH', 'tl:' + u, tx.id);
+  await db('LPUSH', 'tl:all', tx.id);
+
+  return res.json({
+    success: true,
+    amount: parsed.amount,
+    grossAmount: parsed.amount,
+    fee: 0,
+    refId: parsed.refId,
+    balance,
+    unlocked,
+    minTopup
+  });
 }));
 
-// ---------- เติมเงินซองอั่งเปา TrueMoney Wallet ผ่าน Cloudflare Worker ----------
-function parseAngpaoInput(rawInput) {
+function parseAngpaoCode(rawInput) {
   const s = String(rawInput || '').trim();
   const vMatch = s.match(/[?&]v=([A-Za-z0-9_-]{6,120})/i);
   if (vMatch && vMatch[1]) {
     return {
-      voucherCode: vMatch[1],
-      voucherUrl: /^https?:\/\//i.test(s) ? s : `https://gift.truemoney.com/campaign/?v=${vMatch[1]}`
+      code: vMatch[1],
+      url: /^https?:\/\//i.test(s) ? s : `https://gift.truemoney.com/campaign/?v=${vMatch[1]}`
     };
   }
-  const codeOnly = s.replace(/^.*\/redeem\/?/i, '').split(/[?&#]/)[0].trim();
-  if (/^[A-Za-z0-9_-]{6,120}$/.test(codeOnly)) {
+  const clean = s.replace(/^.*\/redeem\/?/i, '').split(/[?&#]/)[0].trim();
+  if (/^[A-Za-z0-9_-]{6,120}$/.test(clean)) {
     return {
-      voucherCode: codeOnly,
-      voucherUrl: /^https?:\/\//i.test(s) ? s : `https://gift.truemoney.com/campaign/?v=${codeOnly}`
+      code: clean,
+      url: /^https?:\/\//i.test(s) ? s : `https://gift.truemoney.com/campaign/?v=${clean}`
     };
   }
   return null;
 }
 
-function parseWorkerAmount(workerData) {
-  if (!workerData || typeof workerData !== 'object') return 0;
-  const candidates = [
-    workerData.amount,
-    workerData.data?.amount,
-    workerData.data?.voucher?.amount_baht,
-    workerData.data?.my_ticket?.amount_baht,
-    workerData.voucher?.amount_baht,
-    workerData.my_ticket?.amount_baht,
-    workerData.amount_baht
-  ];
-  for (const raw of candidates) {
-    if (raw === undefined || raw === null || raw === '') continue;
-    const cleaned = String(raw).replace(/,/g, '').trim();
-    const num = Number(cleaned);
-    if (Number.isFinite(num) && num > 0) return exactNum(num);
-  }
-  return 0;
+function parseAngpaoAmount(data) {
+  if (!data || typeof data !== 'object') return 0;
+  const raw =
+    data.amount ??
+    data.data?.amount ??
+    data.data?.voucher?.amount_baht ??
+    data.data?.my_ticket?.amount_baht ??
+    data.voucher?.amount_baht ??
+    data.amount_baht;
+  const val = exactNum(Number(String(raw ?? '').replace(/,/g, '').trim()));
+  return val > 0 ? val : 0;
 }
 
 app.post('/api/topup/angpao', auth, h(async (req, res) => {
@@ -1192,138 +1108,94 @@ app.post('/api/topup/angpao', auth, h(async (req, res) => {
   const minTopup = cfg.minTopup;
 
   if (!TMN_WORKER_URL || !TMN_WORKER_SECRET) {
-    return res.status(503).json({
-      success: false,
-      message: 'ระบบรับซองอั่งเปายังไม่ได้ตั้งค่า TMN_WORKER_URL หรือ TMN_WORKER_SECRET'
-    });
+    return res.status(503).json({ success: false, message: 'ยังไม่ได้ตั้งค่า TMN_WORKER_URL หรือ TMN_WORKER_SECRET' });
   }
 
-  const rawVoucher = String(req.body.voucherUrl || req.body.voucher || req.body.url || req.body.code || '').trim();
-  const parsedVoucher = parseAngpaoInput(rawVoucher);
-  if (!parsedVoucher) {
-    return res.status(400).json({ success: false, message: 'กรุณากรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney ให้ถูกต้อง' });
+  const parsed = parseAngpaoCode(req.body.voucherUrl || req.body.voucher || req.body.url || req.body.code);
+  if (!parsed) {
+    return res.status(400).json({ success: false, message: 'ลิงก์หรือรหัสซองอั่งเปาไม่ถูกต้อง' });
   }
 
   const rl = await checkRateLimit('rl:angpao:' + u, 8, 60);
   if (rl.limited) {
-    return res.status(429).json({ success: false, message: 'รับซองอั่งเปาบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
+    return res.status(429).json({ success: false, message: 'ทำรายการบ่อยเกินไป กรุณารอสักครู่' });
   }
 
-  const voucherKey = 'angpao:' + parsedVoucher.voucherCode.toLowerCase();
-  const lockKey = 'angpaolock:' + parsedVoucher.voucherCode.toLowerCase();
-  const locked = await db('SET', lockKey, u, 'NX', 'EX', 30);
-  if (!locked) {
-    return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้กำลังถูกตรวจสอบอยู่ กรุณารอสักครู่' });
+  const voucherKey = 'angpao:' + parsed.code.toLowerCase();
+  const already = await db('GET', voucherKey);
+  if (already) {
+    return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
   }
 
-  try {
-    const alreadyUsed = await db('GET', voucherKey);
-    if (alreadyUsed) {
-      return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
+  const resp = await axios.post(
+    TMN_WORKER_URL,
+    {
+      voucher_url: parsed.url,
+      voucher_code: parsed.code,
+      voucher: parsed.url,
+      code: parsed.code,
+      phone: cfg.truemoneyPhone || undefined
+    },
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${TMN_WORKER_SECRET}`,
+        'X-Worker-Key': TMN_WORKER_SECRET
+      },
+      timeout: 20000,
+      validateStatus: () => true
     }
+  );
 
-    const headers = {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Authorization: `Bearer ${TMN_WORKER_SECRET}`,
-      'X-Worker-Key': TMN_WORKER_SECRET,
-      'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
-    };
+  const data = resp.data && typeof resp.data === 'object' ? resp.data : null;
+  if (!data || resp.status < 200 || resp.status >= 300 || data.success === false) {
+    return res.status(400).json({ success: false, message: data?.message || data?.error || 'รับซองอั่งเปาไม่สำเร็จ' });
+  }
 
-    let workerData = null;
-    try {
-      const resp = await axios.post(
-        TMN_WORKER_URL,
-        {
-          voucher_url: parsedVoucher.voucherUrl,
-          voucher_code: parsedVoucher.voucherCode,
-          voucher: parsedVoucher.voucherUrl,
-          code: parsedVoucher.voucherCode,
-          phone: cfg.truemoneyPhone || undefined
-        },
-        {
-          headers,
-          timeout: 20000,
-          validateStatus: () => true
-        }
-      );
-      workerData = resp.data && typeof resp.data === 'object' ? resp.data : null;
-      if (!workerData) {
-        return res.status(502).json({ success: false, message: 'การตอบกลับจากระบบรับซองอั่งเปาไม่ถูกต้อง' });
-      }
-
-      const codeUpper = String(workerData.code ?? workerData.statusCode ?? '').toUpperCase();
-      const statusLower = String(workerData.status || '').toLowerCase();
-      const isExplicitFail =
-        workerData.success === false ||
-        ['error', 'failed', 'fail', 'invalid', 'used', 'expired'].includes(statusLower) ||
-        codeUpper === 'TARGET_ME_NOT_FOUND' ||
-        codeUpper === 'VOUCHER_NOT_FOUND';
-      const isExplicitSuccess =
-        workerData.success === true ||
-        (workerData.success === undefined && (statusLower === 'success' || statusLower === 'ok'));
-
-      if (resp.status < 200 || resp.status >= 300 || isExplicitFail || !isExplicitSuccess) {
-        const msg = workerData.message || workerData.error || 'รับซองอั่งเปาไม่สำเร็จ กรุณาตรวจสอบลิงก์และลองใหม่อีกครั้ง';
-        return res.status(400).json({ success: false, message: msg });
-      }
-    } catch (e) {
-      console.error('tmn worker error:', e.message);
-      return res.status(502).json({ success: false, message: 'เชื่อมต่อระบบรับซองอั่งเปาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
-    }
-
-    const amount = parseWorkerAmount(workerData);
-    if (!(amount > 0 && amount <= 1000000)) {
-      return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องจากซองอั่งเปา' });
-    }
-    if (amount < minTopup) {
-      return res.status(400).json({
-        success: false,
-        message: `ยอดซองอั่งเปา ${formatMoney(amount)} บาท น้อยกว่ายอดเติมขั้นต่ำ ${formatMoney(minTopup)} บาท`
-      });
-    }
-
-    const claimedVoucher = await db(
-      'SET',
-      voucherKey,
-      JSON.stringify({ u, amount, at: Date.now() }),
-      'NX',
-      'EX',
-      86400 * 30
-    );
-    if (!claimedVoucher) {
-      return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
-    }
-
-    const balance = await atomicAddBalance(u, amount);
-    const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
-    const t = {
-      id: crypto.randomUUID(),
-      u,
-      amount,
-      grossAmount: amount,
-      fee: 0,
-      ref: `angpao:${parsedVoucher.voucherCode}`,
-      status: 'approved',
-      at: Date.now()
-    };
-    await db('SET', 'topup:' + t.id, JSON.stringify(t));
-    await db('LPUSH', 'tl:' + u, t.id);
-    await db('LPUSH', 'tl:all', t.id);
-
-    return res.json({
-      success: true,
-      amount,
-      grossAmount: amount,
-      fee: 0,
-      refId: parsedVoucher.voucherCode,
-      balance,
-      unlocked,
-      minTopup
+  const amount = parseAngpaoAmount(data);
+  if (!(amount > 0)) {
+    return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินจากซองอั่งเปา' });
+  }
+  if (amount < minTopup) {
+    return res.status(400).json({
+      success: false,
+      message: `ยอดซอง ${formatMoney(amount)} บาท น้อยกว่าขั้นต่ำ ${formatMoney(minTopup)} บาท`
     });
-  } finally {
-    await db('DEL', lockKey).catch(() => {});
   }
+
+  const claimed = await db('SET', voucherKey, JSON.stringify({ u, amount, at: Date.now() }), 'NX', 'EX', 86400 * 30);
+  if (!claimed) {
+    return res.status(409).json({ success: false, message: 'ซองอั่งเปานี้ถูกใช้งานไปแล้ว' });
+  }
+
+  const balance = await atomicAddBalance(u, amount);
+  const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
+
+  const tx = {
+    id: crypto.randomUUID(),
+    u,
+    amount,
+    grossAmount: amount,
+    fee: 0,
+    ref: `angpao:${parsed.code}`,
+    status: 'approved',
+    at: Date.now()
+  };
+  await db('SET', 'topup:' + tx.id, JSON.stringify(tx));
+  await db('LPUSH', 'tl:' + u, tx.id);
+  await db('LPUSH', 'tl:all', tx.id);
+
+  return res.json({
+    success: true,
+    amount,
+    grossAmount: amount,
+    fee: 0,
+    refId: parsed.code,
+    balance,
+    unlocked,
+    minTopup
+  });
 }));
 
 app.get('/api/topups', auth, h(async (req, res) => {
