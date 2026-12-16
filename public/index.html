@@ -1,1388 +1,2895 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nexus Store — ระบบแผงตัวแทนจำหน่าย</title>
-  <style>
-    :root {
-      --bg: #09090d;
-      --surface: #121218;
-      --surface-2: #181822;
-      --surface-3: #1f1f2c;
-      --border: #2a2a3a;
-      --border-soft: rgba(255, 255, 255, 0.08);
-      --text: #f5f5f7;
-      --muted: #9898a8;
-      --accent: #f43f5e;
-      --accent-2: #e11d48;
-      --blue: #2563eb;
-      --blue-soft: rgba(37, 99, 235, 0.16);
-      --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.14);
-      --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.16);
-      --danger: #fb7185;
-      --danger-soft: rgba(244, 63, 94, 0.14);
-      --radius: 16px;
-      --radius-sm: 12px;
-    }
-
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: radial-gradient(circle at top, rgba(244, 63, 94, 0.08), transparent 45%), var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
-      min-height: 100vh;
-    }
-
-    .container {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 18px 14px 88px;
-    }
-
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      margin-bottom: 16px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 16px;
-    }
-
-    .brand-badge {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      color: #fff;
-      font-size: 14px;
-    }
-
-    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-
-    .card-title { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
-    .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
-    .small { font-size: 12px; color: var(--muted); line-height: 1.45; }
-    .label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #e6e6ee; }
-    .req { color: var(--danger); }
-
-    .input, .select, .textarea {
-      width: 100%;
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 11px 13px;
-      font-size: 14px;
-      outline: none;
-      transition: border-color 0.15s ease;
-    }
-
-    .input:focus, .select:focus, .textarea:focus {
-      border-color: var(--accent);
-    }
-
-    .btn {
-      border: 1px solid transparent;
-      border-radius: var(--radius-sm);
-      padding: 10px 15px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--text);
-      background: var(--surface-3);
-      transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
-    }
-    .btn:active { transform: scale(0.99); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #fff;
-    }
-    .btn-ghost {
-      background: transparent;
-      border-color: var(--border);
-      color: var(--muted);
-    }
-    .btn-success {
-      background: var(--green-soft);
-      border-color: rgba(16, 185, 129, 0.35);
-      color: #6ee7b7;
-    }
-    .btn-danger {
-      background: var(--danger-soft);
-      border-color: rgba(244, 63, 94, 0.35);
-      color: #fda4af;
-    }
-    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: 9px; }
-
-    .tabs {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-      margin-bottom: 14px;
-    }
-    .tab-btn {
-      white-space: nowrap;
-      padding: 9px 14px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tab-btn.active {
-      background: var(--surface-3);
-      color: #fff;
-      border-color: var(--accent);
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 12px;
-    }
-
-    .product-card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 9px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: var(--surface-3);
-      color: var(--text);
-    }
-    .pill-ok { background: var(--green-soft); color: #6ee7b7; }
-    .pill-warn { background: var(--amber-soft); color: #fcd34d; }
-    .pill-err { background: var(--danger-soft); color: #fda4af; }
-
-    /* Accordion / Collapsible Top-up Settings Cards matching reference */
-    .accordion-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      margin-bottom: 14px;
-      overflow: hidden;
-    }
-
-    .accordion-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 15px 16px;
-      cursor: pointer;
-      user-select: none;
-      background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
-    }
-
-    .accordion-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      min-width: 0;
-    }
-
-    .icon-box {
-      width: 42px;
-      height: 42px;
-      border-radius: 12px;
-      display: grid;
-      place-items: center;
-      font-size: 18px;
-      flex-shrink: 0;
-      font-weight: 700;
-      color: #fff;
-    }
-    .icon-bank { background: var(--blue); }
-    .icon-slip { background: #0284c7; }
-
-    .accordion-title { font-size: 15px; font-weight: 700; margin: 0 0 3px; }
-    .accordion-sub {
-      font-size: 13px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .sub-ok { color: #34d399; font-weight: 600; }
-    .sub-muted { color: var(--muted); }
-
-    .accordion-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
-    }
-
-    .collapse-hint {
-      font-size: 13px;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .switch {
-      position: relative;
-      display: inline-block;
-      width: 46px;
-      height: 26px;
-    }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider {
-      position: absolute;
-      inset: 0;
-      cursor: pointer;
-      background: #3a3a4c;
-      border-radius: 999px;
-      transition: 0.2s;
-    }
-    .slider:before {
-      content: "";
-      position: absolute;
-      width: 20px;
-      height: 20px;
-      left: 3px;
-      bottom: 3px;
-      background: #fff;
-      border-radius: 50%;
-      transition: 0.2s;
-    }
-    .switch input:checked + .slider { background: #f43f5e; }
-    .switch input:checked + .slider:before { transform: translateX(20px); }
-
-    .accordion-body {
-      padding: 4px 16px 18px;
-      border-top: 1px solid var(--border-soft);
-    }
-
-    .field-group { margin-top: 14px; }
-
-    .notice-amber {
-      margin-top: 14px;
-      padding: 12px 14px;
-      border-radius: var(--radius-sm);
-      background: rgba(120, 53, 15, 0.35);
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      color: #fde68a;
-      font-size: 13px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .input-wrap {
-      position: relative;
-      display: flex;
-      align-items: center;
-    }
-    .input-wrap .input { padding-right: 44px; }
-    .eye-btn {
-      position: absolute;
-      right: 8px;
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      cursor: pointer;
-      padding: 6px;
-      font-size: 14px;
-    }
-
-    .alert {
-      padding: 11px 13px;
-      border-radius: var(--radius-sm);
-      font-size: 13px;
-      margin-top: 10px;
-      border: 1px solid transparent;
-    }
-    .alert-err { background: var(--danger-soft); border-color: rgba(244,63,94,0.35); color: #fecdd3; }
-    .alert-ok { background: var(--green-soft); border-color: rgba(16,185,129,0.35); color: #a7f3d0; }
-
-    .list-item {
-      padding: 12px;
-      border-radius: var(--radius-sm);
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      margin-bottom: 8px;
-    }
-
-    pre.key-box {
-      margin: 8px 0 0;
-      padding: 10px;
-      border-radius: 10px;
-      background: #0c0c11;
-      border: 1px solid var(--border);
-      color: #93c5fd;
-      font-size: 12px;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-
-    .hidden { display: none !important; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>nexusstorereseller</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-main: #09090d;
+    --bg-card: #14121b;
+    --line: #262235;
+  }
+  * {
+    -webkit-tap-highlight-color: transparent;
+    box-sizing: border-box;
+  }
+  html, body {
+    touch-action: manipulation;
+    overscroll-behavior-x: none;
+  }
+  body {
+    font-family: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: radial-gradient(circle at 50% -14%, #2c101e 0%, var(--bg-main) 58%);
+    color: #f5f4f8;
+    padding-bottom: 96px;
+    overflow-x: hidden;
+  }
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+  }
+  .card {
+    background: linear-gradient(180deg, #171420 0%, #121019 100%);
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    transition: transform 0.12s ease, border-color 0.12s ease;
+  }
+  .card-hover:active {
+    transform: scale(0.99);
+    border-color: rgba(244, 63, 94, 0.55);
+  }
+  .pill-active {
+    background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+    color: #fff;
+    border-color: rgba(251, 113, 133, 0.6);
+  }
+  .btn-crimson {
+    background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+    box-shadow: 0 6px 16px rgba(225, 29, 72, 0.24);
+    transition: transform 0.1s ease, filter 0.12s ease;
+  }
+  .btn-crimson:active:not(:disabled) {
+    transform: scale(0.97);
+    filter: brightness(1.06);
+  }
+  .method-card {
+    position: relative;
+    background: #121017;
+    border: 1px solid #24212e;
+    transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  }
+  .method-card.active {
+    background: #1b0e14;
+    border: 1.5px solid #e11d48;
+    box-shadow: 0 0 0 1px rgba(225, 29, 72, 0.25);
+  }
+  .dropzone-box {
+    background: #0d0c11;
+    border: 1.5px dashed #292534;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .dropzone-box.dragover {
+    border-color: #f43f5e;
+    background: #190e15;
+  }
+  .bottom-bar-solid {
+    background-color: #0e0c13;
+    border-top: 1px solid #262235;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
+  }
+  .logo-glow {
+    box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.22), 0 10px 24px rgba(225, 29, 72, 0.24);
+  }
+  .ic {
+    width: 1.1em;
+    height: 1.1em;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  @keyframes fastFadeIn {
+    0% { opacity: 0; transform: translateY(4px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+  .view-enter {
+    animation: fastFadeIn 0.14s ease-out both;
+  }
+  @keyframes popModal {
+    0% { opacity: 0; transform: scale(0.95) translateY(8px); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .modal-pop {
+    animation: popModal 0.16s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+</style>
 </head>
-<body>
-  <div class="container">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-badge">NS</div>
-        <div>
-          <div>Nexus Store</div>
-          <div class="small" id="topSubtitle">ระบบแผงตัวแทนจำหน่าย</div>
-        </div>
-      </div>
-      <div class="row" id="headerActions">
-        <span class="pill" id="balPill">ยอดคงเหลือ: ฿0</span>
-        <button type="button" class="btn btn-ghost btn-sm hidden" id="logoutBtn">ออกจากระบบ</button>
-      </div>
-    </header>
+<body class="min-h-screen antialiased">
 
-    <div id="announcementBox" class="alert alert-ok hidden"></div>
+<!-- SVG Sprite -->
+<svg class="hidden" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M4 7h16M4 12h16M4 17h16"/>
+  </symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>
+    <path d="M16 12h5v4h-5a2 2 0 0 1 0-4z"/>
+  </symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/>
+  </symbol>
+  <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="7.5" cy="15.5" r="4.5"/>
+    <path d="m11 12 10-10M17 6l3 3M14 9l3 3"/>
+  </symbol>
+  <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="5" width="20" height="14" rx="2.5"/>
+    <path d="M2 10h20M6 15h4"/>
+  </symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 7v5l3 2"/>
+  </symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="9" cy="20" r="1.5"/>
+    <circle cx="18" cy="20" r="1.5"/>
+    <path d="M2 3h3l2.2 11.5a2 2 0 0 0 2 1.5h8.8a2 2 0 0 0 2-1.6L22 7H6"/>
+  </symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 7h12l1 13H5L6 7z"/>
+    <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+  </symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/>
+    <path d="M7 6H4a2 2 0 0 0 0 4h3M17 6h3a2 2 0 0 1 0 4h-3"/>
+  </symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+    <circle cx="12" cy="12" r="3"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <circle cx="11" cy="11" r="7"/>
+    <path d="m20 20-3.5-3.5"/>
+  </symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="11" width="16" height="10" rx="2"/>
+    <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+  </symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3 4 6.5v5.5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6.5L12 3z"/>
+    <path d="m9 12 2 2 4-4"/>
+  </symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="9" width="11" height="11" rx="2"/>
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m5 13 4 4L19 7"/>
+  </symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+  </symbol>
+  <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+  </symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>
+    <path d="M10 11v6M14 11v6"/>
+  </symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="8" r="4"/>
+    <path d="M4 20a8 8 0 0 1 16 0"/>
+  </symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 6 6 18M6 6l12 12"/>
+  </symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 5 6 9H3v6h3l5 4V5z"/>
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/>
+  </symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 20h20M12 3 2 8h20L12 3z"/>
+  </symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 16V4m0 0-4 4m4-4 4 4"/>
+    <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/>
+  </symbol>
+  <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 8v4m0 4h.01"/>
+  </symbol>
+</svg>
 
-    <!-- Login View -->
-    <section id="loginView" class="card" style="max-width: 460px; margin: 24px auto;">
-      <h2 class="card-title" style="text-align:center; font-size:20px;">เข้าสู่ระบบ Nexus Store</h2>
-      <p class="muted" style="text-align:center; margin-top:0;">เข้าสู่ระบบแผงตัวแทนจำหน่ายและจัดการระบบ</p>
+<!-- Top Navbar -->
+<header class="sticky top-0 z-30 bg-[#0e0c13] border-b border-[#262235]">
+  <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button type="button" onclick="openQuickMenu()" aria-label="เปิดเมนูนำทาง" class="w-9 h-9 rounded-xl bg-[#181522] border border-[#282338] flex items-center justify-center text-slate-200 active:scale-95 transition">
+        <svg class="ic w-4 h-4"><use href="#i-menu"/></svg>
+      </button>
+      <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="Nexus Store Logo"
+        class="w-9 h-9 rounded-full object-cover border border-rose-500/60 bg-[#1a1624] shrink-0">
+      <span class="font-bold tracking-wide text-sm sm:text-base truncate">Nexus Store</span>
+    </div>
 
-      <form id="loginForm">
-        <div class="field-group">
-          <label class="label" for="loginUser">ชื่อผู้ใช้ <span class="req">*</span></label>
-          <input class="input" id="loginUser" name="username" autocomplete="username" required placeholder="กรอกชื่อผู้ใช้" />
-        </div>
-        <div class="field-group">
-          <label class="label" for="loginPass">รหัสผ่าน <span class="req">*</span></label>
-          <input class="input" id="loginPass" name="password" type="password" autocomplete="current-password" required placeholder="กรอกรหัสผ่าน" />
-        </div>
-        <div id="loginMsg" class="alert alert-err hidden"></div>
-        <div class="field-group">
-          <button type="submit" class="btn btn-primary" id="loginBtn" style="width:100%;">เข้าสู่ระบบ</button>
-        </div>
-      </form>
-      <p class="small" id="contactInfoText" style="text-align:center; margin-top:14px;">
-        ระบบนี้เป็นระบบแผงสำหรับตัวแทนจำหน่าย กรุณาติดต่อผู้ดูแลระบบเพื่อเปิดแผง / เปิดยูสเท่านั้น
-      </p>
-    </section>
-
-    <!-- Main App View -->
-    <main id="appView" class="hidden">
-      <nav class="tabs" id="mainTabs">
-        <button type="button" class="tab-btn active" data-tab="shop">สั่งซื้อสินค้า</button>
-        <button type="button" class="tab-btn" data-tab="topup">เติมเงิน</button>
-        <button type="button" class="tab-btn" data-tab="orders">ประวัติคำสั่งซื้อ</button>
-        <button type="button" class="tab-btn" data-tab="apikey">API ตัวแทน</button>
-        <button type="button" class="tab-btn" data-tab="account">บัญชีของฉัน</button>
-        <button type="button" class="tab-btn hidden" data-tab="admin" id="adminTabBtn">ตั้งค่าระบบ (Admin)</button>
-      </nav>
-
-      <!-- Tab: Shop -->
-      <section id="tab-shop" class="tab-panel">
-        <div class="card">
-          <div class="row" style="justify-content:space-between; margin-bottom:10px;">
-            <div>
-              <h3 class="card-title">รายการสินค้าและแพ็กเกจ</h3>
-              <div class="small">เลือกหมวดหมู่และแพ็กเกจที่ต้องการสั่งซื้อ</div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="refreshProductsBtn">รีเฟรชสินค้า</button>
-          </div>
-          <div class="row" id="categoryList" style="margin-bottom:12px;"></div>
-          <div id="shopLockNotice" class="alert alert-err hidden"></div>
-          <div id="productsGrid" class="grid-2"></div>
-        </div>
-      </section>
-
-      <!-- Tab: Topup -->
-      <section id="tab-topup" class="tab-panel hidden">
-        <div class="card" id="bankTransferInfoCard">
-          <h3 class="card-title">โอนเงินผ่านบัญชีธนาคาร / ตรวจสลิปอัตโนมัติ</h3>
-          <div id="bankInfoDetails" class="muted">กำลังโหลดข้อมูลบัญชีรับโอน...</div>
-        </div>
-
-        <div class="card" id="slipTopupCard">
-          <h3 class="card-title">แจ้งโอน / ตรวจสลิปอัตโนมัติ (Slip2Go)</h3>
-          <p class="small">ระบบจะบีบอัดรูปอัตโนมัติให้ไม่เกินขนาดที่ Vercel รองรับก่อนส่งตรวจสอบ</p>
-          <form id="slipTopupForm">
-            <div class="field-group">
-              <label class="label" for="slipFileInput">เลือกรูปภาพสลิป</label>
-              <input class="input" id="slipFileInput" type="file" accept="image/*" />
-              <div class="small" id="slipCompressStatus" style="margin-top:6px;"></div>
-            </div>
-            <div class="field-group">
-              <label class="label" for="slipQrInput">หรือกรอกข้อมูล QR Code สลิป (ถ้ามี)</label>
-              <input class="input" id="slipQrInput" placeholder="วางข้อความ QR ของสลิป" />
-            </div>
-            <div id="slipTopupMsg" class="alert hidden"></div>
-            <div class="field-group">
-              <button type="submit" class="btn btn-primary" id="slipSubmitBtn">ยืนยันตรวจสอบสลิป</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="card">
-          <h3 class="card-title">เติมเงินซองอั่งเปา TrueMoney Wallet</h3>
-          <form id="angpaoForm">
-            <div class="field-group">
-              <label class="label" for="angpaoUrlInput">ลิงก์หรือรหัสซองอั่งเปา</label>
-              <input class="input" id="angpaoUrlInput" placeholder="https://gift.truemoney.com/campaign/?v=..." />
-            </div>
-            <div id="angpaoMsg" class="alert hidden"></div>
-            <div class="field-group">
-              <button type="submit" class="btn btn-primary" id="angpaoSubmitBtn">รับซองอั่งเปา</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="card">
-          <h3 class="card-title">ประวัติการเติมเงิน</h3>
-          <div id="topupHistoryList"></div>
-        </div>
-      </section>
-
-      <!-- Tab: Orders -->
-      <section id="tab-orders" class="tab-panel hidden">
-        <div class="card">
-          <h3 class="card-title">ประวัติคำสั่งซื้อ</h3>
-          <div id="ordersList"></div>
-        </div>
-      </section>
-
-      <!-- Tab: API Key -->
-      <section id="tab-apikey" class="tab-panel hidden">
-        <div class="card">
-          <h3 class="card-title">จัดการ API Key สำหรับตัวแทนจำหน่าย</h3>
-          <p class="small">คีย์ API จะถูกเก็บเป็นแฮชบนเซิร์ฟเวอร์ ระบบจะแสดงเฉพาะคีย์ที่สร้างใหม่ครั้งเดียว และแสดงแบบปิดบังในรายการ</p>
-          <form id="createApiKeyForm">
-            <div class="grid-2">
-              <div class="field-group">
-                <label class="label" for="apiKeyName">ชื่อคีย์ API</label>
-                <input class="input" id="apiKeyName" placeholder="เช่น เว็บหน้าร้านหลัก" />
-              </div>
-              <div class="field-group">
-                <label class="label" for="apiKeyIps">IP Whitelist (เว้นว่าง = ทุก IP)</label>
-                <input class="input" id="apiKeyIps" placeholder="เช่น 1.2.3.4, 5.6.7.8" />
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="label" for="apiKeyPassword">รหัสผ่านปัจจุบันเพื่อยืนยัน <span class="req">*</span></label>
-              <input class="input" id="apiKeyPassword" type="password" required placeholder="กรอกรหัสผ่านปัจจุบัน" />
-            </div>
-            <div id="apiKeyMsg" class="alert hidden"></div>
-            <div class="field-group">
-              <button type="submit" class="btn btn-primary">สร้าง API Key ใหม่</button>
-            </div>
-          </form>
-          <div id="apiKeyList" style="margin-top:16px;"></div>
-        </div>
-      </section>
-
-      <!-- Tab: Account -->
-      <section id="tab-account" class="tab-panel hidden">
-        <div class="card">
-          <h3 class="card-title">ข้อมูลบัญชี</h3>
-          <div id="accountProfileBox" class="muted"></div>
-        </div>
-        <div class="card">
-          <h3 class="card-title">เปลี่ยนรหัสผ่าน</h3>
-          <form id="changePwForm">
-            <div class="field-group">
-              <label class="label" for="currentPw">รหัสผ่านเดิม <span class="req">*</span></label>
-              <input class="input" id="currentPw" type="password" required />
-            </div>
-            <div class="field-group">
-              <label class="label" for="newPw">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร) <span class="req">*</span></label>
-              <input class="input" id="newPw" type="password" minlength="6" required />
-            </div>
-            <div class="field-group">
-              <label class="label" for="confirmPw">ยืนยันรหัสผ่านใหม่ <span class="req">*</span></label>
-              <input class="input" id="confirmPw" type="password" minlength="6" required />
-            </div>
-            <div id="changePwMsg" class="alert hidden"></div>
-            <div class="field-group">
-              <button type="submit" class="btn btn-primary">บันทึกรหัสผ่านใหม่</button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <!-- Tab: Admin Topup Settings -->
-      <section id="tab-admin" class="tab-panel hidden">
-        <form id="adminTopupSettingsForm">
-          <!-- Card 1: ธนาคาร (Collapsible) -->
-          <div class="accordion-card" id="bankAccordionCard">
-            <div class="accordion-head" id="bankAccordionToggle" role="button" tabindex="0">
-              <div class="accordion-left">
-                <div class="icon-box icon-bank">🏦</div>
-                <div style="min-width:0;">
-                  <div class="accordion-title">ธนาคาร</div>
-                  <div class="accordion-sub" id="bankSummaryLine">ยังไม่ได้ตั้งค่าบัญชีธนาคาร</div>
-                </div>
-              </div>
-              <div class="accordion-right">
-                <span class="collapse-hint" id="bankCollapseHint">^ ยกเลิก</span>
-                <label class="switch" id="bankSwitchLabel" title="เปิด/ปิดระบบโอนเงินผ่านธนาคาร">
-                  <input type="checkbox" id="cfgBankEnabled" checked />
-                  <span class="slider"></span>
-                </label>
-              </div>
-            </div>
-
-            <div class="accordion-body" id="bankAccordionBody">
-              <div class="field-group">
-                <label class="label" for="cfgBankName">ธนาคาร <span class="req">*</span></label>
-                <select class="select" id="cfgBankName">
-                  <option value="">-- เลือกธนาคาร --</option>
-                  <option value="ธนาคารเกียรตินาคินภัทร">ธนาคารเกียรตินาคินภัทร</option>
-                  <option value="ธนาคารกสิกรไทย">ธนาคารกสิกรไทย</option>
-                  <option value="ธนาคารไทยพาณิชย์">ธนาคารไทยพาณิชย์</option>
-                  <option value="ธนาคารกรุงเทพ">ธนาคารกรุงเทพ</option>
-                  <option value="ธนาคารกรุงไทย">ธนาคารกรุงไทย</option>
-                  <option value="ธนาคารกรุงศรีอยุธยา">ธนาคารกรุงศรีอยุธยา</option>
-                  <option value="ธนาคารทหารไทยธนชาต (ttb)">ธนาคารทหารไทยธนชาต (ttb)</option>
-                  <option value="ธนาคารออมสิน">ธนาคารออมสิน</option>
-                  <option value="พร้อมเพย์ (PromptPay)">พร้อมเพย์ (PromptPay)</option>
-                </select>
-              </div>
-
-              <div class="field-group">
-                <label class="label" for="cfgBankAccount">หมายเลขบัญชี <span class="req">*</span></label>
-                <input class="input" id="cfgBankAccount" placeholder="เช่น 2810783018" />
-              </div>
-
-              <div class="field-group">
-                <label class="label" for="cfgAccountName">ชื่อเจ้าของบัญชี <span class="req">*</span></label>
-                <input class="input" id="cfgAccountName" placeholder="เช่น กฤษณะ แก้วกันรัตน์" />
-              </div>
-
-              <div class="field-group">
-                <label class="label" for="cfgMinTopup">ยอดโอนเงินขั้นต่ำ (บาท) <span class="req">*</span></label>
-                <input class="input" id="cfgMinTopup" type="number" step="any" min="0" max="100000" value="1" />
-                <div class="small" style="margin-top:6px;">
-                  กำหนดยอดเงินขั้นต่ำสำหรับการโอนผ่านบัญชีธนาคารและตรวจสอบสลิป (ค่าเริ่มต้น 1 บาท)
-                </div>
-              </div>
-
-              <div class="field-group">
-                <label class="label" for="cfgMaxSlipAge">รับสลิปที่โอนมาไม่เกิน (นาที)</label>
-                <input class="input" id="cfgMaxSlipAge" type="number" step="1" min="1" max="43200" value="60" />
-                <div class="small" style="margin-top:6px;">
-                  สลิปที่โอนนานกว่านี้จะถูกปฏิเสธ (ค่าเริ่มต้น 60 นาที, สูงสุด 43,200 นาที = 30 วัน) สลิปเดิมใช้ซ้ำไม่ได้ไม่ว่าจะตั้งนานเท่าไหร่
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Card 2: ระบบตรวจสลิปอัตโนมัติ (Collapsible) -->
-          <div class="accordion-card" id="slipAccordionCard">
-            <div class="accordion-head" id="slipAccordionToggle" role="button" tabindex="0">
-              <div class="accordion-left">
-                <div class="icon-box icon-slip">🛡️</div>
-                <div style="min-width:0;">
-                  <div class="accordion-title">ระบบตรวจสลิปอัตโนมัติ</div>
-                  <div class="accordion-sub" id="slipSummaryLine">ยังไม่ได้ตั้งค่า Secret Key</div>
-                </div>
-              </div>
-              <div class="accordion-right">
-                <span class="collapse-hint" id="slipCollapseHint">^ ยกเลิก</span>
-                <label class="switch" id="slipSwitchLabel" title="เปิด/ปิดระบบตรวจสลิปอัตโนมัติ">
-                  <input type="checkbox" id="cfgSlipAutoEnabled" checked />
-                  <span class="slider"></span>
-                </label>
-              </div>
-            </div>
-
-            <div class="accordion-body" id="slipAccordionBody">
-              <div class="field-group">
-                <label class="label" for="cfgSlipProvider">เลือกผู้ให้บริการตรวจสลิป</label>
-                <select class="select" id="cfgSlipProvider">
-                  <option value="slip2go">Slip2Go (slip2go.com)</option>
-                </select>
-                <div class="small" style="margin-top:6px;">
-                  ขอ Secret Key ได้ที่ <a href="https://slip2go.com" target="_blank" rel="noopener noreferrer" style="color:#f43f5e;">slip2go.com</a>
-                </div>
-              </div>
-
-              <div class="field-group">
-                <label class="label" for="cfgSlipSecret">Secret Key</label>
-                <div class="input-wrap">
-                  <input class="input" id="cfgSlipSecret" type="password" placeholder="กรอก Secret Key ใหม่เพื่ออัปเดต (เว้นว่างไว้หากใช้ค่าเดิม)" autocomplete="new-password" />
-                  <button type="button" class="eye-btn" id="toggleSlipSecretBtn" aria-label="แสดงหรือซ่อน Secret Key">👁</button>
-                </div>
-              </div>
-
-              <div class="field-group">
-                <label class="label" for="cfgSlipApiUrl">Slip2Go API Endpoint</label>
-                <input class="input" id="cfgSlipApiUrl" placeholder="https://connect.slip2go.com" />
-              </div>
-
-              <div class="notice-amber">
-                <span>⚠️</span>
-                <span>API Key เป็นข้อมูลความลับ ห้ามเปิดเผยแก่ผู้อื่นโดยเด็ดขาด</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Extra optional pricing / announcement settings -->
-          <div class="card">
-            <h3 class="card-title">ตั้งค่าเพิ่มเติม (เรทกำไรและประกาศ)</h3>
-            <div class="grid-2">
-              <div class="field-group">
-                <label class="label" for="cfgNormalMarginType">ประเภทบวกกำไรตัวแทนทั่วไป</label>
-                <select class="select" id="cfgNormalMarginType">
-                  <option value="amount">บาท (+฿)</option>
-                  <option value="percent">เปอร์เซ็นต์ (+%)</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label class="label" for="cfgNormalMargin">ค่าบวกกำไรตัวแทนทั่วไป</label>
-                <input class="input" id="cfgNormalMargin" type="number" step="any" value="0" />
-              </div>
-              <div class="field-group">
-                <label class="label" for="cfgVipMarginType">ประเภทบวกกำไร VIP</label>
-                <select class="select" id="cfgVipMarginType">
-                  <option value="amount">บาท (+฿)</option>
-                  <option value="percent">เปอร์เซ็นต์ (+%)</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label class="label" for="cfgVipMargin">ค่าบวกกำไร VIP</label>
-                <input class="input" id="cfgVipMargin" type="number" step="any" value="0" />
-              </div>
-            </div>
-            <div class="field-group">
-              <label class="label" for="cfgAnnouncement">ข้อความประกาศหน้าร้าน</label>
-              <input class="input" id="cfgAnnouncement" maxlength="240" placeholder="ข้อความประกาศสั้นๆ" />
-            </div>
-
-            <div id="adminSettingsMsg" class="alert hidden"></div>
-            <div class="field-group">
-              <button type="submit" class="btn btn-primary" id="saveAdminSettingsBtn">บันทึกการตั้งค่าเติมเงินและระบบ</button>
-            </div>
-          </div>
-        </form>
-      </section>
-    </main>
+    <div class="flex items-center gap-2 shrink-0">
+      <button type="button" id="balBtn" onclick="show('topup')" class="hidden items-center gap-1.5 bg-[#181522] border border-[#2b263c] px-3 py-1.5 rounded-xl text-sm font-semibold text-rose-300 active:scale-95 transition">
+        <svg class="ic w-4 h-4 text-rose-400"><use href="#i-wallet"/></svg>
+        <span id="bal">฿0</span>
+      </button>
+      <button type="button" id="logoutNavBtn" onclick="logoutUser()" class="hidden bg-[#1b1726] active:scale-95 border border-[#2f2940] text-slate-300 hover:text-rose-300 px-3 py-1.5 rounded-xl text-xs font-medium transition">
+        ออก
+      </button>
+      <button type="button" id="loginNavBtn" onclick="openLoginPage()" class="btn-crimson text-white px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold">
+        เข้าสู่ระบบ
+      </button>
+    </div>
   </div>
+</header>
 
-  <script>
-    const state = {
-      token: localStorage.getItem('nxs_token') || '',
-      me: null,
-      products: [],
-      selectedCategory: 'ทั้งหมด',
-      slipBase64: '',
-      bankCollapsed: false,
-      slipCollapsed: false
-    };
+<!-- Main Container -->
+<main class="max-w-3xl mx-auto px-4 pt-5">
+  <div id="announceBanner" class="hidden mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500/12 border border-amber-500/35 text-xs sm:text-sm text-amber-200 flex items-center gap-2">
+    <span class="font-bold shrink-0">ประกาศ:</span>
+    <span id="announceText"></span>
+  </div>
+  <div id="msg" class="hidden view-enter mb-3 px-3.5 py-2.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-sm text-rose-200"></div>
 
-    const $ = id => document.getElementById(id);
+  <!-- หน้าเข้าสู่ระบบ -->
+  <section id="v-login" class="hidden view-enter">
+    <div class="max-w-md mx-auto space-y-4">
+      <div class="flex flex-col items-center text-center space-y-2 pt-1">
+        <img data-role="logo" src="https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp" alt="Nexus Store"
+          class="logo-glow w-24 h-24 rounded-full object-cover border-2 border-rose-500/70 bg-[#1a1624]">
+        <h1 class="text-2xl font-bold tracking-tight text-white pt-1">Nexus Store</h1>
+        <p class="text-sm text-slate-400">ระบบแผงตัวแทนจำหน่าย</p>
+      </div>
 
-    function setAlert(el, msg, isOk = false) {
-      if (!el) return;
-      if (!msg) {
-        el.textContent = '';
-        el.className = 'alert hidden';
-        return;
-      }
-      el.textContent = msg;
-      el.className = `alert ${isOk ? 'alert-ok' : 'alert-err'}`;
+      <div class="card rounded-2xl p-5 space-y-3.5">
+        <div class="relative">
+          <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-user"/></svg>
+          <input id="uName" placeholder="ชื่อผู้ใช้" autocapitalize="none"
+            class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
+        </div>
+        <div class="relative">
+          <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-lock"/></svg>
+          <input id="uPass" type="password" placeholder="รหัสผ่าน"
+            class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl pl-10 pr-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
+        </div>
+        <p id="authErr" class="text-rose-400 text-xs sm:text-sm"></p>
+        <button id="loginSubmitBtn" type="button" onclick="doLogin()" class="btn-crimson w-full py-3 rounded-xl text-sm font-semibold text-white cursor-pointer">
+          เข้าสู่ระบบ
+        </button>
+        <div class="bg-[#171420] border border-[#262135] rounded-xl p-3 text-center text-xs text-slate-300 leading-relaxed">
+          ระบบนี้เป็นระบบแผงสำหรับตัวแทนจำหน่าย<br>
+          <span class="text-rose-300 font-semibold">กรุณาติดต่อผู้ดูแลระบบเพื่อเปิดแผง / เปิดยูสเท่านั้น</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- หน้าหลัก -->
+  <section id="v-home" class="hidden view-enter space-y-4">
+    <div class="space-y-2.5 pt-1">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h2 id="homeGreeting" class="text-2xl sm:text-3xl font-bold tracking-tight text-white">สวัสดีตัวแทน</h2>
+        <span id="homeTierBadge" class="text-xs px-2.5 py-1 rounded-full font-semibold border bg-[#1a1624] text-slate-200 border-[#2e2840]">ตัวแทนปกติ</span>
+      </div>
+      <p class="text-sm text-slate-400">ซื้อคีย์ราคาส่ง เติมเงิน และดูประวัติได้จากที่นี่</p>
+      <div class="pt-1">
+        <button type="button" onclick="show('shop')" class="btn-crimson inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
+          <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
+          <span>ซื้อคีย์</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3.5">
+      <div onclick="show('topup')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">ยอดเงินคงเหลือ</span>
+          <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-wallet"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statBal" class="text-2xl font-bold text-white">฿0</p>
+          <p class="text-xs text-slate-400 mt-0.5">ใช้ซื้อคีย์ได้ทันที</p>
+        </div>
+      </div>
+
+      <div onclick="show('orders')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">คีย์ที่ซื้อแล้ว</span>
+          <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statKeys" class="text-2xl font-bold text-white">0</p>
+          <p class="text-xs text-slate-400 mt-0.5">คีย์</p>
+        </div>
+      </div>
+
+      <div onclick="show('orders')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">คำสั่งซื้อ</span>
+          <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 text-amber-300 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-cart"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statOrders" class="text-2xl font-bold text-white">0</p>
+          <p class="text-xs text-slate-400 mt-0.5">รายการ</p>
+        </div>
+      </div>
+
+      <div onclick="show('orders')" class="card card-hover rounded-2xl p-4 cursor-pointer flex flex-col justify-between min-h-[124px]">
+        <div class="flex items-start justify-between gap-2">
+          <span class="text-sm text-slate-300 font-medium">ยอดซื้อสะสม</span>
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
+            <svg class="ic w-4 h-4"><use href="#i-bag"/></svg>
+          </div>
+        </div>
+        <div class="mt-2">
+          <p id="statSpent" class="text-2xl font-bold text-white">฿0</p>
+          <p class="text-xs text-slate-400 mt-0.5">ตั้งแต่เปิดแผง</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">คำสั่งซื้อล่าสุด</h3>
+        <button type="button" onclick="show('orders')" class="text-xs text-slate-300 font-medium">ดูทั้งหมด →</button>
+      </div>
+      <div id="homeRecentOrders" class="divide-y divide-[#231f31]">
+        <p class="text-xs text-slate-400 py-3 text-center">กำลังโหลดรายการคำสั่งซื้อ...</p>
+      </div>
+    </div>
+
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <svg class="ic w-4 h-4 text-rose-400"><use href="#i-trophy"/></svg>
+          <h3 class="font-bold text-base text-white">ตัวแทนยอดสูงสุด</h3>
+        </div>
+        <button type="button" onclick="show('orders')" class="text-xs text-slate-400">ดูอันดับ</button>
+      </div>
+      <div id="homeLeaderboard" class="space-y-2">
+        <p class="text-xs text-slate-400 py-2 text-center">กำลังโหลดอันดับตัวแทน...</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- หน้าสั่งซื้อสินค้า -->
+  <section id="v-shop" class="hidden view-enter space-y-4">
+    <div id="shopLockedCard" class="card rounded-2xl p-6 text-center space-y-3">
+      <div class="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
+        <svg class="ic w-5 h-5"><use href="#i-lock"/></svg>
+      </div>
+      <h2 class="text-lg font-bold text-rose-300">หน้าสั่งซื้ออยู่ระหว่างการจำกัดสิทธิ์</h2>
+      <p id="shopLockReason" class="text-sm text-slate-300">กรุณาเข้าสู่ระบบ หรือเติมเงินขั้นต่ำ <span class="minTopupVal">1</span> บาท</p>
+      <div class="pt-1 flex justify-center gap-2">
+        <button type="button" onclick="enforceGuard(true)" class="btn-crimson px-4 py-2 rounded-xl text-sm font-semibold text-white">ดำเนินการต่อ</button>
+      </div>
+    </div>
+
+    <div id="shopUnlockedWrap" class="hidden space-y-4">
+      <div id="shopCatalog" class="view-enter space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-2xl font-bold tracking-tight">รายการสินค้า</h2>
+              <span id="shopTierBadge" class="text-xs px-2.5 py-0.5 rounded-full font-semibold border bg-[#1a1624] text-slate-200 border-[#2e2840]">ตัวแทนปกติ</span>
+            </div>
+            <p class="text-sm text-slate-400 mt-0.5">เลือกสินค้าและแพ็กเกจที่ต้องการ ระบบจะจัดส่งรายการทันทีหลังทำรายการสำเร็จ</p>
+          </div>
+          <button type="button" onclick="loadShop(true)" class="px-3 py-1.5 rounded-xl bg-[#181522] border border-[#2a253a] text-xs font-medium text-slate-200 active:scale-95 shrink-0">
+            รีเฟรช
+          </button>
+        </div>
+
+        <div class="relative">
+          <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-search"/></svg>
+          <input id="searchInput" type="text" oninput="renderCatalog()" placeholder="ค้นหารายการสินค้า"
+            class="w-full bg-[#131119] border border-[#262234] focus:border-rose-500/70 outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+        </div>
+
+        <div id="catBar" class="flex items-center gap-2 overflow-x-auto pb-1 text-xs sm:text-sm"></div>
+
+        <div class="flex items-center justify-between pt-1">
+          <h3 id="secTitle" class="font-bold text-base">สินค้ายอดนิยม</h3>
+          <span id="secCount" class="text-xs text-slate-400">0 รายการ</span>
+        </div>
+
+        <div id="productGrid" class="grid grid-cols-2 gap-3.5"></div>
+      </div>
+
+      <!-- หน้าเลือกแพ็กเกจ & จำนวน -->
+      <div id="pkgView" class="hidden view-enter space-y-4">
+        <button type="button" onclick="backToCatalog()" class="inline-flex items-center gap-1.5 text-sm text-slate-300 bg-[#16131f] border border-[#282338] px-3 py-1.5 rounded-xl active:scale-95 transition">
+          <span>← กลับไปหน้ารายการสินค้า</span>
+        </button>
+
+        <div class="card rounded-2xl px-4 py-3 flex items-center justify-between">
+          <span class="text-sm text-slate-400">ยอดเงินคงเหลือในระบบ</span>
+          <span id="pkgBalance" class="text-lg font-bold text-rose-400">฿0</span>
+        </div>
+
+        <div class="card rounded-2xl p-4 flex items-center gap-3.5">
+          <img id="pkgImg" src="" alt="" class="w-16 h-16 rounded-xl object-cover bg-[#1b1824] border border-[#2b263c] shrink-0">
+          <div class="min-w-0">
+            <span id="pkgTag" class="inline-block text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 mb-1"></span>
+            <h3 id="pkgTitle" class="font-bold text-base sm:text-lg truncate"></h3>
+            <p id="pkgDesc" class="text-xs text-slate-400 line-clamp-2 mt-0.5"></p>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <h4 class="font-semibold text-sm text-slate-200">เลือกแพ็กเกจ</h4>
+          <div id="pkgGrid" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="font-semibold text-sm text-slate-200">ระบุจำนวน</h4>
+            <span id="pkgStockHint" class="text-xs text-slate-400"></span>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="stepQty(-1)" class="w-12 h-11 rounded-xl bg-[#16131f] active:scale-95 border border-[#282338] text-lg font-bold flex items-center justify-center">−</button>
+            <input id="qtyInput" type="number" min="1" max="50" value="1" oninput="syncQtyInput()"
+              class="flex-1 h-11 rounded-xl bg-[#121018] border border-[#282338] text-center font-bold text-base outline-none focus:border-rose-500">
+            <button type="button" onclick="stepQty(1)" class="w-12 h-11 rounded-xl bg-[#16131f] active:scale-95 border border-[#282338] text-lg font-bold flex items-center justify-center">+</button>
+          </div>
+
+          <div class="grid grid-cols-5 gap-2">
+            <button type="button" onclick="setQty(1)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] active:scale-95">1</button>
+            <button type="button" onclick="setQty(5)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] active:scale-95">5</button>
+            <button type="button" onclick="setQty(10)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] active:scale-95">10</button>
+            <button type="button" onclick="setQty(25)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] active:scale-95">25</button>
+            <button type="button" onclick="setQty(50)" class="qbtn py-2 rounded-xl text-sm font-semibold border border-[#282338] bg-[#13121a] active:scale-95">50</button>
+          </div>
+        </div>
+
+        <div class="card rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-xs text-slate-400">ยอดชำระสุทธิ</p>
+            <p id="totalPriceText" class="text-xl font-bold text-rose-400">฿0</p>
+          </div>
+          <button id="buyConfirmBtn" type="button" onclick="openConfirmOrderModal()" class="btn-crimson disabled:opacity-50 text-white font-semibold px-6 py-3 rounded-xl text-sm">
+            ยืนยันการสั่งซื้อ
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- หน้าเติมเงิน (โอนผ่านธนาคาร ตรวจสลิป Slip2Go / TrueMoney Wallet รับซองอั่งเปา) -->
+  <section id="v-topup" class="hidden view-enter space-y-4">
+    <div id="firstTopupBanner" class="hidden rounded-2xl p-4 bg-rose-500/12 border border-rose-500/35 space-y-1">
+      <div class="flex items-center gap-2 font-bold text-rose-300 text-sm">
+        <svg class="ic w-4 h-4"><use href="#i-lock"/></svg>
+        <span>กรุณาเติมเงินขั้นต่ำ <span class="minTopupVal">1</span> บาทเพื่อเปิดใช้งานหน้าสั่งซื้อ</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <button type="button" id="tabMethodBank" onclick="selectTopupMethod('bank')"
+        class="method-card active rounded-2xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer">
+        <span id="checkMethodBank" class="w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">✓</span>
+        <span class="w-7 h-7 rounded-lg bg-[#1d1926] border border-[#2d283b] text-slate-200 flex items-center justify-center shrink-0">
+          <svg class="ic w-4 h-4"><use href="#i-bank"/></svg>
+        </span>
+        <span class="font-bold text-sm text-white truncate">โอนผ่านธนาคาร</span>
+      </button>
+
+      <button type="button" id="tabMethodTmn" onclick="selectTopupMethod('truemoney')"
+        class="method-card rounded-2xl px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer">
+        <span id="checkMethodTmn" class="hidden w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">✓</span>
+        <span class="w-7 h-7 rounded-lg bg-orange-500/15 border border-orange-400/35 text-orange-400 flex items-center justify-center font-extrabold text-xs shrink-0">
+          W
+        </span>
+        <span class="font-bold text-sm text-white truncate">TrueMoney Wallet</span>
+      </button>
+    </div>
+
+    <div class="rounded-2xl bg-[#110f16] border border-[#221e2d] p-4 sm:p-5 space-y-5">
+      <div class="flex items-start gap-3">
+        <div id="methodHeaderIcon" class="w-10 h-10 rounded-xl bg-[#1c1824] border border-[#2b2638] text-slate-200 flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="ic w-5 h-5"><use href="#i-bank"/></svg>
+        </div>
+        <div>
+          <h2 id="methodHeaderTitle" class="text-lg font-bold text-white leading-snug">โอนผ่านบัญชีธนาคาร</h2>
+          <p id="methodHeaderSub" class="text-xs sm:text-sm text-slate-400 mt-0.5">โอนเงินตามบัญชีด้านล่าง แล้วแนบรูปสลิปเพื่อตรวจสอบ</p>
+        </div>
+      </div>
+
+      <!-- โหมด 1: โอนผ่านธนาคาร (ตรวจสลิป Slip2Go) -->
+      <div id="bankTopupSection" class="space-y-5">
+        <div class="rounded-2xl bg-[#0d0c11] border border-[#201c2a] p-4 space-y-3.5">
+          <div>
+            <p class="text-xs text-slate-400">ธนาคาร</p>
+            <p id="dispBankName" class="text-base font-bold text-white mt-0.5">-</p>
+          </div>
+          <div>
+            <p class="text-xs text-slate-400">ชื่อบัญชี</p>
+            <p id="dispAccountName" class="text-base font-bold text-white mt-0.5">-</p>
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-0.5">
+            <div>
+              <p class="text-xs text-slate-400">เลขที่บัญชี</p>
+              <p id="dispBankAccount" class="text-xl font-bold tracking-wide text-white font-mono mt-0.5">-</p>
+            </div>
+            <button type="button" onclick="copyCurrentReceiveAccount()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#17151e] hover:bg-[#201c29] border border-[#2b2738] text-xs font-semibold text-slate-200 active:scale-95 transition shrink-0">
+              <svg class="ic w-3.5 h-3.5 text-slate-300"><use href="#i-copy"/></svg>
+              <span>คัดลอก</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-sm font-semibold text-slate-200">อัปโหลดรูปภาพสลิปโอนเงิน</p>
+          <input id="slipFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" onchange="handleSlipFileChange(event)" class="hidden">
+
+          <div id="slipDropZone"
+            onclick="$('slipFileInput').click()"
+            ondragover="handleSlipDragOver(event)"
+            ondragleave="handleSlipDragLeave(event)"
+            ondrop="handleSlipDrop(event)"
+            class="dropzone-box rounded-2xl p-6 text-center cursor-pointer flex flex-col items-center justify-center min-h-[190px] space-y-2.5">
+            <div id="slipEmptyState" class="flex flex-col items-center space-y-2">
+              <div class="w-11 h-11 rounded-full bg-rose-500/15 border border-rose-500/25 text-rose-400 flex items-center justify-center">
+                <svg class="ic w-5 h-5"><use href="#i-upload"/></svg>
+              </div>
+              <p class="text-sm font-semibold text-slate-200">คลิกเพื่อเลือกไฟล์ หรือลากรูปลิปมาวางที่นี่</p>
+              <p class="text-xs text-slate-400">รองรับรูปภาพ JPG, PNG, WEBP (สูงสุด 10MB)</p>
+            </div>
+
+            <div id="slipPreviewWrap" class="hidden w-full space-y-2.5" onclick="event.stopPropagation()">
+              <img id="slipPreviewImg" src="" alt="ตัวอย่างสลิป" class="max-h-56 mx-auto rounded-xl border border-[#2c273d] object-contain bg-[#121018]">
+              <div class="flex items-center justify-center gap-2">
+                <button type="button" onclick="$('slipFileInput').click()" class="px-3 py-1.5 rounded-lg bg-[#1c1826] border border-[#2e283e] text-xs font-medium text-slate-200">
+                  เปลี่ยนรูปสลิป
+                </button>
+                <button type="button" onclick="clearSlipFile()" class="px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs font-medium text-rose-300">
+                  ลบรูปออก
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- โหมด 2: TrueMoney Wallet (รับซองอั่งเปา ผ่าน Cloudflare Worker - ไม่มีแสดงเบอร์ผู้รับ) -->
+      <div id="tmnTopupSection" class="hidden space-y-4">
+        <div class="space-y-2">
+          <label for="angpaoInput" class="block text-sm font-semibold text-slate-200">ลิงก์หรือรหัสซองอั่งเปา TrueMoney</label>
+          <input id="angpaoInput" type="text" placeholder="วางลิงก์ https://gift.truemoney.com/campaign/?v=... หรือรหัสซอง"
+            class="w-full bg-[#0d0c11] border border-[#292534] focus:border-rose-500 outline-none rounded-xl px-3.5 py-3 text-sm text-slate-100 placeholder:text-slate-500">
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[#211912] border border-[#4a3219] px-3.5 py-3 flex items-center gap-2.5 text-xs text-amber-200 leading-relaxed">
+        <svg class="ic w-4 h-4 text-amber-400 shrink-0"><use href="#i-info"/></svg>
+        <p id="payInfo">กรุณาโอนเงินเข้าบัญชีที่ระบุไว้เท่านั้น และอัปโหลดสลิปที่มี QR Code ชัดเจน ระบบจะตรวจสอบและเติมเงินให้อัตโนมัติ</p>
+      </div>
+
+      <button id="topupSubmitBtn" type="button" onclick="submitTopupAction()"
+        class="btn-crimson disabled:opacity-50 w-full py-3.5 rounded-xl text-sm font-bold text-white cursor-pointer flex items-center justify-center gap-2">
+        <svg class="ic w-4 h-4"><use href="#i-check"/></svg>
+        <span id="topupSubmitText">ยืนยันการเติมเงิน</span>
+      </button>
+    </div>
+
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-white">ประวัติการเติมเงิน</h3>
+        <span id="topupHistoryCount" class="text-xs text-slate-400">0 รายการ</span>
+      </div>
+      <div id="topupList" class="divide-y divide-[#231f31]">
+        <p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีประวัติการเติมเงิน</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- หน้าประวัติคำสั่งซื้อ -->
+  <section id="v-orders" class="hidden view-enter space-y-4">
+    <div class="flex items-center justify-between gap-2 pt-0.5">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight text-white">ประวัติคำสั่งซื้อ</h2>
+        <p class="text-xs text-slate-400 mt-0.5">ตรวจสอบรายการคีย์ที่สั่งซื้อและคัดลอกใช้งานได้ทันที</p>
+      </div>
+      <button type="button" onclick="show('api')" class="px-3 py-1.5 rounded-xl bg-[#1b1726] border border-[#2f2940] text-xs font-semibold text-rose-300 active:scale-95">
+        จัดการคีย์ API →
+      </button>
+    </div>
+
+    <div id="ordersSummary" class="grid grid-cols-2 gap-3"></div>
+
+    <div class="flex flex-wrap gap-2 text-xs">
+      <button type="button" onclick="setOrderFilter('all')" id="ordFilterAll" class="px-3 py-1.5 rounded-full border pill-active font-semibold">ทั้งหมด</button>
+      <button type="button" onclick="setOrderFilter('WEB')" id="ordFilterWeb" class="px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]">สั่งผ่านเว็บ</button>
+      <button type="button" onclick="setOrderFilter('API')" id="ordFilterApi" class="px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]">สั่งผ่าน API</button>
+    </div>
+
+    <div class="relative">
+      <svg class="ic w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"><use href="#i-search"/></svg>
+      <input id="orderSearch" type="text" oninput="renderOrdersList()" placeholder="ค้นหาชื่อสินค้า แพ็กเกจ หรือคีย์ในประวัติ"
+        class="w-full bg-[#131119] border border-[#262234] focus:border-rose-500/70 outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+    </div>
+
+    <div id="ordersList" class="space-y-2.5"></div>
+  </section>
+
+  <!-- หน้าคีย์ API แยกเฉพาะ -->
+  <section id="v-api" class="hidden view-enter space-y-4">
+    <div class="card rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2">
+          <svg class="ic w-5 h-5 text-rose-400"><use href="#i-link"/></svg>
+          <h2 class="font-bold text-lg text-white">คีย์ API (เชื่อมเว็บ/บอทของคุณ)</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="apiTierBadge" class="text-xs px-2.5 py-1 rounded-full font-semibold border bg-rose-500/15 text-rose-300 border-rose-500/35">ตัวแทนปกติ</span>
+          <span id="apiKeyQuotaBadge" class="text-xs px-2.5 py-1 rounded-full bg-[#1e1a29] border border-[#2f2940] text-slate-300 font-semibold">
+            0/5 คีย์
+          </span>
+        </div>
+      </div>
+
+      <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+        ให้ระบบของคุณดึงสินค้าและซื้อคีย์จากร้านนี้อัตโนมัติ ตัดเงินจากยอดในบัญชีนี้ตามเรทยศของคุณ ลิงก์ API:
+        <span id="apiBaseUrlText" class="text-rose-300 font-mono break-all"></span>
+      </p>
+
+      <div class="space-y-1.5">
+        <label for="apiKeyNameInput" class="block text-xs font-semibold text-slate-200">ชื่อคีย์ (ไว้จำ)</label>
+        <input id="apiKeyNameInput" type="text" maxlength="40" placeholder="เช่น เว็บของฉัน"
+          class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="apiKeyIpsInput" class="block text-xs font-semibold text-slate-200">ใช้ได้เฉพาะ IP (ไม่ใส่ = ทุก IP)</label>
+        <textarea id="apiKeyIpsInput" rows="2" placeholder="IP ของเครื่องที่จะเรียก API เช่น 1.2.3.4"
+          class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500"></textarea>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          ใส่แล้ว คีย์นี้ใช้ได้จาก IP นี้เท่านั้น คีย์หลุดไปคนอื่นก็ใช้ไม่ได้
+          <span id="apiCurrentIpHint" class="text-slate-400"></span>
+        </p>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="apiKeyPassInput" class="block text-xs font-semibold text-slate-200">รหัสผ่านปัจจุบัน (ยืนยันว่าเป็นคุณ)</label>
+        <input id="apiKeyPassInput" type="password" placeholder="กรอกรหัสผ่านปัจจุบัน"
+          class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500">
+      </div>
+
+      <div class="flex items-center justify-between gap-3 pt-1">
+        <button type="button" onclick="openApiDocsModal()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1a1724] border border-[#2c273d] text-xs sm:text-sm font-medium text-slate-200 active:scale-95">
+          <svg class="ic w-4 h-4 text-rose-400"><use href="#i-book"/></svg>
+          <span>คู่มือ API</span>
+        </button>
+
+        <button id="genApiKeyBtn" type="button" onclick="createResellerApiKey()"
+          class="btn-crimson disabled:opacity-50 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white cursor-pointer">
+          <svg class="ic w-4 h-4"><use href="#i-link"/></svg>
+          <span>สร้างคีย์</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="resellerKeyList" class="space-y-2.5"></div>
+  </section>
+
+  <!-- หน้าผู้ดูแลระบบ -->
+  <section id="v-admin" class="hidden view-enter space-y-3"></section>
+</main>
+
+<!-- API Docs Modal -->
+<div id="apiDocsModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div class="card modal-pop rounded-2xl p-5 w-full max-w-lg space-y-3.5 max-h-[85vh] overflow-y-auto">
+    <div class="flex items-center justify-between pb-2.5 border-b border-[#262334]">
+      <div class="flex items-center gap-2">
+        <svg class="ic w-4 h-4 text-rose-400"><use href="#i-book"/></svg>
+        <h3 class="font-bold text-base text-white">คู่มือการใช้งาน Reseller API</h3>
+      </div>
+      <button type="button" onclick="closeApiDocsModal()" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
+    </div>
+
+    <p class="text-xs text-slate-400 leading-relaxed">
+      ส่ง API Key ผ่าน Header <code class="text-rose-300 bg-[#1b1824] px-1.5 py-0.5 rounded">x-api-key</code> หรือ <code class="text-rose-300 bg-[#1b1824] px-1.5 py-0.5 rounded">Authorization: Bearer &lt;API_KEY&gt;</code>
+    </p>
+
+    <div class="space-y-2 text-xs">
+      <div class="bg-[#181522] border border-[#282338] rounded-xl p-3 space-y-1">
+        <div class="font-bold text-emerald-300">1. เช็กยอดเงิน (GET /api/v1/balance)</div>
+        <pre id="docCurlBalance" class="text-slate-300 bg-[#110f17] p-2 rounded-lg overflow-x-auto font-mono text-[11px]"></pre>
+      </div>
+      <div class="bg-[#181522] border border-[#282338] rounded-xl p-3 space-y-1">
+        <div class="font-bold text-rose-300">2. ดึงรายการสินค้า (GET /api/v1/products)</div>
+        <pre id="docCurlProducts" class="text-slate-300 bg-[#110f17] p-2 rounded-lg overflow-x-auto font-mono text-[11px]"></pre>
+      </div>
+      <div class="bg-[#181522] border border-[#282338] rounded-xl p-3 space-y-1">
+        <div class="font-bold text-amber-300">3. สั่งซื้อสินค้า (POST /api/v1/order)</div>
+        <pre id="docCurlOrder" class="text-slate-300 bg-[#110f17] p-2 rounded-lg overflow-x-auto font-mono text-[11px]"></pre>
+      </div>
+    </div>
+
+    <button type="button" onclick="closeApiDocsModal()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
+      ปิดคู่มือ
+    </button>
+  </div>
+</div>
+
+<!-- Confirm Order Modal -->
+<div id="confirmOrderModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div class="card modal-pop rounded-2xl p-5 w-full max-w-sm space-y-4 border-rose-500/35">
+    <div class="flex items-center justify-between border-b border-[#262334] pb-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-400 flex items-center justify-center">
+          <svg class="ic w-4 h-4"><use href="#i-cart"/></svg>
+        </div>
+        <div>
+          <h3 class="font-bold text-base text-white">ยืนยันการสั่งซื้อ</h3>
+          <p class="text-[11px] text-slate-400">ตรวจสอบรายละเอียดก่อนทำรายการ</p>
+        </div>
+      </div>
+      <button type="button" onclick="closeConfirmOrderModal()" class="text-slate-400 hover:text-white px-2 py-1 text-sm">✕</button>
+    </div>
+
+    <div class="bg-[#171420] border border-[#282338] rounded-xl p-3.5 space-y-2.5 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-slate-400">สินค้า</span>
+        <span id="cfmProdName" class="font-bold text-white text-right"></span>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-slate-400">แพ็กเกจ</span>
+        <span id="cfmPkgLabel" class="font-semibold text-rose-300 text-right"></span>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-slate-400">จำนวน</span>
+        <span id="cfmQty" class="font-semibold text-white"></span>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#252133]">
+        <span class="text-slate-300 font-medium">ยอดชำระสุทธิ</span>
+        <span id="cfmTotal" class="text-base font-bold text-rose-400"></span>
+      </div>
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <span class="text-slate-400">ยอดเงินคงเหลือหลังหัก</span>
+        <span id="cfmAfterBal" class="font-semibold text-emerald-300"></span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2.5">
+      <button type="button" onclick="closeConfirmOrderModal()" class="py-2.5 rounded-xl bg-[#1b1824] border border-[#2c273d] text-sm font-semibold text-slate-300 active:scale-95">
+        ยกเลิก
+      </button>
+      <button type="button" onclick="executeConfirmedOrder()" class="btn-crimson py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
+        ยืนยันสั่งซื้อเลย
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Topup Success Animation Modal -->
+<div id="topupAnimModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div class="card modal-pop rounded-2xl p-6 w-full max-w-sm text-center space-y-4 border-emerald-500/35">
+    <div class="w-14 h-14 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-400 flex items-center justify-center">
+      <svg class="ic w-7 h-7"><use href="#i-check"/></svg>
+    </div>
+    <div class="space-y-1">
+      <h3 class="font-bold text-lg text-emerald-300">เติมเงินสำเร็จ!</h3>
+      <p id="topupSuccessAmount" class="text-2xl font-bold text-white">+฿0</p>
+      <p id="topupSuccessDetail" class="text-xs text-slate-400"></p>
+    </div>
+    <div class="bg-[#181522] border border-[#292439] rounded-xl px-4 py-2.5 flex items-center justify-between text-xs">
+      <span class="text-slate-400">ยอดเงินคงเหลือปัจจุบัน</span>
+      <span id="topupSuccessBalance" class="font-bold text-rose-300 text-sm">฿0</span>
+    </div>
+    <button type="button" onclick="closeTopupAnimModal()" class="w-full bg-emerald-600 active:scale-95 py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
+      ตกลง
+    </button>
+  </div>
+</div>
+
+<!-- Order Processing / Success / Fail Modal -->
+<div id="orderAnimModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div class="card modal-pop rounded-2xl p-6 w-full max-w-sm text-center space-y-4">
+    <div id="orderAnimLoading" class="space-y-3 py-2">
+      <div class="w-12 h-12 mx-auto rounded-full bg-rose-600/20 border border-rose-500/50 flex items-center justify-center text-rose-400">
+        <svg class="ic w-6 h-6 animate-spin"><use href="#i-clock"/></svg>
+      </div>
+      <div class="space-y-1">
+        <h3 class="font-bold text-base">กำลังทำรายการสั่งซื้อ</h3>
+        <p class="text-xs text-slate-400">ระบบกำลังจัดเตรียมรายการสินค้าให้ท่าน...</p>
+      </div>
+    </div>
+
+    <div id="orderAnimSuccess" class="hidden space-y-3.5 text-left">
+      <div class="flex flex-col items-center text-center gap-2">
+        <div class="w-12 h-12 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-400 flex items-center justify-center">
+          <svg class="ic w-6 h-6"><use href="#i-check"/></svg>
+        </div>
+        <h3 class="font-bold text-base text-emerald-300">ทำรายการสั่งซื้อสำเร็จ</h3>
+        <p id="orderSuccessSub" class="text-xs text-slate-400"></p>
+      </div>
+      <div id="orderSuccessKeys" class="space-y-2 max-h-52 overflow-y-auto"></div>
+      <div class="flex gap-2 pt-1">
+        <button id="orderModalCopyAllBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#1d1928] border border-[#2f2940] py-2.5 rounded-xl text-xs font-semibold text-rose-300 active:scale-95">
+          <svg class="ic w-3.5 h-3.5"><use href="#i-copy"/></svg>
+          <span>คัดลอกทั้งหมด</span>
+        </button>
+        <button type="button" onclick="closeOrderAnimModal()" class="btn-crimson flex-1 py-2.5 rounded-xl text-xs font-semibold text-white">
+          เสร็จสิ้น
+        </button>
+      </div>
+    </div>
+
+    <div id="orderAnimFail" class="hidden space-y-4 text-center">
+      <div class="w-12 h-12 mx-auto rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-400 flex items-center justify-center">
+        <svg class="ic w-6 h-6"><use href="#i-x"/></svg>
+      </div>
+      <div class="space-y-1.5">
+        <h3 class="font-bold text-base text-rose-300">ทำรายการสั่งซื้อไม่สำเร็จ</h3>
+        <p id="orderFailReason" class="text-xs text-slate-300 leading-relaxed"></p>
+      </div>
+      <button type="button" onclick="closeOrderAnimModal()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white cursor-pointer">
+        ตกลง
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Change Password Modal -->
+<div id="changePwModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+  <div class="card modal-pop rounded-2xl p-5 w-full max-w-sm space-y-3.5">
+    <div class="flex items-center justify-between pb-2 border-b border-[#262334]">
+      <h3 class="font-bold text-base">เปลี่ยนรหัสผ่าน</h3>
+      <button type="button" onclick="closeChangePwModal()" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
+    </div>
+    <input id="oldPwInput" type="password" placeholder="รหัสผ่านเดิม"
+      class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm">
+    <input id="newPwInput" type="password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)"
+      class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm">
+    <input id="confirmPwInput" type="password" placeholder="ยืนยันรหัสผ่านใหม่อีกครั้ง"
+      class="w-full bg-[#171420] border border-[#292439] focus:border-rose-500 outline-none rounded-xl px-3.5 py-2.5 text-sm">
+    <p id="changePwErr" class="text-rose-400 text-xs"></p>
+    <button id="changePwBtn" type="button" onclick="submitChangePassword()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
+      บันทึกรหัสผ่านใหม่
+    </button>
+  </div>
+</div>
+
+<!-- Bottom Navigation Bar -->
+<nav class="fixed bottom-0 inset-x-0 z-30 bottom-bar-solid">
+  <div id="bottomNav" class="max-w-3xl mx-auto px-2 py-1.5 grid grid-cols-4 text-center text-xs">
+    <button type="button" data-tab="home" onclick="show('home')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
+      <svg class="ic w-4 h-4"><use href="#i-home"/></svg>
+      <span>หน้าหลัก</span>
+    </button>
+    <button type="button" data-tab="shop" onclick="show('shop')" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-rose-400 font-semibold">
+      <svg class="ic w-4 h-4"><use href="#i-key"/></svg>
+      <span>ซื้อคีย์</span>
+    </button>
+    <button type="button" data-tab="topup" onclick="requireAuth(() => show('topup'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
+      <svg class="ic w-4 h-4"><use href="#i-card"/></svg>
+      <span>เติมเงิน</span>
+    </button>
+    <button type="button" data-tab="orders" onclick="requireAuth(() => show('orders'))" class="nav-item py-1.5 rounded-xl flex flex-col items-center gap-1 text-slate-400">
+      <svg class="ic w-4 h-4"><use href="#i-clock"/></svg>
+      <span>ประวัติ</span>
+    </button>
+  </div>
+</nav>
+
+<!-- Quick Menu Modal -->
+<div id="menuModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-start justify-start p-4">
+  <div class="card modal-pop rounded-2xl p-4 w-72 space-y-1.5 mt-12">
+    <div class="flex items-center justify-between pb-2 mb-1 border-b border-[#262334]">
+      <span class="font-bold text-sm">เมนูนำทาง</span>
+      <button type="button" onclick="$('menuModal').classList.add('hidden')" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
+    </div>
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); show('home')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+      <svg class="ic w-4 h-4 text-slate-400"><use href="#i-home"/></svg>
+      <span>หน้าหลัก</span>
+    </button>
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); show('shop')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+      <svg class="ic w-4 h-4 text-rose-400"><use href="#i-key"/></svg>
+      <span>ซื้อคีย์ / สั่งซื้อสินค้า</span>
+    </button>
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('topup'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+      <svg class="ic w-4 h-4 text-slate-400"><use href="#i-card"/></svg>
+      <span>เติมเงิน (ธนาคาร / ซองอั่งเปา)</span>
+    </button>
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('orders'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm">
+      <svg class="ic w-4 h-4 text-slate-400"><use href="#i-clock"/></svg>
+      <span>ประวัติคำสั่งซื้อ</span>
+    </button>
+    <button type="button" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => show('api'))" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300">
+      <svg class="ic w-4 h-4 text-rose-400"><use href="#i-link"/></svg>
+      <span>คีย์ API (เชื่อมเว็บ/บอท)</span>
+    </button>
+    <button type="button" onclick="toggleSoundSetting()" class="w-full flex items-center justify-between gap-2 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-slate-200">
+      <span class="flex items-center gap-2.5">
+        <svg class="ic w-4 h-4 text-emerald-400"><use href="#i-vol"/></svg>
+        <span>เสียงแจ้งเตือนออเดอร์</span>
+      </span>
+      <span id="soundToggleLabel" class="text-xs px-2 py-0.5 rounded-md bg-[#221d30] text-emerald-300 font-semibold">เปิดอยู่</span>
+    </button>
+    <button type="button" id="changePwMenuBtn" onclick="$('menuModal').classList.add('hidden'); requireAuth(() => openChangePwModal())" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-amber-300">
+      <svg class="ic w-4 h-4 text-amber-400"><use href="#i-lock"/></svg>
+      <span>เปลี่ยนรหัสผ่าน</span>
+    </button>
+    <button type="button" id="adminMenuBtn" onclick="$('menuModal').classList.add('hidden'); show('admin')" class="hidden w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl hover:bg-[#1b1824] text-sm text-rose-300">
+      <svg class="ic w-4 h-4 text-rose-400"><use href="#i-shield"/></svg>
+      <span>จัดการระบบ (ผู้ดูแล)</span>
+    </button>
+    <div id="menuLogoutWrap" class="hidden pt-1.5 mt-1 border-t border-[#262334]">
+      <button type="button" onclick="$('menuModal').classList.add('hidden'); logoutUser()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-600/15 border border-rose-500/35 text-rose-300 text-sm font-semibold">
+        <span id="menuLogoutText">ออกจากระบบ</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST = { pending: 'รอตรวจสอบ', approved: 'สำเร็จ', rejected: 'ไม่อนุมัติ' };
+const ST_BADGE = {
+  pending: 'bg-amber-500/15 text-amber-300 border-amber-400/30',
+  approved: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
+  rejected: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+};
+const LOGO_URL = 'https://nexusstore.wickx.xyz/uploads/nexusstore/1000139296.webp';
+const FALLBACK_IMG = LOGO_URL;
+const ALL_VIEWS = ['login', 'home', 'shop', 'topup', 'orders', 'api', 'admin'];
+
+let token = localStorage.getItem('t') || '', me = null, cur = 'login';
+let products = [], activeCat = 'all', selectedProd = null, selectedPkg = null, qty = 1;
+let userOrders = [], orderSourceFilter = 'all', resellerKeyItems = [], maxApiKeys = 5, clientIpText = '';
+let pendingShopAfterTopup = false;
+let slipImageBase64 = '';
+let topupMethod = 'bank';
+let adminTab = 'overview', adminUserFilter = '', adminSelectedTier = 'normal', adminUsersCache = [];
+let soundEnabled = localStorage.getItem('nxs_sound') !== 'off';
+let audioCtx = null;
+
+function exactNum(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 1e6) / 1e6;
+}
+
+function fmtMoney(v) {
+  const n = exactNum(v);
+  if (Number.isInteger(n)) return n.toLocaleString('en-US');
+  return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+}
+
+function getAudioContext() {
+  if (!soundEnabled) return null;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playToneSequence(notes) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    notes.forEach(n => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = n.type || 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.delay);
+
+      const peak = n.gain ?? 0.12;
+      gain.gain.setValueAtTime(0.0001, now + n.delay);
+      gain.gain.exponentialRampToValueAtTime(peak, now + n.delay + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.delay + n.duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.delay);
+      osc.stop(now + n.delay + n.duration + 0.02);
+    });
+  } catch {}
+}
+
+function playOrderSuccessSound() {
+  playToneSequence([
+    { freq: 587.33, delay: 0.00, duration: 0.13, type: 'triangle', gain: 0.12 },
+    { freq: 783.99, delay: 0.09, duration: 0.15, type: 'triangle', gain: 0.13 },
+    { freq: 1046.50, delay: 0.18, duration: 0.24, type: 'sine', gain: 0.13 }
+  ]);
+}
+
+function playOrderFailSound() {
+  playToneSequence([
+    { freq: 349.23, delay: 0.00, duration: 0.16, type: 'sine', gain: 0.12 },
+    { freq: 261.63, delay: 0.14, duration: 0.24, type: 'sine', gain: 0.12 }
+  ]);
+}
+
+function syncSoundUi() {
+  if ($('soundToggleLabel')) {
+    $('soundToggleLabel').textContent = soundEnabled ? 'เปิดอยู่' : 'ปิดอยู่';
+    $('soundToggleLabel').className = soundEnabled
+      ? 'text-xs px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 font-semibold'
+      : 'text-xs px-2 py-0.5 rounded-md bg-[#221d30] text-slate-400 font-semibold';
+  }
+}
+
+function toggleSoundSetting() {
+  soundEnabled = !soundEnabled;
+  localStorage.setItem('nxs_sound', soundEnabled ? 'on' : 'off');
+  syncSoundUi();
+  if (soundEnabled) playOrderSuccessSound();
+  flash(soundEnabled ? 'เปิดเสียงแจ้งเตือนออเดอร์แล้ว' : 'ปิดเสียงแจ้งเตือนออเดอร์แล้ว');
+}
+
+function tierLabel(tier) {
+  return String(tier || '').toLowerCase() === 'vip' ? 'ตัวแทน VIP' : 'ตัวแทนปกติ';
+}
+
+function tierBadgeClass(tier) {
+  return String(tier || '').toLowerCase() === 'vip'
+    ? 'bg-amber-500/15 text-amber-300 border-amber-400/40'
+    : 'bg-[#1a1624] text-slate-200 border-[#2e2840]';
+}
+
+function initStoreImages() {
+  document.querySelectorAll('img[data-role="logo"]').forEach(img => {
+    img.src = LOGO_URL;
+    img.onerror = () => { img.onerror = null; img.src = LOGO_URL; };
+  });
+}
+
+function formatThaiDateTime(ts) {
+  if (!ts) return '-';
+  return new Date(Number(ts)).toLocaleString('th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function maskApiKey(k) {
+  const s = String(k || '');
+  if (s.length <= 12) return s;
+  return s.slice(0, 8) + '...' + s.slice(-4);
+}
+
+function statusBadge(st) {
+  const cls = ST_BADGE[st] || 'bg-slate-500/15 text-slate-300 border-slate-500/30';
+  return `<span class="text-[11px] px-2.5 py-0.5 rounded-full border ${cls}">${esc(ST[st] || st)}</span>`;
+}
+
+function copyViaInputFallback(val) {
+  try {
+    const el = document.createElement('textarea');
+    el.value = val;
+    el.setAttribute('readonly', '');
+    el.style.position = 'fixed';
+    el.style.top = '50%';
+    el.style.left = '50%';
+    el.style.opacity = '0.01';
+    el.style.fontSize = '16px';
+    document.body.appendChild(el);
+    el.focus();
+    el.select();
+    el.setSelectionRange(0, val.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function copyKeyText(txt) {
+  const val = String(txt ?? '');
+  if (!val) return;
+  let copied = false;
+  if (copyViaInputFallback(val)) copied = true;
+  if (!copied && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(val);
+      copied = true;
+    } catch {
+      copied = false;
     }
+  }
+  if (copied) flash('คัดลอกเรียบร้อยแล้ว');
+  else flash('อุปกรณ์บล็อกการคัดลอกอัตโนมัติ กรุณากดค้างที่ข้อความเพื่อคัดลอก');
+}
 
-    async function api(path, opts = {}) {
-      const headers = { ...(opts.headers || {}) };
-      if (state.token) headers.Authorization = `Bearer ${state.token}`;
-      if (opts.body && !(opts.body instanceof FormData)) {
-        headers['Content-Type'] = 'application/json';
-      }
-      const resp = await fetch(path, { ...opts, headers });
-      let data = {};
-      try { data = await resp.json(); } catch {}
-      if (resp.status === 401 && data.needAuth) {
-        handleLogout(data.message || 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
-      }
-      if (!resp.ok && !data.message) {
-        data.message = `เกิดข้อผิดพลาด (${resp.status})`;
-      }
-      return data;
+function openApiDocsModal() {
+  const base = window.location.origin + '/api/v1';
+  const sampleKey = resellerKeyItems[0]?.key || 'nxs_YOUR_API_KEY';
+  $('docCurlBalance').textContent = `curl -X GET "${base}/balance" -H "x-api-key: ${sampleKey}"`;
+  $('docCurlProducts').textContent = `curl -X GET "${base}/products" -H "x-api-key: ${sampleKey}"`;
+  $('docCurlOrder').textContent = `curl -X POST "${base}/order" -H "Content-Type: application/json" -H "x-api-key: ${sampleKey}" -d '{"product_id":"ID","package_id":"PKG_ID","quantity":1}'`;
+  $('apiDocsModal').classList.remove('hidden');
+}
+
+function closeApiDocsModal() {
+  $('apiDocsModal').classList.add('hidden');
+}
+
+function selectTopupMethod(m) {
+  topupMethod = m === 'truemoney' ? 'truemoney' : 'bank';
+  const isBank = topupMethod === 'bank';
+
+  $('tabMethodBank').classList.toggle('active', isBank);
+  $('tabMethodTmn').classList.toggle('active', !isBank);
+  $('checkMethodBank').classList.toggle('hidden', !isBank);
+  $('checkMethodTmn').classList.toggle('hidden', isBank);
+
+  $('bankTopupSection').classList.toggle('hidden', !isBank);
+  $('tmnTopupSection').classList.toggle('hidden', isBank);
+
+  if (isBank) {
+    $('methodHeaderIcon').innerHTML = '<svg class="ic w-5 h-5"><use href="#i-bank"/></svg>';
+    $('methodHeaderTitle').textContent = 'โอนผ่านบัญชีธนาคาร';
+    $('methodHeaderSub').textContent = 'โอนเงินตามบัญชีด้านล่าง แล้วแนบรูปสลิปเพื่อตรวจสอบ';
+    $('topupSubmitText').textContent = 'ยืนยันการเติมเงิน (ตรวจสลิป)';
+  } else {
+    $('methodHeaderIcon').innerHTML = '<span class="font-extrabold text-sm text-orange-400">W</span>';
+    $('methodHeaderTitle').textContent = 'เติมเงินซองอั่งเปา TrueMoney Wallet';
+    $('methodHeaderSub').textContent = 'กรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney เพื่อรับยอดเงินเข้าบัญชีทันที';
+    $('topupSubmitText').textContent = 'รับซองอั่งเปา TrueMoney';
+  }
+}
+
+function copyCurrentReceiveAccount() {
+  const txt = String($('dispBankAccount')?.textContent || '').trim();
+  if (!txt || txt === '-') return flash('ยังไม่มีเลขที่บัญชีที่ตั้งค่าไว้');
+  copyKeyText(txt);
+}
+
+function readSlipFile(file) {
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) {
+    return flash('ขนาดไฟล์รูปสลิปต้องไม่เกิน 10MB');
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    slipImageBase64 = String(reader.result || '');
+    $('slipPreviewImg').src = slipImageBase64;
+    $('slipEmptyState').classList.add('hidden');
+    $('slipPreviewWrap').classList.remove('hidden');
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleSlipFileChange(ev) {
+  const file = ev?.target?.files?.[0];
+  if (file) readSlipFile(file);
+}
+
+function handleSlipDragOver(ev) {
+  ev.preventDefault();
+  $('slipDropZone')?.classList.add('dragover');
+}
+
+function handleSlipDragLeave(ev) {
+  ev.preventDefault();
+  $('slipDropZone')?.classList.remove('dragover');
+}
+
+function handleSlipDrop(ev) {
+  ev.preventDefault();
+  $('slipDropZone')?.classList.remove('dragover');
+  const file = ev?.dataTransfer?.files?.[0];
+  if (file) readSlipFile(file);
+}
+
+function clearSlipFile() {
+  slipImageBase64 = '';
+  if ($('slipFileInput')) $('slipFileInput').value = '';
+  if ($('slipPreviewImg')) $('slipPreviewImg').src = '';
+  $('slipPreviewWrap')?.classList.add('hidden');
+  $('slipEmptyState')?.classList.remove('hidden');
+}
+
+function showTopupSuccessModal(d, goShopAfter = false, detailLabel = '') {
+  pendingShopAfterTopup = Boolean(goShopAfter);
+  $('topupSuccessAmount').textContent = `+฿${fmtMoney(d.amount || 0)}`;
+  $('topupSuccessDetail').textContent = detailLabel || `อ้างอิง ${d.refId || '-'}`;
+  $('topupSuccessBalance').textContent = `฿${fmtMoney(d.balance || 0)}`;
+  $('topupAnimModal').classList.remove('hidden');
+  playOrderSuccessSound();
+}
+
+function closeTopupAnimModal() {
+  $('topupAnimModal').classList.add('hidden');
+  const shouldGoShop = pendingShopAfterTopup;
+  pendingShopAfterTopup = false;
+  if (shouldGoShop && canAccessShop()) {
+    show('shop');
+  } else {
+    loadTopup();
+  }
+}
+
+function openOrderLoading() {
+  getAudioContext();
+  $('orderAnimLoading').classList.remove('hidden');
+  $('orderAnimSuccess').classList.add('hidden');
+  $('orderAnimFail').classList.add('hidden');
+  $('orderAnimModal').classList.remove('hidden');
+}
+
+function showOrderSuccessModal(order) {
+  const lines = Array.isArray(order?.keys) && order.keys.length
+    ? order.keys
+    : String(order?.key || '').split('\n').filter(Boolean);
+  $('orderAnimLoading').classList.add('hidden');
+  $('orderAnimFail').classList.add('hidden');
+  $('orderAnimSuccess').classList.remove('hidden');
+  $('orderSuccessSub').textContent = `${order?.name || 'สินค้า'} · ยอดชำระ ฿${fmtMoney(order?.price || 0)}`;
+
+  const wrap = $('orderSuccessKeys');
+  wrap.innerHTML = lines.map((k, idx) => `
+    <div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
+      <input type="text" readonly value="${esc((lines.length > 1 ? `#${idx + 1} ` : '') + k)}" onclick="this.select()"
+        class="bg-transparent text-rose-200 font-mono w-full outline-none select-all">
+      <button type="button" data-copy-idx="${idx}" class="modal-single-copy text-rose-300 shrink-0 font-semibold px-2.5 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button>
+    </div>
+  `).join('');
+
+  wrap.querySelectorAll('.modal-single-copy').forEach(btn => {
+    const idx = Number(btn.dataset.copyIdx);
+    btn.addEventListener('click', () => copyKeyText(lines[idx] || ''));
+  });
+
+  $('orderModalCopyAllBtn').onclick = () => copyKeyText(lines.join('\n'));
+  $('orderAnimModal').classList.remove('hidden');
+  playOrderSuccessSound();
+}
+
+function showOrderFailModal(reasonText) {
+  $('orderAnimLoading').classList.add('hidden');
+  $('orderAnimSuccess').classList.add('hidden');
+  $('orderAnimFail').classList.remove('hidden');
+  $('orderFailReason').textContent = reasonText || 'ซื้อสินค้าไม่เสร็จกรุณาลองอีกครั้ง';
+  $('orderAnimModal').classList.remove('hidden');
+  playOrderFailSound();
+}
+
+function closeOrderAnimModal() {
+  $('orderAnimModal').classList.add('hidden');
+}
+
+function openChangePwModal() {
+  $('oldPwInput').value = '';
+  $('newPwInput').value = '';
+  $('confirmPwInput').value = '';
+  $('changePwErr').textContent = '';
+  $('changePwModal').classList.remove('hidden');
+}
+
+function closeChangePwModal() {
+  $('changePwModal').classList.add('hidden');
+}
+
+async function submitChangePassword() {
+  $('changePwErr').textContent = '';
+  const currentPassword = String($('oldPwInput').value || '');
+  const newPassword = String($('newPwInput').value || '');
+  const confirmPassword = String($('confirmPwInput').value || '');
+
+  if (!currentPassword || newPassword.length < 6) {
+    $('changePwErr').textContent = 'กรุณากรอกรหัสผ่านเดิม และรหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร';
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    $('changePwErr').textContent = 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน';
+    return;
+  }
+
+  $('changePwBtn').disabled = true;
+  const d = await api('change-password', { currentPassword, newPassword, confirmPassword });
+  $('changePwBtn').disabled = false;
+
+  if (!d.success) {
+    $('changePwErr').textContent = d.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ';
+    return;
+  }
+  closeChangePwModal();
+  flash('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
+}
+
+function minTopupAmount() {
+  return exactNum(me?.minTopup ?? 1);
+}
+
+function canAccessShop() {
+  if (!me) return false;
+  if (me.admin) return true;
+  return Boolean(me.unlocked) && !Boolean(me.needsVerify);
+}
+
+function lockShopDOM() {
+  products = [];
+  selectedProd = null;
+  selectedPkg = null;
+  $('productGrid').innerHTML = '';
+  $('pkgGrid').innerHTML = '';
+  $('shopUnlockedWrap').classList.add('hidden');
+  $('shopLockedCard').classList.remove('hidden');
+  $('shopLockReason').textContent = !me
+    ? 'กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า (ติดต่อแอดมินเพื่อเปิดยูส)'
+    : `บัญชีนี้ต้องเติมเงินขั้นต่ำ ${fmtMoney(minTopupAmount())} บาทก่อนเข้าใช้งานหน้าสั่งซื้อ`;
+}
+
+function unlockShopDOM() {
+  $('shopLockedCard').classList.add('hidden');
+  $('shopUnlockedWrap').classList.remove('hidden');
+}
+
+function sanitizeUrlTarget() {
+  const h = window.location.hash.replace(/^#/, '').toLowerCase();
+  const q = new URLSearchParams(window.location.search);
+  const qp = String(q.get('page') || q.get('tab') || q.get('view') || '').toLowerCase();
+  const pathLower = window.location.pathname.toLowerCase();
+  const wantsShop = h.includes('shop') || qp.includes('shop') || pathLower.endsWith('/shop') || pathLower.includes('/buy');
+  if (h || qp || pathLower.endsWith('/shop') || pathLower.includes('/buy') || pathLower.endsWith('/register')) {
+    history.replaceState(null, '', '/');
+  }
+  return { wantsShop };
+}
+
+function openLoginPage() {
+  cur = 'login';
+  lockShopDOM();
+  ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'login'));
+  drawTop();
+  flash('');
+}
+
+function enforceGuard(fromShopRequest = false) {
+  if (!me) {
+    lockShopDOM();
+    openLoginPage();
+    if (fromShopRequest) flash('กรุณาเข้าสู่ระบบก่อนใช้งาน (ติดต่อแอดมินเพื่อเปิดแผง/ยูส)');
+    return false;
+  }
+  if (!canAccessShop()) {
+    lockShopDOM();
+    cur = 'topup';
+    ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== 'topup'));
+    drawTop();
+    loadTopup();
+    flash(`กรุณาเติมเงินขั้นต่ำ ${fmtMoney(minTopupAmount())} บาทก่อนเข้าใช้งานหน้าสั่งซื้อ`);
+    return false;
+  }
+  unlockShopDOM();
+  return true;
+}
+
+async function api(path, body, methodOverride) {
+  try {
+    const method = methodOverride || (body ? 'POST' : 'GET');
+    const r = await fetch('/api/' + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token
+      },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    return await r.json();
+  } catch { return { success: false, message: 'ไม่สามารถเชื่อมต่อระบบได้ กรุณาลองใหม่อีกครั้ง' }; }
+}
+
+function flash(t) {
+  const m = $('msg');
+  m.textContent = t;
+  m.classList.toggle('hidden', !t);
+}
+
+function requireAuth(fn) {
+  if (!me) { openLoginPage(); return; }
+  fn();
+}
+
+function openQuickMenu() {
+  syncSoundUi();
+  $('changePwMenuBtn').classList.toggle('hidden', !me);
+  $('adminMenuBtn').classList.toggle('hidden', !me?.admin);
+  $('menuLogoutWrap').classList.toggle('hidden', !me);
+  if (me) {
+    $('menuLogoutText').textContent = `ออกจากระบบ (${me.username})`;
+  }
+  $('menuModal').classList.remove('hidden');
+}
+
+function logoutUser() {
+  token = ''; me = null;
+  localStorage.removeItem('t');
+  lockShopDOM();
+  drawTop();
+  openLoginPage();
+}
+
+async function loadMe() {
+  if (!token) { me = null; lockShopDOM(); return; }
+  const d = await api('me');
+  if (d.success) {
+    me = d;
+    if (!canAccessShop()) lockShopDOM();
+    else unlockShopDOM();
+  } else {
+    me = null; token = ''; localStorage.removeItem('t'); lockShopDOM();
+  }
+}
+
+function drawTop() {
+  $('balBtn').classList.toggle('hidden', !me);
+  $('balBtn').classList.toggle('flex', Boolean(me));
+  $('logoutNavBtn').classList.toggle('hidden', !me);
+  $('loginNavBtn').classList.toggle('hidden', Boolean(me));
+
+  if (me?.announcement) {
+    $('announceText').textContent = me.announcement;
+    $('announceBanner').classList.remove('hidden');
+  } else {
+    $('announceBanner').classList.add('hidden');
+  }
+
+  if (me) {
+    $('bal').textContent = '฿' + fmtMoney(me.balance || 0);
+    $('pkgBalance').textContent = '฿' + fmtMoney(me.balance || 0);
+  }
+  $('firstTopupBanner').classList.toggle('hidden', !(me && !canAccessShop()));
+  document.querySelectorAll('.minTopupVal').forEach(el => {
+    el.textContent = fmtMoney(minTopupAmount());
+  });
+
+  const shopOk = canAccessShop();
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    const tab = btn.dataset.tab;
+    const active = tab === cur;
+    const locked = (tab === 'shop' || tab === 'home') && !shopOk;
+    btn.classList.toggle('text-rose-400', active);
+    btn.classList.toggle('font-semibold', active);
+    btn.classList.toggle('text-slate-400', !active);
+    btn.classList.toggle('opacity-45', locked);
+  });
+}
+
+function applyViewState(v) {
+  cur = v;
+  flash('');
+  ALL_VIEWS.forEach(k => {
+    const sec = $('v-' + k);
+    const showIt = k === v;
+    sec.classList.toggle('hidden', !showIt);
+    if (showIt) {
+      sec.classList.remove('view-enter');
+      void sec.offsetWidth;
+      sec.classList.add('view-enter');
     }
+  });
+  drawTop();
+  if (v === 'home') {
+    loadHomeDashboard();
+  } else if (v === 'shop') {
+    unlockShopDOM();
+    if (!selectedProd) backToCatalog();
+    loadShop();
+  } else if (v === 'topup') {
+    loadTopup();
+  } else if (v === 'orders') {
+    loadOrders();
+  } else if (v === 'api') {
+    loadApiPage();
+  } else if (v === 'admin') {
+    loadAdmin();
+  }
+}
 
-    function handleLogout(reason = '') {
-      state.token = '';
-      state.me = null;
-      localStorage.removeItem('nxs_token');
-      $('appView').classList.add('hidden');
-      $('logoutBtn').classList.add('hidden');
-      $('loginView').classList.remove('hidden');
-      if (reason) setAlert($('loginMsg'), reason, false);
-    }
+function show(v) {
+  if (v === 'login') return openLoginPage();
+  if (v === 'shop' || v === 'home') {
+    if (!enforceGuard(true)) return;
+  } else if (!me) {
+    return enforceGuard(false);
+  }
+  if (v === 'admin' && !me?.admin) return enforceGuard(true);
+  applyViewState(v);
+}
 
-    function fmtMoney(v) {
-      const n = Number(v || 0);
-      return Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { maximumFractionDigits: 4 });
-    }
+function maskUsername(u) {
+  const s = String(u || 'user');
+  if (s.length <= 3) return s[0] + '***';
+  return s.slice(0, 3) + '***';
+}
 
-    function formatShortAccount(acc) {
-      const clean = String(acc || '').trim();
-      if (!clean) return '';
-      return clean.length > 8 ? `${clean.slice(0, 7)}...` : clean;
-    }
+function openOrderKeyPreview(orderId) {
+  const found = userOrders.find(o => String(o.id) === String(orderId));
+  if (found) {
+    showOrderSuccessModal(found);
+  } else {
+    show('orders');
+  }
+}
 
-    function updateAccordionSummaries() {
-      const bankEnabled = $('cfgBankEnabled').checked;
-      const bankName = $('cfgBankName').value.trim();
-      const bankAcc = $('cfgBankAccount').value.trim();
-      const slipAutoEnabled = $('cfgSlipAutoEnabled').checked;
-      const hasSecret = Boolean(state.me?.hasSlip2goSecret || $('cfgSlipSecret').value.trim());
+async function loadHomeDashboard() {
+  if (!me) return;
+  $('homeGreeting').textContent = `สวัสดี ${me.username}`;
+  $('homeTierBadge').textContent = tierLabel(me.tier);
+  $('homeTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me.tier)}`;
+  $('statBal').textContent = `฿${fmtMoney(me.balance || 0)}`;
 
-      const bankSub = $('bankSummaryLine');
-      if (!bankEnabled) {
-        bankSub.className = 'accordion-sub sub-muted';
-        bankSub.textContent = 'ปิดใช้งานระบบโอนเงินผ่านธนาคาร';
-      } else if (bankName || bankAcc) {
-        bankSub.className = 'accordion-sub sub-ok';
-        bankSub.textContent = `✓ ${bankName || 'ธนาคาร'} ${formatShortAccount(bankAcc)}`.trim();
-      } else {
-        bankSub.className = 'accordion-sub sub-muted';
-        bankSub.textContent = 'ยังไม่ได้ตั้งค่าบัญชีธนาคาร';
-      }
+  const ordRes = await api('orders');
+  userOrders = Array.isArray(ordRes.orders) ? ordRes.orders : [];
 
-      const slipSub = $('slipSummaryLine');
-      if (!slipAutoEnabled) {
-        slipSub.className = 'accordion-sub sub-muted';
-        slipSub.textContent = 'ปิดใช้งานระบบตรวจสลิปอัตโนมัติ';
-      } else if (hasSecret) {
-        slipSub.className = 'accordion-sub sub-ok';
-        slipSub.textContent = '✓ Slip2Go — ตั้งค่าเชื่อมต่อ API Key เรียบร้อ...';
-      } else {
-        slipSub.className = 'accordion-sub sub-muted';
-        slipSub.textContent = 'ยังไม่ได้ตั้งค่า Secret Key';
-      }
+  const totalKeys = userOrders.reduce((sum, o) => {
+    const kCount = Array.isArray(o.keys) && o.keys.length
+      ? o.keys.length
+      : String(o.key || '').split('\n').filter(Boolean).length;
+    return sum + (kCount || Number(o.qty) || 1);
+  }, 0);
+  const totalOrders = userOrders.length;
+  const totalSpent = exactNum(userOrders.reduce((sum, o) => sum + exactNum(o.price), 0));
 
-      $('bankAccordionBody').classList.toggle('hidden', state.bankCollapsed);
-      $('bankCollapseHint').textContent = state.bankCollapsed ? 'v ขยาย' : '^ ยกเลิก';
+  $('statKeys').textContent = totalKeys.toLocaleString();
+  $('statOrders').textContent = totalOrders.toLocaleString();
+  $('statSpent').textContent = `฿${fmtMoney(totalSpent)}`;
 
-      $('slipAccordionBody').classList.toggle('hidden', state.slipCollapsed);
-      $('slipCollapseHint').textContent = state.slipCollapsed ? 'v ขยาย' : '^ ยกเลิก';
-    }
-
-    function renderUserTopupInfo(me) {
-      const box = $('bankInfoDetails');
-      if (!me.bankEnabled) {
-        box.innerHTML = '<div class="pill pill-warn">ปิดรับโอนเงินผ่านบัญชีธนาคารชั่วคราว</div>';
-        $('slipTopupCard').classList.add('hidden');
-        return;
-      }
-
-      const lines = [];
-      if (me.bankName) lines.push(`<div><strong>ธนาคาร:</strong> ${me.bankName}</div>`);
-      if (me.bankAccount) lines.push(`<div><strong>หมายเลขบัญชี:</strong> ${me.bankAccount}</div>`);
-      if (me.accountName) lines.push(`<div><strong>ชื่อบัญชี:</strong> ${me.accountName}</div>`);
-      lines.push(`<div class="small" style="margin-top:6px;">ยอดโอนขั้นต่ำ: <strong>฿${fmtMoney(me.minTopup)}</strong> · รับสลิปย้อนหลังไม่เกิน <strong>${fmtMoney(me.maxSlipAgeMinutes || 60)} นาที</strong></div>`);
-      if (!me.bankName && !me.bankAccount && !me.accountName) {
-        lines.push('<div class="small">ยังไม่ได้ระบุรายละเอียดบัญชีรับโอน</div>');
-      }
-      box.innerHTML = lines.join('');
-
-      $('slipTopupCard').classList.toggle('hidden', !me.slipEnabled);
-    }
-
-    function switchTab(tabName) {
-      document.querySelectorAll('.tab-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.tab === tabName);
-      });
-      document.querySelectorAll('.tab-panel').forEach(p => {
-        p.classList.toggle('hidden', p.id !== `tab-${tabName}`);
-      });
-
-      if (tabName === 'shop') loadProducts();
-      if (tabName === 'topup') loadTopups();
-      if (tabName === 'orders') loadOrders();
-      if (tabName === 'apikey') loadMyApiKeys();
-      if (tabName === 'admin' && state.me?.admin) loadAdminSettings();
-    }
-
-    async function loadMe() {
-      const data = await api('/api/me');
-      if (!data.success) {
-        handleLogout();
-        return;
-      }
-      state.me = data;
-      $('loginView').classList.add('hidden');
-      $('appView').classList.remove('hidden');
-      $('logoutBtn').classList.remove('hidden');
-      $('topSubtitle').textContent = `ผู้ใช้: ${data.username} (${data.tier === 'vip' ? 'VIP' : 'ปกติ'})`;
-      $('balPill').textContent = `ยอดคงเหลือ: ฿${fmtMoney(data.balance)}`;
-      $('adminTabBtn').classList.toggle('hidden', !data.admin);
-
-      if (data.announcement) {
-        $('announcementBox').textContent = data.announcement;
-        $('announcementBox').classList.remove('hidden');
-      } else {
-        $('announcementBox').classList.add('hidden');
-      }
-
-      $('accountProfileBox').innerHTML = `
-        <div><strong>ชื่อผู้ใช้:</strong> ${data.username}</div>
-        <div><strong>ระดับบัญชี:</strong> ${data.tier === 'vip' ? 'VIP' : 'ตัวแทนทั่วไป'}</div>
-        <div><strong>ยอดเงินคงเหลือ:</strong> ฿${fmtMoney(data.balance)}</div>
+  const recent = userOrders.slice(0, 5);
+  if (!recent.length) {
+    $('homeRecentOrders').innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีรายการคำสั่งซื้อล่าสุด กดปุ่ม "ซื้อคีย์" เพื่อเริ่มทำรายการได้เลย</p>';
+  } else {
+    $('homeRecentOrders').innerHTML = recent.map(o => {
+      const kCount = Array.isArray(o.keys) && o.keys.length
+        ? o.keys.length
+        : String(o.key || '').split('\n').filter(Boolean).length;
+      const dt = formatThaiDateTime(o.at);
+      return `
+        <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="font-bold text-sm text-white truncate">${esc(o.name)}</p>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">ปกติ</span>
+              <span class="text-xs text-slate-400">${esc(dt)}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <div class="text-right">
+              <p class="font-bold text-sm text-white">฿${fmtMoney(o.price || 0)}</p>
+              <p class="text-xs text-slate-400">${Math.max(1, kCount)} คีย์</p>
+            </div>
+            <button type="button" data-order-id="${esc(String(o.id || ''))}" class="home-preview-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1724] border border-[#2c273d] text-xs font-medium text-slate-200 active:scale-95">
+              <svg class="ic w-3.5 h-3.5 text-slate-300"><use href="#i-eye"/></svg>
+              <span>ดูคีย์ (${Math.max(1, kCount)})</span>
+            </button>
+          </div>
+        </div>
       `;
+    }).join('');
 
-      renderUserTopupInfo(data);
+    $('homeRecentOrders').querySelectorAll('.home-preview-btn').forEach(btn => {
+      btn.addEventListener('click', () => openOrderKeyPreview(btn.dataset.orderId));
+    });
+  }
+
+  let leaders = [];
+  if (me.admin) {
+    const over = await api('admin/overview');
+    const allOrders = Array.isArray(over.orders) ? over.orders : [];
+    const byUser = new Map();
+    for (const u of (over.users || [])) {
+      byUser.set(u.username, { username: u.username, spent: 0, bal: exactNum(u.balance) });
     }
-
-    function renderCategories() {
-      const cats = ['ทั้งหมด', ...new Set((state.products || []).map(p => p.category || 'ทั่วไป'))];
-      const wrap = $('categoryList');
-      wrap.innerHTML = '';
-      cats.forEach(cat => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `tab-btn ${state.selectedCategory === cat ? 'active' : ''}`;
-        btn.textContent = cat;
-        btn.dataset.category = cat;
-        wrap.appendChild(btn);
-      });
+    for (const o of allOrders) {
+      if (!o.user) continue;
+      const curRow = byUser.get(o.user) || { username: o.user, spent: 0, bal: 0 };
+      curRow.spent = exactNum(curRow.spent + exactNum(o.price));
+      byUser.set(o.user, curRow);
     }
+    leaders = [...byUser.values()]
+      .sort((a, b) => (b.spent - a.spent) || (b.bal - a.bal))
+      .slice(0, 5)
+      .map(row => ({
+        label: maskUsername(row.username),
+        value: row.spent > 0 ? row.spent : row.bal
+      }));
+  } else {
+    leaders = [
+      { label: maskUsername(me.username), value: totalSpent > 0 ? totalSpent : exactNum(me.balance || 0) }
+    ];
+  }
 
-    function renderProducts() {
-      renderCategories();
-      const grid = $('productsGrid');
-      grid.innerHTML = '';
+  $('homeLeaderboard').innerHTML = leaders.map((item, idx) => `
+    <div class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-[#171420] border border-[#252133]">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 ${
+          idx === 0 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-[#221e30] text-slate-300'
+        }">${idx + 1}</span>
+        <span class="text-sm font-semibold text-slate-100 truncate">${esc(item.label)}</span>
+      </div>
+      <span class="text-sm font-bold text-rose-400 shrink-0">฿${fmtMoney(item.value || 0)}</span>
+    </div>
+  `).join('');
+}
 
-      const list = (state.products || []).filter(p =>
-        state.selectedCategory === 'ทั้งหมด' || (p.category || 'ทั่วไป') === state.selectedCategory
-      );
+async function doLogin() {
+  getAudioContext();
+  $('authErr').textContent = '';
+  const d = await api('login', { username: $('uName').value, password: $('uPass').value });
+  if (!d.success) { $('authErr').textContent = d.message; return; }
+  token = d.token; localStorage.setItem('t', token);
+  await loadMe();
+  if (!canAccessShop()) {
+    show('topup');
+  } else {
+    show('home');
+  }
+}
 
-      if (!list.length) {
-        grid.innerHTML = '<div class="muted">ไม่พบสินค้าในหมวดหมู่นี้</div>';
-        return;
-      }
+async function loadShop(forceRefresh = false) {
+  if (!enforceGuard(true)) return;
+  if ($('shopTierBadge')) {
+    $('shopTierBadge').textContent = tierLabel(me?.tier);
+    $('shopTierBadge').className = `text-xs px-2.5 py-0.5 rounded-full font-semibold border ${tierBadgeClass(me?.tier)}`;
+  }
+  if (!products.length || forceRefresh) {
+    $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm">กำลังโหลดรายการสินค้า...</p>';
+  }
+  const d = await api(forceRefresh ? 'products?refresh=1' : 'products');
+  if (d.needAuth) {
+    me = null; token = ''; localStorage.removeItem('t');
+    return enforceGuard(true);
+  }
+  if (d.needTopup) {
+    if (me) { me.unlocked = false; me.needsVerify = Boolean(d.needsVerify); if (typeof d.balance === 'number') me.balance = d.balance; }
+    return enforceGuard(true);
+  }
+  if (!d.success && d.message) flash(d.message);
+  if (d.tier && me) me.tier = d.tier;
+  if ($('shopTierBadge')) {
+    $('shopTierBadge').textContent = tierLabel(me?.tier);
+    $('shopTierBadge').className = `text-xs px-2.5 py-0.5 rounded-full font-semibold border ${tierBadgeClass(me?.tier)}`;
+  }
+  products = Array.isArray(d.products) ? d.products : [];
+  renderCategories();
+  renderCatalog();
+}
 
-      list.forEach(prod => {
-        const card = document.createElement('div');
-        card.className = 'product-card';
+function renderCategories() {
+  const extraCats = [...new Set(products.map(p => p.category).filter(Boolean))];
+  const cats = [
+    { id: 'all', label: `ทั้งหมด (${products.length})` },
+    { id: 'popular', label: `ยอดนิยม (${products.filter(p => p.popular || p.badge).length})` },
+    ...extraCats.map(c => ({ id: 'cat:' + c, label: c }))
+  ];
+  $('catBar').innerHTML = cats.map(c => `
+    <button type="button" onclick="selectCat('${esc(c.id)}')"
+      class="px-3.5 py-1.5 rounded-full border whitespace-nowrap active:scale-95 ${activeCat === c.id ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">
+      ${esc(c.label)}
+    </button>
+  `).join('');
+}
 
-        const titleEl = document.createElement('div');
-        titleEl.style.fontWeight = '700';
-        titleEl.textContent = prod.name;
+function selectCat(catId) {
+  activeCat = catId;
+  renderCategories();
+  renderCatalog();
+}
 
-        const catEl = document.createElement('div');
-        catEl.className = 'small';
-        catEl.textContent = `หมวดหมู่: ${prod.category || 'ทั่วไป'} · คงเหลือ: ${fmtMoney(prod.stock)}`;
+function renderCatalog() {
+  if (!enforceGuard(true)) return;
+  const q = String($('searchInput').value || '').trim().toLowerCase();
+  const filtered = products.filter(p => {
+    const matchQ = !q || String(p.name).toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q);
+    if (!matchQ) return false;
+    if (activeCat === 'popular') return Boolean(p.popular || p.badge);
+    if (activeCat.startsWith('cat:')) return p.category === activeCat.slice(4);
+    return true;
+  });
 
-        const pkgSelect = document.createElement('select');
-        pkgSelect.className = 'select';
-        (prod.packages || []).forEach(pk => {
-          const opt = document.createElement('option');
-          opt.value = String(pk.id);
-          opt.textContent = `${pk.label} — ฿${fmtMoney(pk.price)} (เหลือ ${fmtMoney(pk.stock)})`;
-          pkgSelect.appendChild(opt);
-        });
+  $('secTitle').textContent = activeCat === 'popular'
+    ? 'สินค้ายอดนิยม'
+    : (activeCat === 'all' ? 'รายการสินค้าทั้งหมด' : activeCat.replace(/^cat:/, ''));
+  $('secCount').textContent = `${filtered.length} รายการ`;
 
-        const qtyInput = document.createElement('input');
-        qtyInput.type = 'number';
-        qtyInput.min = '1';
-        qtyInput.max = '50';
-        qtyInput.value = '1';
-        qtyInput.className = 'input';
-        qtyInput.style.width = '84px';
+  if (!filtered.length) {
+    $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm py-6 text-center">ไม่พบรายการสินค้าที่ค้นหา</p>';
+    return;
+  }
 
-        const buyBtn = document.createElement('button');
-        buyBtn.type = 'button';
-        buyBtn.className = 'btn btn-primary btn-sm';
-        buyBtn.textContent = prod.disabled ? 'ปิดชั่วคราว' : 'สั่งซื้อ';
-        buyBtn.disabled = Boolean(prod.disabled) || (prod.packages || []).length === 0;
+  $('productGrid').innerHTML = filtered.map(p => {
+    const imgSrc = p.image ? esc(p.image) : FALLBACK_IMG;
+    const stockNum = exactNum(p.stock ?? 0);
+    const isSoldOut = stockNum <= 0;
+    return `
+      <div onclick="openProduct('${esc(String(p.id))}')"
+        class="card card-hover rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer ${isSoldOut ? 'opacity-80' : ''}">
+        <div>
+          <div class="aspect-[4/3] bg-[#191622] overflow-hidden relative">
+            <img src="${imgSrc}" onerror="this.src='${FALLBACK_IMG}'" alt="${esc(p.name)}" class="w-full h-full object-cover">
+            ${isSoldOut ? '<span class="absolute top-2 right-2 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-600 text-white shadow">หมด</span>' : ''}
+          </div>
+          <div class="p-3 space-y-1.5">
+            <div class="flex flex-wrap gap-1">
+              ${p.category ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-[#1e1a29] text-slate-300 border border-[#2d273e]">${esc(p.category)}</span>` : ''}
+              ${(p.badge || p.popular) ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">${esc(p.badge || 'ยอดนิยม')}</span>` : ''}
+            </div>
+            <h4 class="font-bold text-sm leading-snug line-clamp-2">${esc(p.name)}</h4>
+          </div>
+        </div>
+        <div class="px-3 pb-3 pt-1 flex items-end justify-between">
+          <span class="text-xs ${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${fmtMoney(stockNum)}`}</span>
+          <div class="text-right">
+            <span class="block text-[10px] text-slate-400 leading-none">เริ่มต้น</span>
+            <span class="text-base font-bold text-rose-400">฿${fmtMoney(p.startPrice)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
 
-        const msgEl = document.createElement('div');
-        msgEl.className = 'small';
+function openProduct(prodId) {
+  if (!enforceGuard(true)) return;
+  const p = products.find(x => String(x.id) === String(prodId));
+  if (!p) return;
+  selectedProd = p;
+  const pkgs = p.packages || [];
+  selectedPkg = pkgs.find(pk => exactNum(pk.stock ?? 0) > 0) || pkgs[0] || null;
+  qty = 1;
 
-        buyBtn.addEventListener('click', async () => {
-          msgEl.textContent = 'กำลังสั่งซื้อ...';
-          const res = await api('/api/buy', {
-            method: 'POST',
-            body: JSON.stringify({
-              productId: prod.id,
-              packageId: pkgSelect.value,
-              quantity: Number(qtyInput.value || 1)
-            })
-          });
-          if (!res.success) {
-            msgEl.textContent = res.message || 'สั่งซื้อไม่สำเร็จ';
-            return;
-          }
-          if (res.balance !== undefined) {
-            $('balPill').textContent = `ยอดคงเหลือ: ฿${fmtMoney(res.balance)}`;
-          }
-          const keysText = Array.isArray(res.keys) ? res.keys.join(', ') : '';
-          msgEl.textContent = res.message || `สำเร็จ! คีย์: ${keysText}`;
-          loadProducts(true);
-        });
+  $('shopCatalog').classList.add('hidden');
+  $('pkgView').classList.remove('hidden');
 
-        const bottomRow = document.createElement('div');
-        bottomRow.className = 'row';
-        bottomRow.appendChild(qtyInput);
-        bottomRow.appendChild(buyBtn);
+  $('pkgBalance').textContent = '฿' + fmtMoney(me?.balance || 0);
+  $('pkgImg').src = p.image || FALLBACK_IMG;
+  $('pkgImg').onerror = () => { $('pkgImg').src = FALLBACK_IMG; };
+  $('pkgTag').textContent = p.category || p.badge || tierLabel(me?.tier);
+  $('pkgTitle').textContent = p.name;
+  $('pkgDesc').textContent = p.description || `ราคาสำหรับ${tierLabel(me?.tier)} · เลือกแพ็กเกจและจำนวนที่ต้องการ`;
 
-        card.appendChild(titleEl);
-        card.appendChild(catEl);
-        card.appendChild(pkgSelect);
-        card.appendChild(bottomRow);
-        card.appendChild(msgEl);
-        grid.appendChild(card);
-      });
-    }
+  renderPackages();
+  updateQtyUI();
+}
 
-    async function loadProducts(force = false) {
-      $('shopLockNotice').className = 'alert alert-err hidden';
-      const data = await api(`/api/products${force ? '?refresh=1' : ''}`);
-      if (data.needTopup) {
-        $('shopLockNotice').textContent = data.message;
-        $('shopLockNotice').classList.remove('hidden');
-        state.products = [];
-        renderProducts();
-        return;
-      }
-      state.products = Array.isArray(data.products) ? data.products : [];
-      renderProducts();
-    }
+function backToCatalog() {
+  selectedProd = null;
+  selectedPkg = null;
+  $('pkgView').classList.add('hidden');
+  $('shopCatalog').classList.remove('hidden');
+}
 
-    // Compress slip image client-side so base64 stays well under Vercel 4.5MB limit
-    function compressImageToBase64(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error('อ่านไฟล์รูปภาพไม่สำเร็จ'));
-        reader.onload = () => {
-          const img = new Image();
-          img.onerror = () => reject(new Error('รูปแบบรูปภาพไม่ถูกต้อง'));
-          img.onload = () => {
-            const maxDim = 1600;
-            let { width, height } = img;
-            if (width > maxDim || height > maxDim) {
-              if (width >= height) {
-                height = Math.round((height * maxDim) / width);
-                width = maxDim;
-              } else {
-                width = Math.round((width * maxDim) / height);
-                height = maxDim;
-              }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, width, height);
+function renderPackages() {
+  if (!selectedProd) return;
+  $('pkgGrid').innerHTML = (selectedProd.packages || []).map(pk => {
+    const isSel = selectedPkg && String(selectedPkg.id) === String(pk.id);
+    const pkgStock = exactNum(pk.stock ?? 0);
+    const isSoldOut = pkgStock <= 0;
+    return `
+      <button type="button" onclick="selectPkg('${esc(String(pk.id))}')"
+        class="text-left p-3.5 rounded-2xl border active:scale-[0.98] ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334]'} ${isSoldOut ? 'opacity-75' : ''}">
+        <div class="font-bold text-sm text-white">${esc(pk.label)}</div>
+        <div class="mt-1.5 flex items-center justify-between text-xs">
+          <span class="${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${fmtMoney(pkgStock)}`}</span>
+          <span class="text-sm font-bold text-rose-400">฿${fmtMoney(pk.price)}</span>
+        </div>
+      </button>
+    `;
+  }).join('');
+}
 
-            let quality = 0.85;
-            let dataUrl = canvas.toDataURL('image/jpeg', quality);
-            while (dataUrl.length > 3_400_000 && quality > 0.35) {
-              quality = Math.max(0.35, quality - 0.12);
-              dataUrl = canvas.toDataURL('image/jpeg', quality);
-            }
-            resolve({ dataUrl, quality, width, height });
-          };
-          img.src = String(reader.result || '');
-        };
-        reader.readAsDataURL(file);
-      });
-    }
+function selectPkg(pkgId) {
+  if (!selectedProd) return;
+  const found = (selectedProd.packages || []).find(pk => String(pk.id) === String(pkgId));
+  if (!found) return;
+  selectedPkg = found;
+  renderPackages();
+  updateQtyUI();
+}
 
-    async function loadTopups() {
-      const data = await api('/api/topups');
-      const wrap = $('topupHistoryList');
-      const list = Array.isArray(data.topups) ? data.topups : [];
-      if (!list.length) {
-        wrap.innerHTML = '<div class="muted">ยังไม่มีประวัติการเติมเงิน</div>';
-        return;
-      }
-      wrap.innerHTML = '';
-      list.forEach(item => {
-        const div = document.createElement('div');
-        div.className = 'list-item';
-        const d = document.createElement('div');
-        d.textContent = `+฿${fmtMoney(item.amount)} · ${item.ref || ''}`;
-        const t = document.createElement('div');
-        t.className = 'small';
-        t.textContent = new Date(item.at || Date.now()).toLocaleString('th-TH');
-        div.appendChild(d);
-        div.appendChild(t);
-        wrap.appendChild(div);
-      });
-    }
+function maxAllowedQty() {
+  const stockCap = Math.max(1, Math.floor(exactNum(selectedPkg?.stock ?? 50)));
+  return Math.min(50, stockCap);
+}
 
-    async function loadOrders() {
-      const data = await api('/api/orders');
-      const wrap = $('ordersList');
-      const list = Array.isArray(data.orders) ? data.orders : [];
-      if (!list.length) {
-        wrap.innerHTML = '<div class="muted">ยังไม่มีประวัติคำสั่งซื้อ</div>';
-        return;
-      }
-      wrap.innerHTML = '';
-      list.forEach(o => {
-        const div = document.createElement('div');
-        div.className = 'list-item';
-        const title = document.createElement('div');
-        title.style.fontWeight = '700';
-        title.textContent = `${o.name} — ฿${fmtMoney(o.price)}`;
-        const meta = document.createElement('div');
-        meta.className = 'small';
-        meta.textContent = new Date(o.at || Date.now()).toLocaleString('th-TH');
-        const pre = document.createElement('pre');
-        pre.className = 'key-box';
-        pre.textContent = o.key || '';
-        div.appendChild(title);
-        div.appendChild(meta);
-        div.appendChild(pre);
-        wrap.appendChild(div);
-      });
-    }
+function stepQty(delta) {
+  setQty(qty + delta);
+}
 
-    async function loadMyApiKeys() {
-      const data = await api('/api/my-api-key');
-      const wrap = $('apiKeyList');
-      const items = Array.isArray(data.items) ? data.items : [];
-      if (!items.length) {
-        wrap.innerHTML = '<div class="muted">ยังไม่มี API Key</div>';
-        return;
-      }
-      wrap.innerHTML = '';
-      items.forEach(item => {
-        const div = document.createElement('div');
-        div.className = 'list-item row';
-        div.style.justifyContent = 'space-between';
+function setQty(val) {
+  const cap = maxAllowedQty();
+  qty = Math.min(cap, Math.max(1, Math.floor(Number(val) || 1)));
+  updateQtyUI();
+}
 
-        const info = document.createElement('div');
-        const nameEl = document.createElement('div');
-        nameEl.style.fontWeight = '700';
-        nameEl.textContent = `${item.name} · ${item.maskedKey}`;
-        const ipEl = document.createElement('div');
-        ipEl.className = 'small';
-        ipEl.textContent = `IP: ${item.allowedIps?.length ? item.allowedIps.join(', ') : 'ทุก IP'}`;
-        info.appendChild(nameEl);
-        info.appendChild(ipEl);
+function syncQtyInput() {
+  setQty($('qtyInput').value);
+}
 
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn btn-danger btn-sm';
-        delBtn.textContent = 'ยกเลิกคีย์';
-        delBtn.addEventListener('click', async () => {
-          const r = await api('/api/my-api-key', {
-            method: 'DELETE',
-            body: JSON.stringify({ id: item.id })
-          });
-          setAlert($('apiKeyMsg'), r.message || (r.success ? 'ยกเลิกแล้ว' : 'ไม่สำเร็จ'), Boolean(r.success));
-          loadMyApiKeys();
-        });
+function updateQtyUI() {
+  $('qtyInput').value = qty;
+  const stock = exactNum(selectedPkg?.stock ?? 0);
+  const isSoldOut = stock <= 0;
+  $('pkgStockHint').textContent = isSoldOut ? 'สถานะ: หมด' : `คงเหลือในแพ็กเกจ: ${fmtMoney(stock)} รายการ`;
+  $('pkgStockHint').className = isSoldOut ? 'text-xs font-semibold text-rose-400' : 'text-xs text-slate-400';
 
-        div.appendChild(info);
-        div.appendChild(delBtn);
-        wrap.appendChild(div);
-      });
-    }
+  document.querySelectorAll('.qbtn').forEach(b => {
+    const v = Number(b.textContent.trim());
+    const active = v === qty;
+    b.classList.toggle('pill-active', active);
+    b.classList.toggle('bg-[#13121a]', !active);
+    b.classList.toggle('border-[#262334]', !active);
+  });
 
-    async function loadAdminSettings() {
-      const data = await api('/api/admin/settings');
-      if (!data.success || !data.settings) return;
-      const s = data.settings;
+  const unitPrice = exactNum(selectedPkg?.price ?? selectedProd?.startPrice ?? 0);
+  const total = exactNum(unitPrice * qty);
+  $('totalPriceText').textContent = `฿${fmtMoney(total)}`;
+  $('buyConfirmBtn').textContent = isSoldOut ? 'สินค้าหมด' : 'ยืนยันการสั่งซื้อ';
+  $('buyConfirmBtn').disabled = isSoldOut;
+}
 
-      $('cfgBankEnabled').checked = Boolean(s.bankEnabled);
-      $('cfgSlipAutoEnabled').checked = Boolean(s.slipAutoEnabled);
-      $('cfgSlipProvider').value = s.slipProvider || 'slip2go';
+function openConfirmOrderModal() {
+  getAudioContext();
+  if (!enforceGuard(true)) return;
+  if (!selectedProd || !selectedPkg) return;
+  if (exactNum(selectedPkg.stock ?? 0) <= 0) {
+    return showOrderFailModal('สินค้าแพ็กเกจนี้หมดแล้ว กรุณาเลือกแพ็กเกจอื่น');
+  }
 
-      const bankSelect = $('cfgBankName');
-      if (s.bankName && ![...bankSelect.options].some(o => o.value === s.bankName)) {
-        const opt = document.createElement('option');
-        opt.value = s.bankName;
-        opt.textContent = s.bankName;
-        bankSelect.appendChild(opt);
-      }
-      bankSelect.value = s.bankName || '';
+  const unitPrice = exactNum(selectedPkg.price || 0);
+  const total = exactNum(unitPrice * qty);
+  const curBal = exactNum(me?.balance || 0);
+  const afterBal = exactNum(curBal - total);
 
-      $('cfgBankAccount').value = s.bankAccount || '';
-      $('cfgAccountName').value = s.accountName || '';
-      $('cfgMinTopup').value = s.minTopup ?? 1;
-      $('cfgMaxSlipAge').value = s.maxSlipAgeMinutes ?? 60;
-      $('cfgSlipSecret').value = '';
-      $('cfgSlipApiUrl').value = s.slip2goApiUrl || 'https://connect.slip2go.com';
+  $('cfmProdName').textContent = selectedProd.name;
+  $('cfmPkgLabel').textContent = `${selectedPkg.label} (${tierLabel(me?.tier)})`;
+  $('cfmQty').textContent = `${qty} รายการ`;
+  $('cfmTotal').textContent = `฿${fmtMoney(total)}`;
+  $('cfmAfterBal').textContent = afterBal < 0
+    ? `ยอดเงินไม่พอ (ขาด ฿${fmtMoney(Math.abs(afterBal))})`
+    : `฿${fmtMoney(afterBal)}`;
+  $('cfmAfterBal').className = afterBal < 0
+    ? 'font-semibold text-rose-400'
+    : 'font-semibold text-emerald-300';
 
-      $('cfgNormalMarginType').value = s.normalMarginType || 'amount';
-      $('cfgNormalMargin').value = s.normalMargin ?? 0;
-      $('cfgVipMarginType').value = s.vipMarginType || 'amount';
-      $('cfgVipMargin').value = s.vipMargin ?? 0;
-      $('cfgAnnouncement').value = s.announcement || '';
+  $('confirmOrderModal').classList.remove('hidden');
+}
 
-      updateAccordionSummaries();
-    }
+function closeConfirmOrderModal() {
+  $('confirmOrderModal').classList.add('hidden');
+}
 
-    // Event delegation for category buttons
-    $('categoryList').addEventListener('click', e => {
-      const btn = e.target.closest('button[data-category]');
-      if (!btn) return;
-      state.selectedCategory = btn.dataset.category;
-      renderProducts();
+async function executeConfirmedOrder() {
+  closeConfirmOrderModal();
+  if (!enforceGuard(true)) return;
+  if (!selectedProd || !selectedPkg) return;
+
+  const unitPrice = exactNum(selectedPkg.price || 0);
+  const total = exactNum(unitPrice * qty);
+  if (exactNum(me?.balance || 0) < total) {
+    return showOrderFailModal('ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ');
+  }
+
+  $('buyConfirmBtn').disabled = true;
+  openOrderLoading();
+  const d = await api('buy', {
+    productId: selectedProd.id,
+    packageId: selectedPkg.id,
+    quantity: qty
+  });
+  $('buyConfirmBtn').disabled = false;
+
+  if (d.needAuth) {
+    closeOrderAnimModal();
+    me = null; token = ''; localStorage.removeItem('t');
+    return enforceGuard(true);
+  }
+  if (d.needTopup) {
+    closeOrderAnimModal();
+    if (me) { me.unlocked = false; me.needsVerify = Boolean(d.needsVerify); if (typeof d.balance === 'number') me.balance = d.balance; }
+    return enforceGuard(true);
+  }
+
+  if (d.success) {
+    showOrderSuccessModal(d.order);
+    await loadMe();
+    drawTop();
+    if (!canAccessShop()) return enforceGuard(true);
+    await loadShop();
+  } else {
+    showOrderFailModal(d.message || 'ซื้อสินค้าไม่เสร็จกรุณาลองอีกครั้ง');
+  }
+}
+
+async function loadTopup() {
+  if (me?.payInfo) {
+    $('payInfo').textContent = me.payInfo;
+  } else {
+    $('payInfo').textContent = 'กรุณาโอนเงินเข้าบัญชีที่ระบุไว้เท่านั้น และอัปโหลดสลิปที่มี QR Code ชัดเจน ระบบจะตรวจสอบและเติมเงินให้อัตโนมัติ';
+  }
+
+  $('dispBankName').textContent = me?.bankName || '-';
+  $('dispAccountName').textContent = me?.accountName || '-';
+  $('dispBankAccount').textContent = me?.bankAccount || '-';
+
+  selectTopupMethod(topupMethod);
+
+  const d = await api('topups');
+  const list = Array.isArray(d.topups) ? d.topups : [];
+  $('topupHistoryCount').textContent = `${list.length} รายการ`;
+
+  if (me && !canAccessShop() && list.some(t => t.status === 'approved' && exactNum(t.amount) >= minTopupAmount())) {
+    await loadMe();
+    drawTop();
+  }
+
+  if (!list.length) {
+    $('topupList').innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีประวัติการเติมเงิน</p>';
+    return;
+  }
+
+  $('topupList').innerHTML = list.map(t => {
+    const amt = exactNum(t.amount || 0);
+    const dt = formatThaiDateTime(t.at);
+    const isAngpao = String(t.ref || '').startsWith('angpao:');
+    const title = isAngpao ? 'ซองอั่งเปา TrueMoney' : 'โอนเงิน / ตรวจสลิป';
+    return `
+      <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-sm text-white">${esc(title)}</span>
+            ${statusBadge(t.status)}
+          </div>
+          <p class="text-xs text-slate-400">${esc(dt)} · ${esc(t.ref || '-')}</p>
+        </div>
+        <span class="text-base font-bold text-emerald-400 shrink-0">+฿${fmtMoney(amt)}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+async function submitTopupAction() {
+  getAudioContext();
+  if (topupMethod === 'truemoney') {
+    await redeemAngpaoTopup();
+  } else {
+    await verifySlipTopup();
+  }
+}
+
+async function redeemAngpaoTopup() {
+  const voucherUrl = String($('angpaoInput')?.value || '').trim();
+  if (!voucherUrl) {
+    return flash('กรุณากรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney ก่อนกดรับซอง');
+  }
+  $('topupSubmitBtn').disabled = true;
+  flash('กำลังตรวจสอบและรับซองอั่งเปา TrueMoney...');
+  const d = await api('topup/angpao', { voucherUrl });
+  $('topupSubmitBtn').disabled = false;
+
+  if (d.success) {
+    $('angpaoInput').value = '';
+    flash('');
+    const wasLocked = !canAccessShop();
+    await loadMe();
+    drawTop();
+    showTopupSuccessModal(d, wasLocked && canAccessShop(), `รับซองอั่งเปาสำเร็จ · รหัส ${d.refId || '-'}`);
+  } else {
+    playOrderFailSound();
+    flash(d.message || 'รับซองอั่งเปาไม่สำเร็จ กรุณาตรวจสอบลิงก์และลองใหม่อีกครั้ง');
+  }
+}
+
+async function verifySlipTopup() {
+  if (!slipImageBase64) {
+    return flash('กรุณาอัปโหลดรูปภาพสลิปโอนเงินที่มี QR Code ก่อนกดยืนยันการเติมเงิน');
+  }
+  $('topupSubmitBtn').disabled = true;
+  flash('กำลังตรวจสอบสลิปผ่าน Slip2Go...');
+  const d = await api('topup/slip', {
+    imageBase64: slipImageBase64
+  });
+  $('topupSubmitBtn').disabled = false;
+
+  if (d.success) {
+    clearSlipFile();
+    flash('');
+    const wasLocked = !canAccessShop();
+    await loadMe();
+    drawTop();
+    showTopupSuccessModal(d, wasLocked && canAccessShop(), `ตรวจสอบสลิปสำเร็จ · อ้างอิง ${d.refId || '-'}`);
+  } else {
+    playOrderFailSound();
+    flash(d.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+  }
+}
+
+async function loadApiPage() {
+  $('apiBaseUrlText').textContent = window.location.origin + '/api/v1';
+  $('apiTierBadge').textContent = tierLabel(me?.tier);
+  $('apiTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me?.tier)}`;
+
+  const keyRes = await api('my-api-key');
+  resellerKeyItems = Array.isArray(keyRes.items)
+    ? keyRes.items
+    : (Array.isArray(keyRes.keys) ? keyRes.keys.map(k => ({ key: k, name: 'คีย์ API', allowedIps: [], createdAt: Date.now(), lastUsedAt: null })) : []);
+  maxApiKeys = Number(keyRes.maxKeys) || 5;
+  clientIpText = keyRes.clientIp ? ` (IP ของคุณตอนนี้: ${keyRes.clientIp})` : '';
+  $('apiCurrentIpHint').textContent = clientIpText;
+  renderResellerKeys();
+}
+
+function renderResellerKeys() {
+  $('apiKeyQuotaBadge').textContent = `${resellerKeyItems.length}/${maxApiKeys} คีย์`;
+  $('genApiKeyBtn').disabled = resellerKeyItems.length >= maxApiKeys;
+
+  const box = $('resellerKeyList');
+  if (!resellerKeyItems.length) {
+    box.innerHTML = `
+      <div class="card rounded-2xl p-5 text-center space-y-1">
+        <p class="text-sm text-slate-300 font-medium">ยังไม่มีคีย์ API</p>
+        <p class="text-xs text-slate-500">สร้างคีย์ด้านบนเพื่อเชื่อมต่อระบบของคุณได้สูงสุด ${maxApiKeys} คีย์</p>
+      </div>
+    `;
+    return;
+  }
+
+  box.innerHTML = resellerKeyItems.map((item, idx) => {
+    const ipLabel = Array.isArray(item.allowedIps) && item.allowedIps.length
+      ? item.allowedIps.join(', ')
+      : 'ทุก IP';
+    const lastUsedLabel = item.lastUsedAt ? formatThaiDateTime(item.lastUsedAt) : '-';
+    return `
+      <div class="card rounded-2xl p-4 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-bold text-sm text-white">${esc(item.name || 'คีย์ API')}</span>
+              <span class="text-xs font-mono text-rose-300 bg-[#1c1826] border border-[#2d273e] px-2 py-0.5 rounded-lg">${esc(maskApiKey(item.key))}</span>
+              <button type="button" data-copy-api-idx="${idx}" class="api-full-copy text-[11px] px-2 py-0.5 rounded-lg bg-[#231e30] text-rose-300 font-medium active:scale-95">
+                คัดลอกคีย์
+              </button>
+            </div>
+            <p class="text-xs text-slate-400">
+              สร้าง ${esc(formatThaiDateTime(item.createdAt))} · ใช้ล่าสุด ${esc(lastUsedLabel)}
+            </p>
+            <p class="text-xs text-slate-400">
+              IP: <span class="text-slate-200">${esc(ipLabel)}</span>
+            </p>
+          </div>
+          <button type="button" data-del-api-idx="${idx}" title="ลบคีย์"
+            class="api-key-del-btn w-9 h-9 rounded-xl bg-[#1b1726] hover:bg-rose-950/60 border border-[#2d273e] text-slate-300 hover:text-rose-300 flex items-center justify-center shrink-0 active:scale-95">
+            <svg class="ic w-4 h-4"><use href="#i-trash"/></svg>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  box.querySelectorAll('.api-full-copy').forEach(btn => {
+    const idx = Number(btn.dataset.copyApiIdx);
+    btn.addEventListener('click', () => copyKeyText(resellerKeyItems[idx]?.key || ''));
+  });
+
+  box.querySelectorAll('.api-key-del-btn').forEach(btn => {
+    const idx = Number(btn.dataset.delApiIdx);
+    btn.addEventListener('click', () => deleteResellerApiKey(resellerKeyItems[idx]?.key || ''));
+  });
+}
+
+async function createResellerApiKey() {
+  const password = String($('apiKeyPassInput')?.value || '');
+  const name = String($('apiKeyNameInput')?.value || '').trim();
+  const allowedIps = String($('apiKeyIpsInput')?.value || '').trim();
+
+  if (!password) {
+    return flash('กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันตัวตนก่อนสร้างคีย์');
+  }
+
+  $('genApiKeyBtn').disabled = true;
+  const d = await api('my-api-key', { password, name, allowedIps });
+  $('genApiKeyBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'สร้างคีย์ API ไม่สำเร็จ');
+  $('apiKeyPassInput').value = '';
+  $('apiKeyNameInput').value = '';
+  $('apiKeyIpsInput').value = '';
+  if (d.apiKey) copyKeyText(d.apiKey);
+  flash('สร้างคีย์ API เรียบร้อยแล้ว (คัดลอกคีย์ไว้ให้แล้ว)');
+  await loadApiPage();
+}
+
+async function deleteResellerApiKey(targetKey) {
+  if (!targetKey) return;
+  if (!confirm('ยืนยันลบ API Key นี้? ระบบที่เชื่อมคีย์นี้อยู่จะใช้งานไม่ได้ทันที')) return;
+  const d = await api('my-api-key', { apiKey: targetKey }, 'DELETE');
+  if (!d.success) return flash(d.message || 'ลบ API Key ไม่สำเร็จ');
+  flash(d.message || 'ลบ API Key เรียบร้อยแล้ว');
+  await loadApiPage();
+}
+
+function setOrderFilter(f) {
+  orderSourceFilter = f;
+  ['all', 'WEB', 'API'].forEach(mode => {
+    const el = $(mode === 'all' ? 'ordFilterAll' : mode === 'WEB' ? 'ordFilterWeb' : 'ordFilterApi');
+    if (!el) return;
+    const isAct = orderSourceFilter === mode;
+    el.className = isAct
+      ? 'px-3 py-1.5 rounded-full border pill-active font-semibold'
+      : 'px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]';
+  });
+  renderOrdersList();
+}
+
+async function loadOrders() {
+  const ordRes = await api('orders');
+  userOrders = Array.isArray(ordRes.orders) ? ordRes.orders : [];
+  renderOrdersSummary();
+  renderOrdersList();
+}
+
+function renderOrdersSummary() {
+  const totalOrders = userOrders.length;
+  const totalSpent = exactNum(userOrders.reduce((sum, o) => sum + exactNum(o.price), 0));
+  $('ordersSummary').innerHTML = `
+    <div class="card rounded-2xl p-3.5">
+      <p class="text-xs text-slate-400">จำนวนคำสั่งซื้อทั้งหมด</p>
+      <p class="text-lg font-bold text-white mt-0.5">${totalOrders.toLocaleString()} รายการ</p>
+    </div>
+    <div class="card rounded-2xl p-3.5">
+      <p class="text-xs text-slate-400">ยอดสั่งซื้อสะสม</p>
+      <p class="text-lg font-bold text-rose-400 mt-0.5">฿${fmtMoney(totalSpent)}</p>
+    </div>
+  `;
+}
+
+function renderOrdersList() {
+  const q = String($('orderSearch')?.value || '').trim().toLowerCase();
+  const list = userOrders.filter(o => {
+    const src = o.source || (String(o.name || '').includes('[API') || String(o.name || '').includes('· API') ? 'API' : 'WEB');
+    if (orderSourceFilter !== 'all' && src !== orderSourceFilter) return false;
+    if (!q) return true;
+    return String(o.name || '').toLowerCase().includes(q) || String(o.key || '').toLowerCase().includes(q);
+  });
+
+  $('ordersList').innerHTML = list.map((o, oIdx) => {
+    const items = String(o.key || '').split('\n').filter(Boolean);
+    return `
+      <div class="card card-hover rounded-2xl p-4 text-sm space-y-2.5">
+        <div class="flex justify-between items-start gap-2">
+          <div>
+            <div class="font-bold text-white">${esc(o.name)}${o.qty ? ` <span class="text-xs font-normal text-slate-400">×${esc(o.qty)}</span>` : ''}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${new Date(o.at).toLocaleString('th-TH')}</div>
+          </div>
+          <span class="text-base font-bold text-rose-400 shrink-0">฿${fmtMoney(o.price || 0)}</span>
+        </div>
+
+        <div class="space-y-1.5">
+          ${items.map((line, i) => `
+            <div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
+              <input type="text" readonly value="${esc((items.length > 1 ? `#${i + 1} ` : '') + line)}" onclick="this.select()"
+                class="bg-transparent text-rose-200 font-mono w-full outline-none select-all">
+              <button type="button" data-ord-idx="${oIdx}" data-line-idx="${i}" class="ord-line-copy text-rose-300 shrink-0 font-medium px-2.5 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="flex justify-end pt-0.5">
+          <button type="button" data-ord-all="${oIdx}" class="ord-all-copy inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl bg-[#221d30] text-rose-200 active:scale-95">
+            <svg class="ic w-3.5 h-3.5"><use href="#i-copy"/></svg>
+            <span>คัดลอกทั้งหมด</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('') || '<p class="text-slate-400 text-sm text-center py-6">ไม่พบรายการคำสั่งซื้อ</p>';
+
+  $('ordersList').querySelectorAll('.ord-line-copy').forEach(btn => {
+    const oIdx = Number(btn.dataset.ordIdx);
+    const lIdx = Number(btn.dataset.lineIdx);
+    btn.addEventListener('click', () => {
+      const lines = String(list[oIdx]?.key || '').split('\n').filter(Boolean);
+      copyKeyText(lines[lIdx] || '');
     });
+  });
 
-    // Main tab click handler
-    $('mainTabs').addEventListener('click', e => {
-      const btn = e.target.closest('button[data-tab]');
-      if (!btn) return;
-      switchTab(btn.dataset.tab);
-    });
+  $('ordersList').querySelectorAll('.ord-all-copy').forEach(btn => {
+    const oIdx = Number(btn.dataset.ordAll);
+    btn.addEventListener('click', () => copyKeyText(String(list[oIdx]?.key || '')));
+  });
+}
 
-    // Accordion toggles
-    $('bankAccordionToggle').addEventListener('click', e => {
-      if (e.target.closest('#bankSwitchLabel')) return;
-      state.bankCollapsed = !state.bankCollapsed;
-      updateAccordionSummaries();
-    });
+function switchAdminTab(tab) {
+  adminTab = tab;
+  loadAdmin();
+}
 
-    $('slipAccordionToggle').addEventListener('click', e => {
-      if (e.target.closest('#slipSwitchLabel')) return;
-      state.slipCollapsed = !state.slipCollapsed;
-      updateAccordionSummaries();
-    });
+function quickSelectMember(username) {
+  const cleanU = String(username || '').toLowerCase().trim();
+  const found = adminUsersCache.find(u => String(u.username || '').toLowerCase() === cleanU);
+  adminUserFilter = cleanU;
+  adminSelectedTier = found?.tier === 'vip' ? 'vip' : 'normal';
+  adminTab = 'members';
+  loadAdmin();
+}
 
-    ['cfgBankEnabled', 'cfgSlipAutoEnabled', 'cfgBankName', 'cfgBankAccount', 'cfgSlipSecret'].forEach(id => {
-      $(id).addEventListener('input', updateAccordionSummaries);
-      $(id).addEventListener('change', updateAccordionSummaries);
-    });
+function filterAdminMemberList(val) {
+  adminUserFilter = String(val || '').toLowerCase().trim();
+  const q = adminUserFilter;
+  const filteredUsers = adminUsersCache.filter(u => !q || String(u.username || '').toLowerCase().includes(q));
+  const countEl = $('admMemberCountLabel');
+  const listEl = $('admMemberRowsBox');
+  if (countEl) countEl.textContent = `${filteredUsers.length} บัญชี`;
+  if (listEl) {
+    listEl.innerHTML = filteredUsers.map(u => `
+      <div class="py-2.5 text-xs flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <b class="text-slate-100">${esc(u.username)}</b>
+          <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span>
+          <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span>
+          ${u.apiKeyCount ? `<span class="ml-1.5 text-slate-400">API ${esc(u.apiKeyCount)} คีย์</span>` : ''}
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="font-bold text-rose-300">฿${fmtMoney(u.balance || 0)}</span>
+          <button type="button" onclick="quickSelectMember('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
+        </div>
+      </div>
+    `).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>';
+  }
+}
 
-    $('toggleSlipSecretBtn').addEventListener('click', () => {
-      const inp = $('cfgSlipSecret');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-    });
+function previewMarginCalc() {
+  const cost = Math.max(0, exactNum($('admSimCost')?.value ?? 100));
+  const rType = $('admResellerMarginType')?.value || 'amount';
+  const rVal = exactNum($('admResellerMargin')?.value ?? 0);
+  const vType = $('admVipMarginType')?.value || 'amount';
+  const vVal = exactNum($('admVipMargin')?.value ?? 0);
 
-    $('adminTopupSettingsForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      setAlert($('adminSettingsMsg'), '');
-      $('saveAdminSettingsBtn').disabled = true;
+  const calc = (c, t, v) => t === 'percent' ? Math.max(0, exactNum(c * (1 + v / 100))) : Math.max(0, exactNum(c + v));
 
-      try {
-        const payload = {
-          bankEnabled: $('cfgBankEnabled').checked,
-          slipAutoEnabled: $('cfgSlipAutoEnabled').checked,
-          slipProvider: $('cfgSlipProvider').value,
-          bankName: $('cfgBankName').value,
-          bankAccount: $('cfgBankAccount').value,
-          accountName: $('cfgAccountName').value,
-          minTopup: Number($('cfgMinTopup').value),
-          maxSlipAgeMinutes: Number($('cfgMaxSlipAge').value),
-          slip2goApiUrl: $('cfgSlipApiUrl').value,
-          normalMarginType: $('cfgNormalMarginType').value,
-          normalMargin: Number($('cfgNormalMargin').value),
-          vipMarginType: $('cfgVipMarginType').value,
-          vipMargin: Number($('cfgVipMargin').value),
-          announcement: $('cfgAnnouncement').value
-        };
-        const secretVal = $('cfgSlipSecret').value.trim();
-        if (secretVal) payload.slip2goSecretKey = secretVal;
+  if ($('admSimPreview')) {
+    $('admSimPreview').innerHTML =
+      `ทุน ฿${fmtMoney(cost)} → ตัวแทนปกติ <b class="text-rose-300">฿${fmtMoney(calc(cost, rType, rVal))}</b> · ตัวแทน VIP <b class="text-amber-300">฿${fmtMoney(calc(cost, vType, vVal))}</b>`;
+  }
+}
 
-        const res = await api('/api/admin/settings', {
-          method: 'POST',
-          body: JSON.stringify(payload)
-        });
-        if (!res.success) {
-          setAlert($('adminSettingsMsg'), res.message || 'บันทึกการตั้งค่าไม่สำเร็จ', false);
-          return;
-        }
-        $('cfgSlipSecret').value = '';
-        await loadMe();
-        await loadAdminSettings();
-        setAlert($('adminSettingsMsg'), 'บันทึกการตั้งค่าเติมเงินเรียบร้อยแล้ว', true);
-      } finally {
-        $('saveAdminSettingsBtn').disabled = false;
-      }
-    });
+async function loadAdmin() {
+  const [cfgRes, logRes, verifyRes, overRes, prodRes] = await Promise.all([
+    api('admin/settings'),
+    api('admin/balance-logs'),
+    api('admin/verify-logs'),
+    api('admin/overview'),
+    api('admin/products')
+  ]);
 
-    $('loginForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      setAlert($('loginMsg'), '');
-      $('loginBtn').disabled = true;
-      try {
-        const res = await api('/api/login', {
-          method: 'POST',
-          body: JSON.stringify({
-            username: $('loginUser').value,
-            password: $('loginPass').value
-          })
-        });
-        if (!res.success || !res.token) {
-          setAlert($('loginMsg'), res.message || 'ไม่สามารถเข้าสู่ระบบได้', false);
-          return;
-        }
-        state.token = res.token;
-        localStorage.setItem('nxs_token', res.token);
-        await loadMe();
-        switchTab('shop');
-      } catch {
-        setAlert($('loginMsg'), 'ไม่สามารถเชื่อมต่อระบบได้ กรุณาลองใหม่อีกครั้ง', false);
-      } finally {
-        $('loginBtn').disabled = false;
-      }
-    });
+  const cfg = cfgRes.settings || {};
+  const normalType = cfg.resellerMarginType || cfg.normalMarginType || 'amount';
+  const normalVal = cfg.resellerMargin ?? cfg.normalMargin ?? 0;
+  const vipType = cfg.vipMarginType || 'amount';
+  const vipVal = cfg.vipMargin ?? 0;
 
-    $('slipFileInput').addEventListener('change', async e => {
-      const file = e.target.files?.[0];
-      state.slipBase64 = '';
-      if (!file) {
-        $('slipCompressStatus').textContent = '';
-        return;
-      }
-      $('slipCompressStatus').textContent = 'กำลังบีบอัดรูปสลิป...';
-      try {
-        const out = await compressImageToBase64(file);
-        state.slipBase64 = out.dataUrl;
-        const approxKb = Math.round((out.dataUrl.length * 0.75) / 1024);
-        $('slipCompressStatus').textContent = `พร้อมส่ง (${out.width}x${out.height}px · ~${approxKb} KB)`;
-      } catch (err) {
-        $('slipCompressStatus').textContent = err.message || 'บีบอัดรูปไม่สำเร็จ';
-      }
-    });
+  const usersArr = Array.isArray(overRes.users) ? overRes.users : [];
+  adminUsersCache = usersArr;
+  const allOrdersArr = Array.isArray(overRes.orders) ? overRes.orders : [];
+  const totalSales = exactNum(allOrdersArr.reduce((s, o) => s + exactNum(o.price), 0));
+  const pendingVerifyCount = usersArr.filter(u => !u.verified).length;
+  const adminProducts = Array.isArray(prodRes.products) ? prodRes.products : [];
 
-    $('slipTopupForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      setAlert($('slipTopupMsg'), '');
-      $('slipSubmitBtn').disabled = true;
-      try {
-        const res = await api('/api/topup/slip', {
-          method: 'POST',
-          body: JSON.stringify({
-            imageBase64: state.slipBase64,
-            qrText: $('slipQrInput').value
-          })
-        });
-        if (!res.success) {
-          setAlert($('slipTopupMsg'), res.message || 'ตรวจสอบสลิปไม่สำเร็จ', false);
-          return;
-        }
-        $('balPill').textContent = `ยอดคงเหลือ: ฿${fmtMoney(res.balance)}`;
-        $('slipFileInput').value = '';
-        $('slipQrInput').value = '';
-        $('slipCompressStatus').textContent = '';
-        state.slipBase64 = '';
-        setAlert($('slipTopupMsg'), `เติมเงินสำเร็จ +฿${fmtMoney(res.amount)}`, true);
-        loadTopups();
-      } finally {
-        $('slipSubmitBtn').disabled = false;
-      }
-    });
+  const tabs = [
+    { id: 'overview', label: 'ภาพรวม' },
+    { id: 'openuser', label: 'เปิดยูส' },
+    { id: 'products', label: `สินค้า (${adminProducts.length})` },
+    { id: 'members', label: `สมาชิก (${usersArr.length})` },
+    { id: 'settings', label: 'ตั้งค่า & Slip2Go' }
+  ];
 
-    $('angpaoForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      setAlert($('angpaoMsg'), '');
-      $('angpaoSubmitBtn').disabled = true;
-      try {
-        const res = await api('/api/topup/angpao', {
-          method: 'POST',
-          body: JSON.stringify({ voucherUrl: $('angpaoUrlInput').value })
-        });
-        if (!res.success) {
-          setAlert($('angpaoMsg'), res.message || 'รับซองอั่งเปาไม่สำเร็จ', false);
-          return;
-        }
-        $('balPill').textContent = `ยอดคงเหลือ: ฿${fmtMoney(res.balance)}`;
-        $('angpaoUrlInput').value = '';
-        setAlert($('angpaoMsg'), `รับซองอั่งเปาสำเร็จ +฿${fmtMoney(res.amount)}`, true);
-        loadTopups();
-      } finally {
-        $('angpaoSubmitBtn').disabled = false;
-      }
-    });
+  const headerNavHtml = `
+    <div class="card rounded-2xl p-3 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <svg class="ic w-4 h-4 text-rose-400"><use href="#i-shield"/></svg>
+          <h2 class="font-bold text-base text-white">แผงควบคุมผู้ดูแลระบบ</h2>
+        </div>
+        <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">ADMIN</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-xs">
+        ${tabs.map(t => `
+          <button type="button" onclick="switchAdminTab('${t.id}')"
+            class="py-2 px-2.5 rounded-xl border font-semibold transition ${
+              adminTab === t.id ? 'pill-active' : 'bg-[#171420] text-slate-300 border-[#282338]'
+            }">
+            ${esc(t.label)}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
 
-    $('createApiKeyForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      setAlert($('apiKeyMsg'), '');
-      const res = await api('/api/my-api-key', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: $('apiKeyName').value,
-          allowedIps: $('apiKeyIps').value,
-          password: $('apiKeyPassword').value
-        })
-      });
-      if (!res.success) {
-        setAlert($('apiKeyMsg'), res.message || 'สร้าง API Key ไม่สำเร็จ', false);
-        return;
-      }
-      $('apiKeyPassword').value = '';
-      setAlert($('apiKeyMsg'), `สร้างสำเร็จ คีย์ของคุณคือ: ${res.apiKey} (กรุณาคัดลอกเก็บไว้ทันที ระบบจะไม่แสดงคีย์เต็มอีก)`, true);
-      loadMyApiKeys();
-    });
+  let bodyHtml = '';
 
-    $('changePwForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      setAlert($('changePwMsg'), '');
-      const res = await api('/api/change-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          currentPassword: $('currentPw').value,
-          newPassword: $('newPw').value,
-          confirmPassword: $('confirmPw').value
-        })
-      });
-      if (!res.success) {
-        setAlert($('changePwMsg'), res.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ', false);
-        return;
-      }
-      if (res.token) {
-        state.token = res.token;
-        localStorage.setItem('nxs_token', res.token);
-      }
-      $('changePwForm').reset();
-      setAlert($('changePwMsg'), res.message || 'เปลี่ยนรหัสผ่านสำเร็จ', true);
-    });
+  if (adminTab === 'overview') {
+    bodyHtml = `
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="card rounded-2xl p-3.5">
+          <p class="text-[11px] text-slate-400">ยอดเงินในระบบรวม</p>
+          <p class="text-base sm:text-lg font-bold text-emerald-400 mt-0.5">฿${fmtMoney(overRes.totalBalance || 0)}</p>
+        </div>
+        <div class="card rounded-2xl p-3.5">
+          <p class="text-[11px] text-slate-400">ยอดสั่งซื้อรวม</p>
+          <p class="text-base sm:text-lg font-bold text-rose-400 mt-0.5">฿${fmtMoney(totalSales)}</p>
+        </div>
+        <div class="card rounded-2xl p-3.5">
+          <p class="text-[11px] text-slate-400">จำนวนออเดอร์รวม</p>
+          <p class="text-base sm:text-lg font-bold text-white mt-0.5">${allOrdersArr.length.toLocaleString()}</p>
+        </div>
+        <div class="card rounded-2xl p-3.5">
+          <p class="text-[11px] text-slate-400">บัญชีรอยืนยัน</p>
+          <p class="text-base sm:text-lg font-bold text-amber-300 mt-0.5">${pendingVerifyCount.toLocaleString()}</p>
+        </div>
+      </div>
 
-    $('refreshProductsBtn').addEventListener('click', () => loadProducts(true));
-    $('logoutBtn').addEventListener('click', () => handleLogout());
+      <div class="card rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-sm sm:text-base">ประวัติการสั่งซื้อทั้งหมดในระบบ</h3>
+          <span class="text-xs text-slate-400">สูงสุด 100 รายการล่าสุด</span>
+        </div>
+        <div class="space-y-2 max-h-96 overflow-y-auto">
+          ${allOrdersArr.map(o => `
+            <div class="bg-[#191622] border border-[#282338] rounded-xl p-3 text-xs space-y-1.5">
+              <div class="flex justify-between items-center gap-2">
+                <div>
+                  <span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 font-semibold mr-1.5">${esc(o.user || '-')}</span>
+                  <b class="text-slate-100">${esc(o.name)}</b>
+                  ${o.qty ? `<span class="text-slate-400"> ×${esc(o.qty)}</span>` : ''}
+                </div>
+                <span class="font-bold text-rose-400 shrink-0">฿${fmtMoney(o.price || 0)}</span>
+              </div>
+              <pre class="text-slate-300 bg-[#131119] rounded-lg p-2 whitespace-pre-wrap break-all select-all">${esc(o.key)}</pre>
+              <div class="text-[11px] text-slate-500">${new Date(o.at).toLocaleString('th-TH')}</div>
+            </div>
+          `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการสั่งซื้อในระบบ</p>'}
+        </div>
+      </div>
+    `;
+  } else if (adminTab === 'openuser') {
+    bodyHtml = `
+      <div class="card rounded-2xl p-4 space-y-3.5 border-emerald-500/30">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-base text-emerald-300">เปิดยูส / สมัครยูสให้ตัวแทน</h3>
+          <span class="text-[11px] text-slate-400">สร้างบัญชีเข้าแผงได้ทันที</span>
+        </div>
 
-    (async function init() {
-      updateAccordionSummaries();
-      const pub = await api('/api/public-info').catch(() => null);
-      if (pub?.contactMessage) $('contactInfoText').textContent = pub.contactMessage;
-      if (state.token) {
-        await loadMe();
-        if (state.me) switchTab('shop');
-      }
-    })();
-  </script>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ชื่อผู้ใช้ (a-z, 0-9, _)</label>
+            <input id="newUserName" placeholder="เช่น dealer01" autocapitalize="none"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-emerald-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">รหัสผ่าน (อย่างน้อย 6 ตัว)</label>
+            <input id="newUserPass" type="text" placeholder="ตั้งรหัสผ่านให้ตัวแทน"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-emerald-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ยศตัวแทน</label>
+            <select id="newUserTier" class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-emerald-500 rounded-xl px-3 py-2 text-sm outline-none">
+              <option value="normal">ตัวแทนปกติ</option>
+              <option value="vip">ตัวแทน VIP</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ยอดเงินเริ่มต้น (บาท)</label>
+            <input id="newUserBal" type="number" step="any" min="0" value="0"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-emerald-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">สถานะการเปิดใช้งาน</label>
+            <select id="newUserUnlocked" class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-emerald-500 rounded-xl px-3 py-2 text-sm outline-none">
+              <option value="true">เปิดใช้งานซื้อคีย์ได้ทันที</option>
+              <option value="false">ต้องเติมเงินขั้นต่ำก่อน</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="createUserBtn" type="button" onclick="submitAdminCreateUser()"
+          class="w-full bg-emerald-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+          เปิดยูสตัวแทนใหม่
+        </button>
+      </div>
+    `;
+  } else if (adminTab === 'products') {
+    const disabledIds = new Set((cfg.disabledProductIds || []).map(String));
+    bodyHtml = `
+      <div class="card rounded-2xl p-4 space-y-3 border-amber-500/30">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-base text-amber-300">ตั้งค่าบวกกำไร (บาท หรือ %) แยกตามยศ (ไม่ปัดเศษ)</h3>
+          <button type="button" onclick="refreshAdminProducts()" class="px-3 py-1 rounded-xl bg-[#1b1824] border border-[#2d273e] text-xs text-slate-200">
+            รีเฟรชสต็อก
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2">
+            <label class="block font-semibold text-rose-300">ตัวแทนปกติ</label>
+            <div class="flex gap-1.5">
+              <select id="admResellerMarginType" onchange="previewMarginCalc()" class="bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1.5 outline-none">
+                <option value="amount" ${normalType !== 'percent' ? 'selected' : ''}>บาท (฿)</option>
+                <option value="percent" ${normalType === 'percent' ? 'selected' : ''}>เปอร์เซ็นต์ (%)</option>
+              </select>
+              <input id="admResellerMargin" type="number" step="any" oninput="previewMarginCalc()" value="${esc(normalVal)}"
+                class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-2.5 py-1.5 text-sm outline-none">
+            </div>
+          </div>
+
+          <div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2">
+            <label class="block font-semibold text-amber-300">ตัวแทน VIP</label>
+            <div class="flex gap-1.5">
+              <select id="admVipMarginType" onchange="previewMarginCalc()" class="bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1.5 outline-none">
+                <option value="amount" ${vipType !== 'percent' ? 'selected' : ''}>บาท (฿)</option>
+                <option value="percent" ${vipType === 'percent' ? 'selected' : ''}>เปอร์เซ็นต์ (%)</option>
+              </select>
+              <input id="admVipMargin" type="number" step="any" oninput="previewMarginCalc()" value="${esc(vipVal)}"
+                class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-2.5 py-1.5 text-sm outline-none">
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-slate-400">จำลองต้นทุน:</span>
+            <input id="admSimCost" type="number" step="any" min="0" value="100" oninput="previewMarginCalc()"
+              class="w-24 bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1 text-white font-semibold outline-none">
+          </div>
+          <p id="admSimPreview" class="text-slate-300 text-right"></p>
+        </div>
+
+        <button id="saveMarginBtn" type="button" onclick="submitAdminMargins()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+          บันทึกค่าบวกกำไร
+        </button>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-base">เปิด/ปิด สินค้าในระบบ</h3>
+          <span class="text-xs text-slate-400">ปิดแล้วจะขึ้นสถานะหมดและไม่ให้สั่งซื้อ</span>
+        </div>
+        <div class="divide-y divide-[#242032] max-h-96 overflow-y-auto">
+          ${adminProducts.map(p => {
+            const isOff = disabledIds.has(String(p.id));
+            const firstPkg = p.packages?.[0];
+            return `
+              <div class="py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <b class="text-white truncate">${esc(p.name)}</b>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] border ${
+                      isOff ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    }">${isOff ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</span>
+                  </div>
+                  <p class="text-slate-400 mt-0.5">
+                    ทุน ฿${fmtMoney(firstPkg?.costPrice ?? 0)} · ปกติ ฿${fmtMoney(firstPkg?.normalPrice ?? 0)} · VIP ฿${fmtMoney(firstPkg?.vipPrice ?? 0)}
+                  </p>
+                </div>
+                <button type="button" onclick="toggleAdminProduct('${esc(String(p.id))}')"
+                  class="px-3 py-1.5 rounded-xl font-semibold shrink-0 active:scale-95 ${
+                    isOff ? 'bg-emerald-600 text-white' : 'bg-[#221d30] border border-[#2f2940] text-rose-300'
+                  }">
+                  ${isOff ? 'เปิดขาย' : 'ปิดขาย'}
+                </button>
+              </div>
+            `;
+          }).join('') || '<p class="text-xs text-slate-400 py-4 text-center">ไม่พบรายการสินค้าหรือยังไม่ได้ตั้งค่าซัพพลายเออร์</p>'}
+        </div>
+      </div>
+    `;
+  } else if (adminTab === 'members') {
+    const q = String(adminUserFilter || '').trim().toLowerCase();
+    const filteredUsers = usersArr.filter(u => !q || String(u.username || '').toLowerCase().includes(q));
+
+    bodyHtml = `
+      <div class="card rounded-2xl p-4 space-y-3 border-amber-500/25">
+        <h3 class="font-bold text-base text-amber-300">ปรับยศตัวแทน (ตัวแทนปกติ / ตัวแทน VIP)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="tierTargetUser" value="${esc(adminUserFilter)}" oninput="adminUserFilter = String(this.value || '').toLowerCase().trim()" placeholder="ระบุชื่อผู้ใช้" autocapitalize="none"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
+          <select id="tierTargetSelect" onchange="adminSelectedTier = this.value" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-amber-500">
+            <option value="normal" ${adminSelectedTier !== 'vip' ? 'selected' : ''}>ตัวแทนปกติ</option>
+            <option value="vip" ${adminSelectedTier === 'vip' ? 'selected' : ''}>ตัวแทน VIP</option>
+          </select>
+        </div>
+        <button id="saveTierBtn" type="button" onclick="submitAdminTier()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+          บันทึกยศตัวแทน
+        </button>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-base">ปรับยอดเงินคงเหลือของผู้ใช้ (ไม่ปัดเศษ)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="admUser" value="${esc(adminUserFilter)}" placeholder="ระบุชื่อผู้ใช้ (เช่น member01)" autocapitalize="none"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          <select id="admMode" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+            <option value="adjust">เพิ่มหรือลดยอดเงิน (+/-)</option>
+            <option value="set">กำหนดยอดเงินคงเหลือใหม่ (บาท)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="admAmount" type="number" step="any" placeholder="จำนวนเงิน (เช่น 100 หรือ 19.5)"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          <input id="admNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        </div>
+        <button id="admBalBtn" type="button" onclick="submitAdminBalance()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">
+          บันทึกการปรับยอดเงิน
+        </button>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-3">
+        <h3 class="font-bold text-base">อนุมัติปลดล็อกยอดเติมขั้นต่ำ & ล้าง Token รายบุคคล</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="verUser" value="${esc(adminUserFilter)}" placeholder="ระบุชื่อผู้ใช้เป้าหมาย" autocapitalize="none"
+            class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+          <select id="verAction" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+            <option value="unlock">ปลดล็อกสิทธิ์การใช้งาน (verified)</option>
+            <option value="lock">ตั้งสถานะรอการยืนยัน (pending)</option>
+          </select>
+        </div>
+        <input id="verNote" placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ)"
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button id="verSubmitBtn" type="button" onclick="submitAdminVerifyUnlock()" class="bg-emerald-600 active:scale-[0.98] py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+            บันทึกสถานะบัญชี
+          </button>
+          <button id="clrTokenBtn" type="button" onclick="submitAdminClearTokensFromMember()" class="bg-[#231d32] border border-rose-500/35 text-rose-300 active:scale-[0.98] py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+            ล้าง API Key ของผู้ใช้นี้
+          </button>
+        </div>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-base">รายชื่อสมาชิกทั้งหมด</h3>
+          <span id="admMemberCountLabel" class="text-xs text-slate-400">${filteredUsers.length} บัญชี</span>
+        </div>
+        <input id="admMemberSearch" value="${esc(adminUserFilter)}" oninput="filterAdminMemberList(this.value)" placeholder="ค้นหาชื่อสมาชิก..."
+          class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500">
+        <div id="admMemberRowsBox" class="divide-y divide-[#242032] max-h-72 overflow-y-auto">
+          ${filteredUsers.map(u => `
+            <div class="py-2.5 text-xs flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <b class="text-slate-100">${esc(u.username)}</b>
+                <span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span>
+                <span class="ml-1 px-2 py-0.5 rounded-full text-[10px] border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${u.verified ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span>
+                ${u.apiKeyCount ? `<span class="ml-1.5 text-slate-400">API ${esc(u.apiKeyCount)} คีย์</span>` : ''}
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-bold text-rose-300">฿${fmtMoney(u.balance || 0)}</span>
+                <button type="button" onclick="quickSelectMember('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
+              </div>
+            </div>
+          `).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>'}
+        </div>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="card rounded-2xl p-4 space-y-3 border-amber-500/35">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-base text-amber-300">ตั้งค่า Slip2Go API & บัญชีรับโอนธนาคาร</h3>
+          <span class="text-[11px] px-2.5 py-0.5 rounded-full border ${cfg.slipEnabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border-rose-500/30'}">
+            ${cfg.slipEnabled ? 'พร้อมตรวจสลิป Slip2Go' : 'ยังไม่ได้ใส่ Secret Key'}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">Slip2Go Base URL</label>
+            <input id="cfgSlipUrl" value="${esc(cfg.slip2goApiUrl || 'https://connect.slip2go.com')}"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">
+              Slip2Go Secret Key ${cfg.hasSlip2goSecret ? '<span class="text-emerald-400">(ตั้งค่าไว้แล้ว · เว้นว่างเพื่อคงค่าเดิม)</span>' : ''}
+            </label>
+            <input id="cfgSlipSecret" type="password" value="" placeholder="${cfg.hasSlip2goSecret ? '•••••••• (เว้นว่างหากไม่เปลี่ยน)' : 'ใส่ Secret Key ของ Slip2Go'}"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ธนาคาร</label>
+            <input id="cfgBankName" value="${esc(cfg.bankName || '')}" placeholder="เช่น ธ.เกียรตินาคินภัทร"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">เลขที่บัญชีธนาคาร</label>
+            <input id="cfgBankAccount" value="${esc(cfg.bankAccount || '')}" placeholder="เช่น 2810783018"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ชื่อบัญชีผู้รับ</label>
+            <input id="cfgAccountName" value="${esc(cfg.accountName || '')}" placeholder="ชื่อบัญชีผู้รับเงิน"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">ยอดเติมขั้นต่ำ (บาท)</label>
+            <input id="cfgMinTopup" type="number" step="any" min="0" max="100000" value="${esc(cfg.minTopup ?? 1)}"
+              class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">ข้อความประกาศด้านบนหน้าเว็บ (เว้นว่างเพื่อซ่อน)</label>
+          <input id="cfgAnnouncement" value="${esc(cfg.announcement || '')}" placeholder="เช่น ระบบแผงตัวแทนจำหน่าย ติดต่อแอดมินเพื่อเปิดแผง"
+            class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1">ข้อความคำแนะนำหน้าเติมเงิน</label>
+          <input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" placeholder="กรุณาโอนเงินเข้าบัญชีที่ระบุไว้เท่านั้น และอัปโหลดสลิปที่มี QR Code ชัดเจน ระบบจะตรวจสอบและเติมเงินให้อัตโนมัติ"
+            class="w-full bg-[#1b1824] border border-[#2b263c] focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">
+        </div>
+        ${cfg.updatedAt ? `<p class="text-[11px] text-slate-500">อัปเดตล่าสุด: ${new Date(cfg.updatedAt).toLocaleString('th-TH')} โดย ${esc(cfg.updatedBy || 'admin')}</p>` : ''}
+        <button id="saveCfgBtn" type="button" onclick="submitAdminSettings()" class="w-full bg-amber-600 active:scale-[0.98] text-white py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+          บันทึกการตั้งค่า Slip2Go & บัญชีรับโอน
+        </button>
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2">
+        <h3 class="font-bold text-sm">ประวัติการปรับยอดเงินล่าสุด</h3>
+        ${(logRes.logs || []).map(l => `
+          <div class="py-2 border-b border-[#242032] last:border-b-0 text-xs flex justify-between items-center gap-2">
+            <div>
+              <b>${esc(l.u)}</b>
+              <span class="text-slate-400">(${esc(l.mode === 'set' ? 'กำหนดยอด' : 'ปรับยอด')})</span>
+              ${l.note ? `<span class="text-slate-400">· ${esc(l.note)}</span>` : ''}
+              <div class="text-[11px] text-slate-500">${new Date(l.at).toLocaleString('th-TH')} โดย ${esc(l.by || 'admin')}</div>
+            </div>
+            <div class="text-right">
+              <div class="font-semibold ${Number(l.delta) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${Number(l.delta) >= 0 ? '+' : ''}฿${fmtMoney(l.delta || 0)}</div>
+              <div class="text-[11px] text-slate-400">คงเหลือ ฿${fmtMoney(l.balance || 0)}</div>
+            </div>
+          </div>
+        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปรับยอดเงิน</p>'}
+      </div>
+
+      <div class="card rounded-2xl p-4 space-y-2">
+        <h3 class="font-bold text-sm">ประวัติการปลดล็อก / ล็อกบัญชี</h3>
+        ${(verifyRes.logs || []).map(l => `
+          <div class="py-2 border-b border-[#242032] last:border-b-0 text-xs flex justify-between items-center gap-2">
+            <div>
+              <b>${esc(l.u)}</b>
+              <span class="${l.state === 'verified' ? 'text-emerald-400' : 'text-amber-300'}">(${esc(l.state === 'verified' ? 'ปลดล็อกแล้ว' : 'ตั้งเป็นรอยืนยัน')})</span>
+              ${l.note ? `<span class="text-slate-400">· ${esc(l.note)}</span>` : ''}
+              <div class="text-[11px] text-slate-500">${new Date(l.at).toLocaleString('th-TH')} โดย ${esc(l.by || 'admin')}</div>
+            </div>
+            <span class="text-slate-300 font-semibold">฿${fmtMoney(l.balance || 0)}</span>
+          </div>
+        `).join('') || '<p class="text-xs text-slate-400">ยังไม่มีประวัติการปลดล็อกบัญชี</p>'}
+      </div>
+    `;
+  }
+
+  $('v-admin').innerHTML = headerNavHtml + bodyHtml;
+  if (adminTab === 'products') previewMarginCalc();
+}
+
+async function refreshAdminProducts() {
+  products = [];
+  await loadAdmin();
+  flash('รีเฟรชรายการสินค้าและสต็อกจากซัพพลายเออร์แล้ว');
+}
+
+async function submitAdminMargins() {
+  const resellerMarginType = $('admResellerMarginType').value;
+  const resellerMargin = exactNum($('admResellerMargin').value);
+  const vipMarginType = $('admVipMarginType').value;
+  const vipMargin = exactNum($('admVipMargin').value);
+
+  $('saveMarginBtn').disabled = true;
+  const d = await api('admin/settings', {
+    resellerMarginType,
+    resellerMargin,
+    vipMarginType,
+    vipMargin
+  });
+  $('saveMarginBtn').disabled = false;
+  if (!d.success) return flash(d.message || 'บันทึกค่าบวกกำไรไม่สำเร็จ');
+  products = [];
+  await loadAdmin();
+  flash('บันทึกค่าบวกกำไรเรียบร้อยแล้ว');
+}
+
+async function toggleAdminProduct(prodId) {
+  const cfgRes = await api('admin/settings');
+  const currentDisabled = Array.isArray(cfgRes.settings?.disabledProductIds)
+    ? cfgRes.settings.disabledProductIds.map(String)
+    : [];
+  const set = new Set(currentDisabled);
+  const key = String(prodId);
+  if (set.has(key)) set.delete(key);
+  else set.add(key);
+
+  const d = await api('admin/settings', { disabledProductIds: [...set] });
+  if (!d.success) return flash(d.message || 'อัปเดตสถานะสินค้าไม่สำเร็จ');
+  products = [];
+  await loadAdmin();
+  flash(set.has(key) ? 'ปิดใช้งานสินค้านี้แล้ว' : 'เปิดใช้งานสินค้านี้แล้ว');
+}
+
+async function submitAdminCreateUser() {
+  const username = String($('newUserName').value || '').trim();
+  const password = String($('newUserPass').value || '');
+  const tier = String($('newUserTier').value || 'normal');
+  const initialBalance = exactNum($('newUserBal').value || 0);
+  const unlocked = $('newUserUnlocked').value === 'true';
+
+  $('createUserBtn').disabled = true;
+  const d = await api('admin/create-user', {
+    username,
+    password,
+    tier,
+    initialBalance,
+    unlocked
+  });
+  $('createUserBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'เปิดยูสไม่สำเร็จ');
+  $('newUserName').value = '';
+  $('newUserPass').value = '';
+  $('newUserBal').value = '0';
+  await loadAdmin();
+  flash(`เปิดยูส "${d.username}" (${tierLabel(d.tier)}) ยอด ฿${fmtMoney(d.balance)} เรียบร้อยแล้ว`);
+}
+
+async function submitAdminTier() {
+  const username = String($('tierTargetUser').value || '').trim();
+  const tier = String($('tierTargetSelect').value || 'normal');
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการปรับยศ');
+
+  $('saveTierBtn').disabled = true;
+  const d = await api('admin/tier', { username, tier });
+  $('saveTierBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'ปรับยศไม่สำเร็จ');
+  adminUserFilter = d.username.toLowerCase();
+  adminSelectedTier = d.tier;
+  await loadAdmin();
+  flash(`ปรับยศของ "${d.username}" เป็น "${tierLabel(d.tier)}" เรียบร้อยแล้ว`);
+}
+
+async function submitAdminSettings() {
+  const slip2goApiUrl = String($('cfgSlipUrl').value || '').trim();
+  const slip2goSecretKey = String($('cfgSlipSecret').value || '').trim();
+  const bankName = String($('cfgBankName').value || '').trim();
+  const bankAccount = String($('cfgBankAccount').value || '').trim();
+  const accountName = String($('cfgAccountName').value || '').trim();
+  const minTopup = exactNum($('cfgMinTopup').value);
+  const announcement = String($('cfgAnnouncement').value || '').trim();
+  const adminNote = String($('cfgAdminNote').value || '').trim();
+
+  $('saveCfgBtn').disabled = true;
+  const d = await api('admin/settings', {
+    slip2goApiUrl,
+    slip2goSecretKey,
+    bankName,
+    bankAccount,
+    accountName,
+    minTopup,
+    announcement,
+    adminNote
+  });
+  $('saveCfgBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'บันทึกการตั้งค่าไม่สำเร็จ');
+  await loadMe();
+  drawTop();
+  await loadAdmin();
+  flash('บันทึกการตั้งค่า Slip2Go & บัญชีรับโอนเรียบร้อยแล้ว');
+}
+
+async function submitAdminBalance() {
+  const username = String($('admUser').value || '').trim();
+  const mode = String($('admMode').value || 'adjust');
+  const amount = exactNum($('admAmount').value);
+  const note = String($('admNote').value || '').trim();
+
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้');
+  if (!Number.isFinite(amount)) return flash('กรุณาระบุจำนวนเงินให้ถูกต้อง');
+
+  $('admBalBtn').disabled = true;
+  const d = await api('admin/balance', { username, mode, amount, note });
+  $('admBalBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'ปรับยอดเงินไม่สำเร็จ');
+  adminUserFilter = d.username.toLowerCase();
+  $('admAmount').value = '';
+  $('admNote').value = '';
+  await loadMe();
+  drawTop();
+  await loadAdmin();
+  flash(`อัปเดตยอดเงินของ "${d.username}" เป็น ฿${fmtMoney(d.balance)} เรียบร้อยแล้ว`);
+}
+
+async function submitAdminVerifyUnlock() {
+  const username = String($('verUser').value || '').trim();
+  const action = String($('verAction').value || 'unlock');
+  const note = String($('verNote').value || '').trim();
+
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้เป้าหมาย');
+
+  $('verSubmitBtn').disabled = true;
+  const d = await api('admin/verify-unlock', { username, action, note });
+  $('verSubmitBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'อัปเดตสถานะบัญชีไม่สำเร็จ');
+  adminUserFilter = d.username.toLowerCase();
+  $('verNote').value = '';
+  await loadMe();
+  drawTop();
+  await loadAdmin();
+  flash(
+    d.unlocked
+      ? `ปลดล็อกบัญชี "${d.username}" ให้ใช้งานหน้าสั่งซื้อได้แล้ว`
+      : `ตั้งสถานะบัญชี "${d.username}" เป็นรอยืนยันยอดเติมขั้นต่ำแล้ว`
+  );
+}
+
+async function submitAdminClearTokensFromMember() {
+  const username = String($('verUser').value || '').trim();
+  if (!username) return flash('กรุณาระบุชื่อผู้ใช้เป้าหมาย');
+  if (!confirm(`ยืนยันล้าง API Key ทั้งหมดของ "${username}"?`)) return;
+
+  $('clrTokenBtn').disabled = true;
+  const d = await api('admin/clear-tokens', { username });
+  $('clrTokenBtn').disabled = false;
+
+  if (!d.success) return flash(d.message || 'ล้าง API Key ไม่สำเร็จ');
+  await loadAdmin();
+  flash(`ล้าง API Key ของ "${d.username}" แล้ว (${d.clearedCount || 0} คีย์)`);
+}
+
+initStoreImages();
+syncSoundUi();
+(async () => {
+  sanitizeUrlTarget();
+  await loadMe();
+  if (!me) {
+    openLoginPage();
+    return;
+  }
+  if (!canAccessShop()) {
+    show('topup');
+    return;
+  }
+  show('home');
+})();
+</script>
 </body>
 </html>
