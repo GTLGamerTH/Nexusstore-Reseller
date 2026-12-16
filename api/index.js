@@ -605,11 +605,11 @@ async function getRawSupplierGrouped(forceRefresh = false) {
 async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal') {
   const cfg = cfgOverride || (await getStoreSettings());
   const grouped = await getRawSupplierGrouped(forceRefresh);
-  const disabledSet = new Set(cfg.disabledProductIds || []);
+  const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
   const tierRule = resolveTierMarginConfig(cfg, tier);
 
   return grouped.map(g => {
-    const isDisabled = disabledSet.has(String(g.id));
+    const isDisabled = disabledSet.has(String(g.id).trim());
     const pkgList = g.rawPackages.map(pk => {
       const cost = exactNum(pk.costPrice || 0);
       const normalPrice = calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
@@ -880,8 +880,13 @@ async function markVerifiedIfQualified(u, amount, minTopup) {
 function extractSlip2GoAmount(dataObj) {
   if (!dataObj || typeof dataObj !== 'object') return 0;
   const d = dataObj.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
-  const raw = d.amount ?? d.transferAmount ?? 0;
-  return exactNum(raw);
+  const candidates = [d.amount, d.transferAmount, dataObj.amount, dataObj.transferAmount];
+  for (const c of candidates) {
+    if (c === undefined || c === null || c === '') continue;
+    const num = Number(String(c).replace(/,/g, '').trim());
+    if (Number.isFinite(num) && num > 0) return exactNum(num);
+  }
+  return 0;
 }
 
 function extractSlip2GoRefId(dataObj) {
@@ -914,6 +919,7 @@ function matchReceiverConfig(dataObj, cfg) {
     recv?.account?.value ||
     recv?.accountNumber ||
     recv?.proxy?.value ||
+    recv?.bank?.account ||
     d?.receiverAccount ||
     ''
   ).replace(/[^\d]/g, '');
@@ -921,6 +927,7 @@ function matchReceiverConfig(dataObj, cfg) {
   const recvName = String(
     recv?.account?.name?.th ||
     recv?.account?.name?.en ||
+    (typeof recv?.account?.name === 'string' ? recv.account.name : '') ||
     recv?.name ||
     d?.receiverName ||
     ''
@@ -930,10 +937,11 @@ function matchReceiverConfig(dataObj, cfg) {
     if (!recvAccRaw) {
       return { ok: false, reason: 'ไม่พบข้อมูลเลขที่บัญชีผู้รับบนสลิป ไม่สามารถยืนยันบัญชีปลายทางได้' };
     }
+    const tailLen = Math.min(4, expectedAcc.length, recvAccRaw.length);
     const tailMatch =
-      recvAccRaw.endsWith(expectedAcc.slice(-4)) ||
-      expectedAcc.endsWith(recvAccRaw.slice(-4)) ||
-      recvAccRaw === expectedAcc;
+      (tailLen > 0 && recvAccRaw.slice(-tailLen) === expectedAcc.slice(-tailLen)) ||
+      recvAccRaw.includes(expectedAcc) ||
+      expectedAcc.includes(recvAccRaw);
     if (!tailMatch) {
       return { ok: false, reason: 'เลขที่บัญชีผู้รับบนสลิปไม่ตรงกับบัญชีของระบบ' };
     }
@@ -943,7 +951,14 @@ function matchReceiverConfig(dataObj, cfg) {
     if (!recvName) {
       return { ok: false, reason: 'ไม่พบข้อมูลชื่อบัญชีผู้รับบนสลิป ไม่สามารถยืนยันชื่อบัญชีปลายทางได้' };
     }
-    if (!recvName.includes(expectedName) && !expectedName.includes(recvName)) {
+    const compactRecv = recvName.replace(/\s+/g, '');
+    const compactExp = expectedName.replace(/\s+/g, '');
+    if (
+      !recvName.includes(expectedName) &&
+      !expectedName.includes(recvName) &&
+      !compactRecv.includes(compactExp) &&
+      !compactExp.includes(compactRecv)
+    ) {
       return { ok: false, reason: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
     }
   }
@@ -1002,10 +1017,9 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     let payload = {};
 
     if (rawImage) {
-      const cleanBase64 = rawImage.includes(',') ? rawImage.split(',')[1] : rawImage;
-      // Item 1: Keep raw base64 payload within Vercel's 4.5MB body budget (~3.4MB raw image)
-      if (!cleanBase64 || cleanBase64.length > 4_400_000) {
-        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 4.5MB)' });
+      const cleanBase64 = (rawImage.includes(',') ? rawImage.split(',')[1] : rawImage).replace(/\s+/g, '');
+      if (!cleanBase64 || cleanBase64.length > 5_500_000) {
+        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 4MB)' });
       }
       endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
       payload = {
@@ -1045,14 +1059,17 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       }
 
       const codeStr = String(slipRespData.code ?? slipRespData.status ?? '').toUpperCase();
+      const statusLower = String(slipRespData.status || '').toLowerCase();
       const hasExplicitFailure =
         slipRespData.success === false ||
-        ['error', 'failed', 'fail', 'invalid', 'duplicate', 'rejected'].includes(String(slipRespData.status || '').toLowerCase());
+        ['error', 'failed', 'fail', 'invalid', 'duplicate', 'rejected'].includes(statusLower);
       const hasSuccessCode =
         slipRespData.success === true ||
         codeStr === '200000' ||
+        codeStr === '200001' ||
         codeStr === 'SUCCESS' ||
-        codeStr === 'OK';
+        codeStr === 'OK' ||
+        Boolean(slipRespData.data && typeof slipRespData.data === 'object' && (slipRespData.data.amount !== undefined || slipRespData.data.transRef || slipRespData.data.refId));
 
       if (resp.status < 200 || resp.status >= 300 || hasExplicitFailure || !hasSuccessCode) {
         const msg = slipRespData.message || slipRespData.msg || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง';
@@ -1789,9 +1806,9 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
   const grouped = await getRawSupplierGrouped(forceRefresh);
-  const disabledSet = new Set(cfg.disabledProductIds || []);
+  const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
   const items = grouped.map(g => {
-    const isDisabled = disabledSet.has(String(g.id));
+    const isDisabled = disabledSet.has(String(g.id).trim());
     const pkgs = g.rawPackages.map(pk => {
       const cost = exactNum(pk.costPrice || 0);
       return {
