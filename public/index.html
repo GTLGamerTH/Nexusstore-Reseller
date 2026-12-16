@@ -1166,47 +1166,18 @@ function copyCurrentReceiveAccount() {
 
 function readSlipFile(file) {
   if (!file) return;
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-  if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
-    return flash('กรุณาอัปโหลดไฟล์รูปสลิปประเภท JPG, PNG หรือ WEBP เท่านั้น');
-  }
   if (file.size > 3 * 1024 * 1024) {
     return flash('ขนาดไฟล์รูปสลิปต้องไม่เกิน 3MB');
   }
   const reader = new FileReader();
   reader.onload = () => {
-    const rawDataUrl = String(reader.result || '');
-    const img = new Image();
-    img.onload = () => {
-      const maxDim = 1600;
-      let w = img.naturalWidth || img.width;
-      let h = img.naturalHeight || img.height;
-      if (w > maxDim || h > maxDim) {
-        if (w >= h) {
-          h = Math.round((h * maxDim) / w);
-          w = maxDim;
-        } else {
-          w = Math.round((w * maxDim) / h);
-          h = maxDim;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        slipImageBase64 = canvas.toDataURL('image/jpeg', 0.88);
-      } else {
-        slipImageBase64 = rawDataUrl;
-      }
-      $('slipPreviewImg').src = slipImageBase64;
-      $('slipEmptyState').classList.add('hidden');
-      $('slipPreviewWrap').classList.remove('hidden');
-    };
-    img.onerror = () => {
-      flash('ไม่สามารถอ่านไฟล์รูปสลิปนี้ได้ กรุณาเลือกรูปใหม่อีกครั้ง');
-    };
-    img.src = rawDataUrl;
+    slipImageBase64 = String(reader.result || '').trim();
+    if (!slipImageBase64) return flash('อ่านไฟล์รูปสลิปไม่สำเร็จ');
+    $('slipPreviewImg').src = slipImageBase64;
+    $('slipEmptyState').classList.add('hidden');
+    $('slipPreviewWrap').classList.remove('hidden');
   };
+  reader.onerror = () => flash('ไม่สามารถอ่านไฟล์รูปสลิปนี้ได้');
   reader.readAsDataURL(file);
 }
 
@@ -1954,26 +1925,15 @@ async function executeConfirmedOrder() {
 }
 
 async function loadTopup() {
-  if (me?.payInfo) {
-    $('payInfo').textContent = me.payInfo;
-  } else {
-    $('payInfo').textContent = 'กรุณาโอนเงินเข้าบัญชีที่ระบุไว้เท่านั้น และอัปโหลดสลิปที่มี QR Code ชัดเจน ระบบจะตรวจสอบและเติมเงินให้อัตโนมัติ';
-  }
-
+  $('payInfo').textContent = me?.payInfo || 'โอนเงินตามบัญชีที่กำหนด แล้วอัปโหลดสลิปเพื่อเติมเงินอัตโนมัติ';
   $('dispBankName').textContent = me?.bankName || '-';
   $('dispAccountName').textContent = me?.accountName || '-';
   $('dispBankAccount').textContent = me?.bankAccount || '-';
-
   selectTopupMethod(topupMethod);
 
   const d = await api('topups');
   const list = Array.isArray(d.topups) ? d.topups : [];
   $('topupHistoryCount').textContent = `${list.length} รายการ`;
-
-  if (me && !canAccessShop() && list.some(t => t.status === 'approved' && exactNum(t.amount) >= minTopupAmount())) {
-    await loadMe();
-    drawTop();
-  }
 
   if (!list.length) {
     $('topupList').innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีประวัติการเติมเงิน</p>';
@@ -1981,20 +1941,17 @@ async function loadTopup() {
   }
 
   $('topupList').innerHTML = list.map(t => {
-    const amt = exactNum(t.amount || 0);
-    const dt = formatThaiDateTime(t.at);
     const isAngpao = String(t.ref || '').startsWith('angpao:');
-    const title = isAngpao ? 'ซองอั่งเปา TrueMoney' : 'โอนเงิน / ตรวจสลิป';
     return `
       <div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3">
         <div class="min-w-0 space-y-1">
           <div class="flex items-center gap-2">
-            <span class="font-bold text-sm text-white">${esc(title)}</span>
+            <span class="font-bold text-sm text-white">${esc(isAngpao ? 'ซองอั่งเปา TrueMoney' : 'โอนเงิน / ตรวจสลิป')}</span>
             ${statusBadge(t.status)}
           </div>
-          <p class="text-xs text-slate-400">${esc(dt)} · ${esc(t.ref || '-')}</p>
+          <p class="text-xs text-slate-400">${esc(formatThaiDateTime(t.at))} · ${esc(t.ref || '-')}</p>
         </div>
-        <span class="text-base font-bold text-emerald-400 shrink-0">+฿${fmtMoney(amt)}</span>
+        <span class="text-base font-bold text-emerald-400 shrink-0">+฿${fmtMoney(t.amount || 0)}</span>
       </div>
     `;
   }).join('');
@@ -2011,11 +1968,8 @@ async function submitTopupAction() {
 
 async function redeemAngpaoTopup() {
   const voucherUrl = String($('angpaoInput')?.value || '').trim();
-  if (!voucherUrl) {
-    return flash('กรุณากรอกลิงก์หรือรหัสซองอั่งเปา TrueMoney ก่อนกดรับซอง');
-  }
+  if (!voucherUrl) return flash('กรุณากรอกลิงก์หรือรหัสซองอั่งเปา');
   $('topupSubmitBtn').disabled = true;
-  flash('กำลังตรวจสอบและรับซองอั่งเปา TrueMoney...');
   const d = await api('topup/angpao', { voucherUrl });
   $('topupSubmitBtn').disabled = false;
 
@@ -2028,19 +1982,14 @@ async function redeemAngpaoTopup() {
     showTopupSuccessModal(d, wasLocked && canAccessShop(), `รับซองอั่งเปาสำเร็จ · รหัส ${d.refId || '-'}`);
   } else {
     playOrderFailSound();
-    flash(d.message || 'รับซองอั่งเปาไม่สำเร็จ กรุณาตรวจสอบลิงก์และลองใหม่อีกครั้ง');
+    flash(d.message || 'รับซองอั่งเปาไม่สำเร็จ');
   }
 }
 
 async function verifySlipTopup() {
-  if (!slipImageBase64) {
-    return flash('กรุณาอัปโหลดรูปภาพสลิปโอนเงินที่มี QR Code ก่อนกดยืนยันการเติมเงิน');
-  }
+  if (!slipImageBase64) return flash('กรุณาเลือกรูปสลิปก่อนกดยืนยันการเติมเงิน');
   $('topupSubmitBtn').disabled = true;
-  flash('กำลังตรวจสอบสลิปผ่าน Slip2Go...');
-  const d = await api('topup/slip', {
-    imageBase64: slipImageBase64
-  });
+  const d = await api('topup/slip', { imageBase64: slipImageBase64 });
   $('topupSubmitBtn').disabled = false;
 
   if (d.success) {
@@ -2049,128 +1998,11 @@ async function verifySlipTopup() {
     const wasLocked = !canAccessShop();
     await loadMe();
     drawTop();
-    showTopupSuccessModal(d, wasLocked && canAccessShop(), `ตรวจสอบสลิปสำเร็จ · อ้างอิง ${d.refId || '-'}`);
+    showTopupSuccessModal(d, wasLocked && canAccessShop(), `เติมเงินสำเร็จ · อ้างอิง ${d.refId || '-'}`);
   } else {
     playOrderFailSound();
-    flash(d.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    flash(d.message || 'ตรวจสอบสลิปไม่สำเร็จ');
   }
-}
-
-async function loadApiPage() {
-  $('apiBaseUrlText').textContent = window.location.origin + '/api/v1';
-  $('apiTierBadge').textContent = tierLabel(me?.tier);
-  $('apiTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me?.tier)}`;
-
-  const keyRes = await api('my-api-key');
-  resellerKeyItems = Array.isArray(keyRes.items)
-    ? keyRes.items
-    : (Array.isArray(keyRes.keys) ? keyRes.keys.map(k => ({ key: k, name: 'คีย์ API', allowedIps: [], createdAt: Date.now(), lastUsedAt: null })) : []);
-  maxApiKeys = Number(keyRes.maxKeys) || 5;
-  clientIpText = keyRes.clientIp ? ` (IP ของคุณตอนนี้: ${keyRes.clientIp})` : '';
-  $('apiCurrentIpHint').textContent = clientIpText;
-  renderResellerKeys();
-}
-
-function renderResellerKeys() {
-  $('apiKeyQuotaBadge').textContent = `${resellerKeyItems.length}/${maxApiKeys} คีย์`;
-  $('genApiKeyBtn').disabled = resellerKeyItems.length >= maxApiKeys;
-
-  const box = $('resellerKeyList');
-  if (!resellerKeyItems.length) {
-    box.innerHTML = `
-      <div class="card rounded-2xl p-5 text-center space-y-1">
-        <p class="text-sm text-slate-300 font-medium">ยังไม่มีคีย์ API</p>
-        <p class="text-xs text-slate-500">สร้างคีย์ด้านบนเพื่อเชื่อมต่อระบบของคุณได้สูงสุด ${maxApiKeys} คีย์</p>
-      </div>
-    `;
-    return;
-  }
-
-  box.innerHTML = resellerKeyItems.map((item, idx) => {
-    const ipLabel = Array.isArray(item.allowedIps) && item.allowedIps.length
-      ? item.allowedIps.join(', ')
-      : 'ทุก IP';
-    const lastUsedLabel = item.lastUsedAt ? formatThaiDateTime(item.lastUsedAt) : '-';
-    return `
-      <div class="card rounded-2xl p-4 space-y-2">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0 space-y-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="font-bold text-sm text-white">${esc(item.name || 'คีย์ API')}</span>
-              <span class="text-xs font-mono text-rose-300 bg-[#1c1826] border border-[#2d273e] px-2 py-0.5 rounded-lg">${esc(maskApiKey(item.key))}</span>
-              <button type="button" data-copy-api-idx="${idx}" class="api-full-copy text-[11px] px-2 py-0.5 rounded-lg bg-[#231e30] text-rose-300 font-medium active:scale-95">
-                คัดลอกคีย์
-              </button>
-            </div>
-            <p class="text-xs text-slate-400">
-              สร้าง ${esc(formatThaiDateTime(item.createdAt))} · ใช้ล่าสุด ${esc(lastUsedLabel)}
-            </p>
-            <p class="text-xs text-slate-400">
-              IP: <span class="text-slate-200">${esc(ipLabel)}</span>
-            </p>
-          </div>
-          <button type="button" data-del-api-idx="${idx}" title="ลบคีย์"
-            class="api-key-del-btn w-9 h-9 rounded-xl bg-[#1b1726] hover:bg-rose-950/60 border border-[#2d273e] text-slate-300 hover:text-rose-300 flex items-center justify-center shrink-0 active:scale-95">
-            <svg class="ic w-4 h-4"><use href="#i-trash"/></svg>
-          </button>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  box.querySelectorAll('.api-full-copy').forEach(btn => {
-    const idx = Number(btn.dataset.copyApiIdx);
-    btn.addEventListener('click', () => copyKeyText(resellerKeyItems[idx]?.key || ''));
-  });
-
-  box.querySelectorAll('.api-key-del-btn').forEach(btn => {
-    const idx = Number(btn.dataset.delApiIdx);
-    btn.addEventListener('click', () => deleteResellerApiKey(resellerKeyItems[idx]?.key || ''));
-  });
-}
-
-async function createResellerApiKey() {
-  const password = String($('apiKeyPassInput')?.value || '');
-  const name = String($('apiKeyNameInput')?.value || '').trim();
-  const allowedIps = String($('apiKeyIpsInput')?.value || '').trim();
-
-  if (!password) {
-    return flash('กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันตัวตนก่อนสร้างคีย์');
-  }
-
-  $('genApiKeyBtn').disabled = true;
-  const d = await api('my-api-key', { password, name, allowedIps });
-  $('genApiKeyBtn').disabled = false;
-
-  if (!d.success) return flash(d.message || 'สร้างคีย์ API ไม่สำเร็จ');
-  $('apiKeyPassInput').value = '';
-  $('apiKeyNameInput').value = '';
-  $('apiKeyIpsInput').value = '';
-  if (d.apiKey) copyKeyText(d.apiKey);
-  flash('สร้างคีย์ API เรียบร้อยแล้ว (คัดลอกคีย์ไว้ให้แล้ว)');
-  await loadApiPage();
-}
-
-async function deleteResellerApiKey(targetKey) {
-  if (!targetKey) return;
-  if (!confirm('ยืนยันลบ API Key นี้? ระบบที่เชื่อมคีย์นี้อยู่จะใช้งานไม่ได้ทันที')) return;
-  const d = await api('my-api-key', { apiKey: targetKey }, 'DELETE');
-  if (!d.success) return flash(d.message || 'ลบ API Key ไม่สำเร็จ');
-  flash(d.message || 'ลบ API Key เรียบร้อยแล้ว');
-  await loadApiPage();
-}
-
-function setOrderFilter(f) {
-  orderSourceFilter = f;
-  ['all', 'WEB', 'API'].forEach(mode => {
-    const el = $(mode === 'all' ? 'ordFilterAll' : mode === 'WEB' ? 'ordFilterWeb' : 'ordFilterApi');
-    if (!el) return;
-    const isAct = orderSourceFilter === mode;
-    el.className = isAct
-      ? 'px-3 py-1.5 rounded-full border pill-active font-semibold'
-      : 'px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]';
-  });
-  renderOrdersList();
 }
 
 async function loadOrders() {
