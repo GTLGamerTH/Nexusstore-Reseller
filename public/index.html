@@ -1197,6 +1197,10 @@ $('changePwBtn').disabled = false;
 $('changePwErr').textContent = d.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ';
 return;
 }
+if (d.token) {
+token = d.token;
+localStorage.setItem('t', token);
+}
 closeChangePwModal();
 flash('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
 }
@@ -1747,6 +1751,25 @@ playOrderFailSound();
 flash(d.message || 'ตรวจสอบสลิปไม่สำเร็จ');
 }
 }
+​function setOrderFilter(f) {
+orderSourceFilter = f || 'all';
+const map = {
+all: 'ordFilterAll',
+WEB: 'ordFilterWeb',
+API: 'ordFilterApi'
+};
+Object.entries(map).forEach(([k, id]) => {
+const el = $(id);
+if (!el) return;
+const isAct = k === orderSourceFilter;
+el.classList.toggle('pill-active', isAct);
+el.classList.toggle('font-semibold', isAct);
+el.classList.toggle('bg-[#13121a]', !isAct);
+el.classList.toggle('text-slate-300', !isAct);
+el.classList.toggle('border-[#262334]', !isAct);
+});
+renderOrdersList();
+}
 ​async function loadOrders() {
 const ordRes = await api('orders');
 userOrders = Array.isArray(ordRes.orders) ? ordRes.orders : [];
@@ -2215,68 +2238,38 @@ $('createUserBtn').disabled = false;
 $('newUserName').value = '';
 $('newUserPass').value = '';
 $('newUserBal').value = '0';
+adminUserFilter = d.username;
+adminSelectedTier = d.tier || 'normal';
 await loadAdmin();
-flash(เปิดยูส "${d.username}" (${tierLabel(d.tier)}) ยอด ฿${fmtMoney(d.balance)} เรียบร้อยแล้ว);
+flash(เปิดยูส "${d.username}" (${tierLabel(d.tier)}) ยอดเงิน ฿${fmtMoney(d.balance)} เรียบร้อยแล้ว);
 }
 ​async function submitAdminTier() {
-const username = String(('tierTargetUser').value || '').trim();
+const username = String(('tierTargetUser').value || '').trim().toLowerCase();
 const tier = String(('tierTargetSelect').value || 'normal');
 if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการปรับยศ');
 ​$('saveTierBtn').disabled = true;
 const d = await api('admin/tier', { username, tier });
 $('saveTierBtn').disabled = false;
-if (!d.success) return flash(d.message || 'ปรับยศไม่สำเร็จ');
-​adminSelectedTier = d.tier;
+​if (!d.success) return flash(d.message || 'ปรับยศตัวแทนไม่สำเร็จ');
+adminUserFilter = d.username;
+adminSelectedTier = d.tier;
 await loadMe();
 drawTop();
 await loadAdmin();
-flash(ปรับยศ "${d.username}" เป็น "${tierLabel(d.tier)}" เรียบร้อยแล้ว);
-}
-​async function submitAdminBalance() {
-const username = $('admUser').value.trim();
-const mode = ('admMode').value;
-const amount = exactNum(('admAmount').value);
-const note = $('admNote').value.trim();
-​if (!username) return flash('กรุณาระบุชื่อผู้ใช้');
-if (!Number.isFinite(amount)) return flash('กรุณาระบุจำนวนเงินให้ถูกต้อง');
-​$('admBalBtn').disabled = true;
-const d = await api('admin/balance', { username, mode, amount, note });
-$('admBalBtn').disabled = false;
-​if (!d.success) return flash(d.message || 'ปรับยอดเงินไม่สำเร็จ');
-$('admAmount').value = '';
-$('admNote').value = '';
-await loadMe();
-drawTop();
-await loadAdmin();
-flash(ปรับยอดเงินให้ "${d.username}" สำเร็จ ยอดคงเหลือปัจจุบัน ฿${fmtMoney(d.balance)});
-}
-​async function submitAdminVerifyUnlock() {
-const username = $('verUser').value.trim();
-const action = $('verAction').value;
-const note = $('verNote').value.trim();
-if (!username) return flash('กรุณาระบุชื่อผู้ใช้เป้าหมาย');
-​$('verSubmitBtn').disabled = true;
-const d = await api('admin/verify-unlock', { username, action, note });
-$('verSubmitBtn').disabled = false;
-if (!d.success) return flash(d.message || 'อัปเดตสถานะบัญชีไม่สำเร็จ');
-​$('verNote').value = '';
-await loadMe();
-drawTop();
-await loadAdmin();
-flash(อัปเดตสถานะบัญชี "${d.username}" เป็น "${d.unlocked ? 'ปลดล็อกแล้ว' : 'รอยืนยัน'}" เรียบร้อยแล้ว);
+flash(อัปเดตยศของ "${d.username}" เป็น ${tierLabel(d.tier)} เรียบร้อยแล้ว);
 }
 ​async function submitAdminClearTokensFromMember() {
-const username = String($('verUser')?.value || '').trim();
-if (!username) return flash('กรุณาระบุชื่อผู้ใช้เป้าหมายก่อนล้าง API Key');
+const username = String($('verUser')?.value || $('admUser')?.value || '').trim().toLowerCase();
+if (!username) return flash('กรุณาระบุชื่อผู้ใช้ที่ต้องการล้าง API Key');
 ​$('clrTokenBtn').disabled = true;
 const d = await api('admin/clear-tokens', { username });
 $('clrTokenBtn').disabled = false;
-if (!d.success) return flash(d.message || 'ล้าง API Key ไม่สำเร็จ');
-​await loadAdmin();
-flash(ล้าง API Key ของ "${d.username}" เรียบร้อยแล้ว (${d.clearedCount} คีย์));
+​if (!d.success) return flash(d.message || 'ล้าง API Key ไม่สำเร็จ');
+await loadAdmin();
+flash(ล้าง API Key ของ "${d.username}" แล้ว (${d.clearedCount} คีย์));
 }
 ​async function submitAdminSettings() {
-const slip2goApiUrl = String(('cfgSlipUrl')?.value || 'https://connect.slip2go.com').trim();
+const slip2goApiUrl = String(('cfgSlipUrl')?.value || '').trim();
 const slip2goSecretKey = String(('cfgSlipSecret')?.value || '').trim();
 const bankName = String(('cfgBankName')?.value || '').trim();
 const bankAccount = String(('cfgBankAccount')?.value || '').trim();
@@ -2294,139 +2287,149 @@ minTopup,
 announcement,
 adminNote
 };
-if (slip2goSecretKey) {
-payload.slip2goSecretKey = slip2goSecretKey;
-}
-const d = await api('admin/settings', payload);
+if (slip2goSecretKey) payload.slip2goSecretKey = slip2goSecretKey;
+​const d = await api('admin/settings', payload);
 $('saveCfgBtn').disabled = false;
-if (!d.success) return flash(d.message || 'บันทึกการตั้งค่าไม่สำเร็จ');
+​if (!d.success) return flash(d.message || 'บันทึกการตั้งค่าไม่สำเร็จ');
 await loadMe();
 drawTop();
 await loadAdmin();
-flash('บันทึกการตั้งค่า Slip2Go & บัญชีรับโอนเรียบร้อยแล้ว');
+flash('บันทึกการตั้งค่า Slip2Go และบัญชีรับโอนเรียบร้อยแล้ว');
 }
-​function syncApiQuotaUi() {
-if ($('apiKeyQuotaBadge')) {
-('apiKeyQuotaBadge').textContent = `${resellerKeyItems.length}/${maxApiKeys} คีย์`;
+​async function submitAdminBalance() {
+const username = String(('admUser').value || '').trim().toLowerCase();
+const mode = $('admMode').value;
+const amount = exactNum($('admAmount').value);
+const note = String(('admNote').value || '').trim();
+if (!username) return flash('กรุณาระบุชื่อผู้ใช้');
+if (!Number.isFinite(amount)) return flash('กรุณาระบุจำนวนเงินที่ถูกต้อง');
+​$('admBalBtn').disabled = true;
+const d = await api('admin/balance', { username, mode, amount, note });
+$('admBalBtn').disabled = false;
+if (!d.success) return flash(d.message || 'ปรับยอดเงินไม่สำเร็จ');
+​$('admAmount').value = '';
+$('admNote').value = '';
+adminUserFilter = d.username;
+await loadMe();
+drawTop();
+await loadAdmin();
+flash(ปรับยอดเงินของ "${d.username}" สำเร็จ ยอดคงเหลือปัจจุบัน: ฿${fmtMoney(d.balance)});
 }
-if (('genApiKeyBtn')) {
-('genApiKeyBtn').disabled = resellerKeyItems.length >= maxApiKeys;
+​async function submitAdminVerifyUnlock() {
+const username = String($('verUser').value || '').trim().toLowerCase();
+const action = ('verAction').value;
+const note = String(('verNote').value || '').trim();
+if (!username) return flash('กรุณาระบุชื่อผู้ใช้เป้าหมาย');
+​$('verSubmitBtn').disabled = true;
+const d = await api('admin/verify-unlock', { username, action, note });
+$('verSubmitBtn').disabled = false;
+if (!d.success) return flash(d.message || 'อัปเดตสถานะบัญชีไม่สำเร็จ');
+​$('verNote').value = '';
+adminUserFilter = d.username;
+await loadMe();
+drawTop();
+await loadAdmin();
+flash(อัปเดตสถานะของ "${d.username}" เป็น ${d.unlocked ? 'ปลดล็อกแล้ว (verified)' : 'รอยืนยัน (pending)'});
 }
-if (('apiCurrentIpHint')) {
-$('apiCurrentIpHint').textContent = clientIpText ?  (IP ของคุณตอนนี้: ${clientIpText}) : '';
-}
-}
-​async function loadApiPage() {
-if (!me) return;
-if ($('apiTierBadge')) {
-$('apiTierBadge').textContent = tierLabel(me.tier);
-('apiTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me.tier)}`;
-}
-if (('apiBaseUrlText')) {
-$('apiBaseUrlText').textContent = window.location.origin + '/api/v1';
-}
-const d = await api('my-api-key');
-if (d.success) {
-resellerKeyItems = Array.isArray(d.items) ? d.items : [];
-maxApiKeys = Number(d.maxKeys) || 5;
-clientIpText = String(d.clientIp || '');
-}
-syncApiQuotaUi();
-renderResellerKeyList();
-}
-​function renderResellerKeyList() {
-const box = $('resellerKeyList');
-if (!box) return;
+​function renderApiPageUi() {
+$('apiTierBadge').textContent = tierLabel(me?.tier);
+$('apiTierBadge').className = text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me?.tier)};
+$('apiKeyQuotaBadge').textContent = ${resellerKeyItems.length}/${maxApiKeys} คีย์;
+$('apiBaseUrlText').textContent = ${window.location.origin}/api/v1;
+$('apiCurrentIpHint').textContent = clientIpText ? (IP ปัจจุบันของคุณ: ${clientIpText}) : '';
+$('genApiKeyBtn').disabled = resellerKeyItems.length >= maxApiKeys;
+​const listEl = $('resellerKeyList');
 if (!resellerKeyItems.length) {
-box.innerHTML = '<div class="card rounded-2xl p-4 text-center text-xs text-slate-400">ยังไม่มีคีย์ API ที่สร้างไว้</div>';
+listEl.innerHTML = '<div class="card rounded-2xl p-4 text-xs text-slate-400 text-center">ยังไม่มีคีย์ API ที่สร้างไว้ กรอกชื่อคีย์และรหัสผ่านด้านบนเพื่อสร้างคีย์ใหม่</div>';
 return;
 }
-​box.innerHTML = resellerKeyItems.map((item, idx) => {
-const hasPlainKey = Boolean(item.key);
-const displayKey = hasPlainKey ? item.key : (item.maskedKey || 'nxs_••••••••');
-const ipsText = Array.isArray(item.allowedIps) && item.allowedIps.length
-? IP: ${item.allowedIps.join(', ')}
-: 'ทุก IP';
-const lastUsedText = item.lastUsedAt ? formatThaiDateTime(item.lastUsedAt) : 'ยังไม่เคยเรียกใช้';
-​return <div class="card rounded-2xl p-4 space-y-2.5"> <div class="flex items-start justify-between gap-2"> <div> <div class="font-bold text-sm text-white">${esc(item.name ||คีย์ API #{idx + 1}`)}</div>
-<div class="text-[11px] text-slate-400 mt-0.5">{esc(ipsText)} · ใช้งานล่าสุด: ${esc(lastUsedText)}</div>
+​listEl.innerHTML = resellerKeyItems.map(item => {
+const rawKey = item.key || '';
+const displayKey = rawKey || item.maskedKey || 'nxs_••••••••';
+const ipList = Array.isArray(item.allowedIps) && item.allowedIps.length ? item.allowedIps.join(', ') : 'ทุก IP';
+const lastUsed = item.lastUsedAt ? formatThaiDateTime(item.lastUsedAt) : 'ยังไม่เคยใช้งาน';
+return `
+<div class="card rounded-2xl p-4 space-y-2.5 text-xs">
+<div class="flex items-start justify-between gap-2">
+<div>
+<div class="font-bold text-sm text-white">${esc(item.name || 'คีย์ API')}</div>
+<div class="text-[11px] text-slate-400 mt-0.5">สร้างเมื่อ ${esc(formatThaiDateTime(item.createdAt))} · ใช้งานล่าสุด ${esc(lastUsed)}</div>
 </div>
 <button type="button" onclick="revokeResellerApiKey('${esc(item.id)}')"
-class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-xs font-semibold active:scale-95">
+class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 font-semibold active:scale-95">
 <svg class="ic w-3.5 h-3.5"><use href="#i-trash"/></svg>
-<span>ลบ</span>
+<span>ยกเลิกคีย์</span>
 </button>
 </div>
-​<div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs">
+​<div class="flex items-center justify-between gap-2 bg-[#181522] border border-[#292439] rounded-xl px-3 py-2">
 <input type="text" readonly value="${esc(displayKey)}" onclick="this.select()"
-class="bg-transparent ${hasPlainKey ? 'text-rose-200' : 'text-slate-300'} font-mono w-full outline-none select-all">
-${hasPlainKey ? <button type="button" data-key-idx="${idx}" class="reseller-copy-btn text-rose-300 shrink-0 font-semibold px-2.5 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button> : ''}
+class="bg-transparent text-rose-200 font-mono w-full outline-none select-all">
+${rawKey
+? <button type="button" onclick="copyKeyText('${esc(rawKey)}')" class="text-rose-300 shrink-0 font-semibold px-2.5 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button>
+: <span class="text-[11px] text-slate-500 shrink-0">ซ่อนเพื่อความปลอดภัย</span>}
 </div>
+​<div class="text-[11px] text-slate-400">IP ที่อนุญาต: <span class="text-slate-200 font-mono">${esc(ipList)}</span></div>
 </div>
 `;
 }).join('');
-​box.querySelectorAll('.reseller-copy-btn').forEach(btn => {
-const idx = Number(btn.dataset.keyIdx);
-btn.addEventListener('click', () => copyKeyText(resellerKeyItems[idx]?.key || ''));
-});
+}
+​async function loadApiPage() {
+const d = await api('my-api-key');
+if (d.success) {
+maxApiKeys = Number(d.maxKeys) || 5;
+clientIpText = String(d.clientIp || '');
+const serverItems = Array.isArray(d.items) ? d.items : [];
+const prevById = new Map(resellerKeyItems.map(x => [x.id, x]));
+resellerKeyItems = serverItems.map(it => ({
+...it,
+key: prevById.get(it.id)?.key || ''
+}));
+}
+renderApiPageUi();
 }
 ​async function createResellerApiKey() {
-if (!me) return;
-if (resellerKeyItems.length >= maxApiKeys) {
-return flash(สร้างครบ ${maxApiKeys} คีย์แล้ว);
-}
-const keyName = String(('apiKeyNameInput')?.value || '').trim();
+const name = String(('apiKeyNameInput')?.value || '').trim();
 const allowedIps = String(('apiKeyIpsInput')?.value || '').trim();
 const password = String($('apiKeyPassInput')?.value || '');
-if (!password) {
-return flash('กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันตัวตน');
-}
-​$('genApiKeyBtn').disabled = true;
-const d = await api('my-api-key', { name: keyName, allowedIps, password });
+​if (!password) return flash('กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันการสร้างคีย์ API');
+$('genApiKeyBtn').disabled = true;
+const d = await api('my-api-key', { name, allowedIps, password });
 $('genApiKeyBtn').disabled = false;
-​if (!d.success) {
-syncApiQuotaUi();
-return flash(d.message || 'สร้าง API Key ไม่สำเร็จ');
+​if (!d.success) return flash(d.message || 'สร้าง API Key ไม่สำเร็จ');
+$('apiKeyNameInput').value = '';
+$('apiKeyIpsInput').value = '';
+$('apiKeyPassInput').value = '';
+​if (d.item) {
+resellerKeyItems.unshift({ ...d.item, key: d.apiKey || '' });
+} else {
+await loadApiPage();
 }
-​if ($('apiKeyNameInput')) ('apiKeyNameInput').value = '';
-if (('apiKeyIpsInput')) ('apiKeyIpsInput').value = '';
-if (('apiKeyPassInput')) $('apiKeyPassInput').value = '';
-​const createdItem = {
-...(d.item || {}),
-id: d.item?.id || String(Date.now()),
-key: d.apiKey
-};
-resellerKeyItems.unshift(createdItem);
-syncApiQuotaUi();
-renderResellerKeyList();
-flash('สร้าง API Key สำเร็จแล้ว กรุณาคัดลอกเก็บไว้ตอนนี้ (ระบบจะไม่แสดงคีย์เต็มซ้ำหลังรีเฟรช)');
+renderApiPageUi();
+flash('สร้าง API Key ใหม่เรียบร้อยแล้ว กรุณาคัดลอกเก็บไว้');
 }
 ​async function revokeResellerApiKey(keyId) {
-if (!me || !keyId) return;
+if (!keyId) return;
 const d = await api('my-api-key', { id: keyId }, 'DELETE');
-if (!d.success) return flash(d.message || 'ลบ API Key ไม่สำเร็จ');
-resellerKeyItems = resellerKeyItems.filter(x => String(x.id) !== String(keyId));
-syncApiQuotaUi();
-renderResellerKeyList();
-flash('ลบ API Key เรียบร้อยแล้ว');
+if (!d.success) return flash(d.message || 'ยกเลิก API Key ไม่สำเร็จ');
+resellerKeyItems = resellerKeyItems.filter(x => x.id !== keyId);
+renderApiPageUi();
+flash('ยกเลิก API Key เรียบร้อยแล้ว');
 }
-​(async function () {
+​(async () => {
 initStoreImages();
 syncSoundUi();
-lockShopDOM();
-sanitizeUrlTarget();
+selectTopupMethod('bank');
+const { wantsShop } = sanitizeUrlTarget();
 await loadMe();
-drawTop();
-​if (!me) {
+if (!me) {
 openLoginPage();
+if (wantsShop) flash('กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า');
 return;
 }
-​if (!canAccessShop()) {
-lockShopDOM();
-applyViewState('topup');
+if (!canAccessShop()) {
+enforceGuard(wantsShop);
 return;
 }
-​unlockShopDOM();
 applyViewState('home');
 })();
 </script>
