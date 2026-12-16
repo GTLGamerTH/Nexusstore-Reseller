@@ -549,7 +549,7 @@
                 <svg class="ic w-5 h-5"><use href="#i-upload"/></svg>
               </div>
               <p class="text-sm font-semibold text-slate-200">คลิกเพื่อเลือกไฟล์ หรือลากรูปลิปมาวางที่นี่</p>
-              <p class="text-xs text-slate-400">รองรับรูปภาพ JPG, PNG, WEBP (สูงสุด 10MB)</p>
+              <p class="text-xs text-slate-400">รองรับรูปภาพ JPG, PNG, WEBP (สูงสุด 3MB)</p>
             </div>
 
             <div id="slipPreviewWrap" class="hidden w-full space-y-2.5" onclick="event.stopPropagation()">
@@ -1166,15 +1166,46 @@ function copyCurrentReceiveAccount() {
 
 function readSlipFile(file) {
   if (!file) return;
-  if (file.size > 10 * 1024 * 1024) {
-    return flash('ขนาดไฟล์รูปสลิปต้องไม่เกิน 10MB');
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+    return flash('กรุณาอัปโหลดไฟล์รูปสลิปประเภท JPG, PNG หรือ WEBP เท่านั้น');
+  }
+  if (file.size > 3 * 1024 * 1024) {
+    return flash('ขนาดไฟล์รูปสลิปต้องไม่เกิน 3MB');
   }
   const reader = new FileReader();
   reader.onload = () => {
-    slipImageBase64 = String(reader.result || '');
-    $('slipPreviewImg').src = slipImageBase64;
-    $('slipEmptyState').classList.add('hidden');
-    $('slipPreviewWrap').classList.remove('hidden');
+    const rawDataUrl = String(reader.result || '');
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1600;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (w > maxDim || h > maxDim) {
+        if (w >= h) {
+          h = Math.round((h * maxDim) / w);
+          w = maxDim;
+        } else {
+          w = Math.round((w * maxDim) / h);
+          h = maxDim;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        slipImageBase64 = canvas.toDataURL('image/jpeg', 0.88);
+      } else {
+        slipImageBase64 = rawDataUrl;
+      }
+      $('slipPreviewImg').src = slipImageBase64;
+      $('slipEmptyState').classList.add('hidden');
+      $('slipPreviewWrap').classList.remove('hidden');
+    };
+    img.onerror = () => {
+      flash('ไม่สามารถอ่านไฟล์รูปสลิปนี้ได้ กรุณาเลือกรูปใหม่อีกครั้ง');
+    };
+    img.src = rawDataUrl;
   };
   reader.readAsDataURL(file);
 }
