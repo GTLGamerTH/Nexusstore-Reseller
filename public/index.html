@@ -2727,20 +2727,26 @@ async function submitAdminMargins() {
 }
 
 async function toggleAdminProduct(prodId) {
+  const key = String(prodId ?? '').trim();
+  if (!key) return flash('ไม่พบรหัสสินค้า');
+
   const cfgRes = await api('admin/settings');
+  if (!cfgRes.success) return flash(cfgRes.message || 'ดึงสถานะสินค้าไม่สำเร็จ');
+
   const currentDisabled = Array.isArray(cfgRes.settings?.disabledProductIds)
-    ? cfgRes.settings.disabledProductIds.map(String)
+    ? cfgRes.settings.disabledProductIds.map(v => String(v).trim()).filter(Boolean)
     : [];
   const set = new Set(currentDisabled);
-  const key = String(prodId);
-  if (set.has(key)) set.delete(key);
-  else set.add(key);
+  const nextDisabled = !set.has(key);
+  if (nextDisabled) set.add(key);
+  else set.delete(key);
 
   const d = await api('admin/settings', { disabledProductIds: [...set] });
   if (!d.success) return flash(d.message || 'อัปเดตสถานะสินค้าไม่สำเร็จ');
+
   products = [];
   await loadAdmin();
-  flash(set.has(key) ? 'ปิดใช้งานสินค้านี้แล้ว' : 'เปิดใช้งานสินค้านี้แล้ว');
+  flash(nextDisabled ? 'ปิดการขายสินค้านี้แล้ว' : 'เปิดการขายสินค้านี้แล้ว');
 }
 
 async function submitAdminCreateUser() {
