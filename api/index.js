@@ -130,53 +130,8 @@ function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
   return Math.max(0, exactNum(cost + val));
 }
 
-async function atomicAddBalance(u, delta) {
-  const clean = cleanUser(u);
-  const d = exactNum(delta);
-  if (!clean || !Number.isFinite(d)) {
-    throw new Error('invalid atomicAddBalance arguments');
-  }
-  if (d === 0) {
-    return exactNum(await db('GET', 'bal:' + clean));
-  }
-  const rawRes = await db('INCRBYFLOAT', 'bal:' + clean, String(d));
-  const normalized = exactNum(rawRes);
-  if (normalized < 0) {
-    await db('SET', 'bal:' + clean, '0');
-    return 0;
-  }
-  if (String(rawRes) !== String(normalized)) {
-    await db('SET', 'bal:' + clean, String(normalized));
-  }
-  return normalized;
-}
-
-async function atomicDeductIfSufficient(u, amount) {
-  const clean = cleanUser(u);
-  const cost = exactNum(amount);
-  if (!clean || !(cost >= 0)) {
-    return { ok: false, balance: exactNum(await db('GET', 'bal:' + clean)) };
-  }
-  if (cost === 0) {
-    const bal = exactNum(await db('GET', 'bal:' + clean));
-    return { ok: true, balance: bal, deducted: 0 };
-  }
-
-  const afterDeductRaw = await db('INCRBYFLOAT', 'bal:' + clean, String(-cost));
-  const afterDeduct = exactNum(afterDeductRaw);
-  if (afterDeduct < 0) {
-    const restoredRaw = await db('INCRBYFLOAT', 'bal:' + clean, String(cost));
-    const restored = exactNum(restoredRaw);
-    if (String(restoredRaw) !== String(restored)) {
-      await db('SET', 'bal:' + clean, String(restored));
-    }
-    return { ok: false, balance: restored };
-  }
-  if (String(afterDeductRaw) !== String(afterDeduct)) {
-    await db('SET', 'bal:' + clean, String(afterDeduct));
-  }
-  return { ok: true, balance: afterDeduct, deducted: cost };
-}
+const { atomicDeductIfSufficient, atomicAddBalance, creditSlip, verifySlip } =
+  require('./money')({ db, axios });
 
 function hashPwAsync(pw, salt) {
   return new Promise((resolve, reject) => {
@@ -276,7 +231,6 @@ async function getUserTier(u) {
   }
 }
 
-const DEFAULT_SLIP2GO_SECRET = 'Xi7ALK+hc60iyUDxqsQ66ZQJvk4X86_rGT79tEKJ3n0=';
 const DEFAULT_BANK_NAME = 'ธนาคารเกียรตินาคินภัทร';
 const DEFAULT_BANK_ACCOUNT = '2810783018';
 const DEFAULT_ACCOUNT_NAME = 'กฤษณะ แก้วกันรัตน์';
@@ -284,7 +238,7 @@ const DEFAULT_PAY_INFO = 'เติมขั้นต่ำ 10 บาทเท�
 
 async function getStoreSettings() {
   const envSlipUrl = (E.SLIP2GO_API_URL || 'https://connect.slip2go.com').trim();
-  const envSlipSecret = (E.SLIP2GO_SECRET_KEY || DEFAULT_SLIP2GO_SECRET).trim();
+  const envSlipSecret = (E.SLIP2GO_SECRET_KEY).trim();
   const envAdminNote = (E.PAY_INFO || DEFAULT_PAY_INFO).trim();
 
   let saved = {};
@@ -294,7 +248,7 @@ async function getStoreSettings() {
   } catch {}
 
   const slip2goApiUrl = String(saved.slip2goApiUrl || envSlipUrl || 'https://connect.slip2go.com').trim().replace(/\/+$/, '');
-  const slip2goSecretKey = String(saved.slip2goSecretKey || envSlipSecret || DEFAULT_SLIP2GO_SECRET).trim();
+  const slip2goSecretKey = String(saved.slip2goSecretKey || envSlipSecret).trim();
   const bankName = String(saved.bankName || DEFAULT_BANK_NAME).trim().slice(0, 100);
   const bankAccount = String(saved.bankAccount || DEFAULT_BANK_ACCOUNT).trim().slice(0, 80);
   const accountName = String(saved.accountName || DEFAULT_ACCOUNT_NAME).trim().slice(0, 120);
@@ -722,7 +676,9 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 
     const keys = [];
     let supplierErr = null;
+    const started = Date.now();
     for (let i = 0; i < qty; i++) {
+      if (Date.now() - started > 12000) break;
       try {
         const orderBody = await callSupplierOrder(p, pkg, 1);
         const foundKeys = extractKeysFromOrderResponse(orderBody);
@@ -987,188 +943,16 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     });
   }
 
-  const rawImage = String(req.body.imageBase64 || '').trim();
-  const rawQrText = String(req.body.qrText || '').trim();
-  if (!rawImage && !rawQrText) {
-    return res.status(400).json({ success: false, message: 'กรุณาเลือกรูปสลิป หรือกรอกข้อมูล QR ของสลิป' });
-  }
-
   const rl = await checkRateLimit('rl:slip:' + u, 8, 60);
-  if (rl.limited) {
-    return res.status(429).json({ success: false, message: 'ตรวจสอบสลิปบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
-  }
-
-  const fingerprint = crypto
-    .createHash('sha256')
-    .update(rawQrText || rawImage.slice(0, 120000))
-    .digest('hex');
-
-  const lockKey = 'sliplock:' + fingerprint;
-  const locked = await db('SET', lockKey, u, 'NX', 'EX', 30);
-  if (!locked) {
-    return res.status(409).json({ success: false, message: 'สลิปนี้กำลังถูกตรวจสอบอยู่ กรุณารอสักครู่' });
-  }
-
-  try {
-    const alreadyUsedHash = await db('GET', 'slip_hash:' + fingerprint);
-    if (alreadyUsedHash) {
-      return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานไปแล้ว' });
-    }
-
-    const baseSlipUrl = String(cfg.slip2goApiUrl || 'https://connect.slip2go.com')
-      .trim()
-      .replace(/\/+$/, '')
-      .replace(/\/api\/verify-slip\/.*$/i, '');
-    let endpoint = `${baseSlipUrl}/api/verify-slip/qr-image/info`;
-    let payload = {};
-
-    if (rawImage) {
-      const cleanBase64 = (rawImage.includes(',') ? rawImage.split(',')[1] : rawImage).replace(/\s+/g, '');
-      if (!cleanBase64 || cleanBase64.length > 5_500_000) {
-        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 4MB)' });
-      }
-      endpoint = `${baseSlipUrl}/api/verify-slip/qr-image/info`;
-      payload = {
-        payload: {
-          imageBase64: cleanBase64,
-          checkCondition: {
-            checkDuplicate: true
-          }
-        }
-      };
-    } else {
-      endpoint = `${baseSlipUrl}/api/verify-slip/qr-code/info`;
-      payload = {
-        payload: {
-          qrCode: rawQrText.slice(0, 1000),
-          checkCondition: {
-            checkDuplicate: true
-          }
-        }
-      };
-    }
-
-    let slipRespData = null;
-    try {
-      const resp = await axios.post(endpoint, payload, {
-        headers: {
-          Authorization: `Bearer ${cfg.slip2goSecretKey}`,
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        timeout: 15000,
-        validateStatus: () => true
-      });
-      slipRespData = resp.data && typeof resp.data === 'object' ? resp.data : null;
-      if (!slipRespData) {
-        return res.status(502).json({ success: false, message: 'การตอบกลับจาก Slip2Go ไม่ถูกต้อง' });
-      }
-
-      const codeStr = String(slipRespData.code ?? slipRespData.status ?? '').toUpperCase();
-      const statusLower = String(slipRespData.status || '').toLowerCase();
-      const hasExplicitFailure =
-        slipRespData.success === false ||
-        ['error', 'failed', 'fail', 'invalid', 'duplicate', 'rejected'].includes(statusLower);
-      const hasSuccessCode =
-        slipRespData.success === true ||
-        codeStr === '200000' ||
-        codeStr === '200001' ||
-        codeStr === 'SUCCESS' ||
-        codeStr === 'OK' ||
-        Boolean(slipRespData.data && typeof slipRespData.data === 'object' && (slipRespData.data.amount !== undefined || slipRespData.data.transRef || slipRespData.data.refId));
-
-      if (resp.status < 200 || resp.status >= 300 || hasExplicitFailure || !hasSuccessCode) {
-        const msg = slipRespData.message || slipRespData.msg || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง';
-        return res.status(400).json({ success: false, message: msg });
-      }
-    } catch (e) {
-      console.error('slip2go api error:', e.message);
-      return res.status(502).json({ success: false, message: 'เชื่อมต่อ Slip2Go API ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
-    }
-
-    const recvCheck = matchReceiverConfig(slipRespData, cfg);
-    if (!recvCheck.ok) {
-      return res.status(400).json({ success: false, message: recvCheck.reason });
-    }
-
-    // Check slip timestamp is within 60 minutes
-    const dSlip = slipRespData?.data && typeof slipRespData.data === 'object' ? slipRespData.data : slipRespData;
-    const rawDateTime = dSlip?.dateTime || dSlip?.transDateTime || dSlip?.transDate || dSlip?.date || null;
-    if (rawDateTime) {
-      let slipMs = Date.parse(String(rawDateTime));
-      if (!Number.isFinite(slipMs) && dSlip?.transDate && dSlip?.transTime) {
-        slipMs = Date.parse(`${dSlip.transDate}T${dSlip.transTime}+07:00`);
-      }
-      if (Number.isFinite(slipMs)) {
-        const diffMinutes = (Date.now() - slipMs) / 60000;
-        if (diffMinutes > 60) {
-          return res.status(400).json({
-            success: false,
-            message: 'สลิปนี้โอนเกิน 60 นาทีแล้ว กรุณาใช้สลิปที่โอนภายใน 60 นาทีเท่านั้น'
-          });
-        }
-      }
-    }
-
-    const amount = extractSlip2GoAmount(slipRespData);
-    if (!(amount > 0 && amount <= 1000000)) {
-      return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องบนสลิป' });
-    }
-    if (amount < minTopup) {
-      return res.status(400).json({
-        success: false,
-        message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่ายอดเติมขั้นต่ำ ${formatMoney(minTopup)} บาท`
-      });
-    }
-
-    const refId = extractSlip2GoRefId(slipRespData);
-    if (!refId) {
-      return res.status(400).json({ success: false, message: 'ไม่พบหมายเลขอ้างอิงธุรกรรมบนสลิป' });
-    }
-
-    const claimedRef = await db(
-      'SET',
-      'slip_ref:' + refId,
-      JSON.stringify({ u, amount, at: Date.now() }),
-      'NX',
-      'EX',
-      86400 * 30
-    );
-    if (!claimedRef) {
-      return res.status(409).json({ success: false, message: 'หมายเลขอ้างอิงสลิปนี้ถูกใช้งานไปแล้ว' });
-    }
-
-    const balance = await atomicAddBalance(u, amount);
-    await db('SET', 'slip_hash:' + fingerprint, JSON.stringify({ u, amount, refId, at: Date.now() })).catch(() => {});
-
-    const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
-    const t = {
-      id: crypto.randomUUID(),
-      u,
-      amount,
-      grossAmount: amount,
-      fee: 0,
-      ref: `slip2go:${refId}`,
-      status: 'approved',
-      at: Date.now()
-    };
-    await db('SET', 'topup:' + t.id, JSON.stringify(t));
-    await db('LPUSH', 'tl:' + u, t.id);
-    await db('LPUSH', 'tl:all', t.id);
-
-    return res.json({
-      success: true,
-      amount,
-      grossAmount: amount,
-      fee: 0,
-      refId,
-      balance,
-      unlocked,
-      minTopup
-    });
-  } finally {
-    await db('DEL', lockKey).catch(() => {});
-  }
+  if (rl.limited) return res.status(429).json({ success: false, message: 'ตรวจสลิปบ่อยเกินไป กรุณารอสักครู่' });
+  const v = await verifySlip(req.body.imageBase64, cfg);
+  if (v.error) return res.status(v.status || 400).json({ success: false, message: v.error });
+  if (v.amount < minTopup)
+    return res.status(400).json({ success: false, message: `ยอดต่ำกว่าขั้นต่ำ ${formatMoney(minTopup)} บาท กรุณาติดต่อแอดมิน` });
+  const balance = await creditSlip(u, v.amount, v.ref);
+  if (balance === null) return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้แล้ว' });
+  const unlocked = await markVerifiedIfQualified(u, v.amount, minTopup);
+  res.json({ success: true, amount: v.amount, refId: v.ref, balance, unlocked, minTopup });
 }));
 
 app.get('/api/topups', auth, h(async (req, res) => {
