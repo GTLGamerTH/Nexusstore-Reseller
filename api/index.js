@@ -18,15 +18,6 @@ const ADMIN = (E.ADMIN_USER || '').toLowerCase().trim();
 const P_PRODUCTS = E.SUPPLIER_PRODUCTS_PATH || '/products';
 const P_ORDER = E.SUPPLIER_ORDER_PATH || '/order';
 const DEFAULT_MIN_TOPUP = Number(E.MIN_TOPUP) || 10;
-const SLIP_MAX_AGE_MS = (Number(E.SLIP_MAX_AGE_MINUTES) || 60) * 60 * 1000;
-const DEFAULT_SLIP2GO_URL = 'https://connect.slip2go.com';
-const DEFAULT_SLIP2GO_SECRET = 'Xi7ALK+hc60iyUDxqsQ66ZQJvk4X86_rGT79tEKJ3n0=';
-const DEFAULT_BANK_NAME = 'ธนาคารเกียรตินาคินภัทร';
-const DEFAULT_BANK_ACCOUNT = '2810783018';
-const DEFAULT_ACCOUNT_NAME = 'กฤษณะ แก้วกันรัตน์';
-const DEFAULT_PAY_NOTE = 'เติมขั้นต่ำ 10 บาทเท่านั้น กรุณานำสลิปมาใส่ภาพใน 30 นาทีหลังจากโอนเงิน';
-const TMN_WORKER_URL = (E.TMN_WORKER_URL || '').trim().replace(/\/+$/, '');
-const TMN_WORKER_SECRET = (E.TMN_WORKER_SECRET || '').trim();
 const PRODUCT_CACHE_TTL_MS = 20000;
 const MAX_API_KEYS_PER_USER = 5;
 
@@ -285,10 +276,16 @@ async function getUserTier(u) {
   }
 }
 
+const DEFAULT_SLIP2GO_SECRET = 'Xi7ALK+hc60iyUDxqsQ66ZQJvk4X86_rGT79tEKJ3n0=';
+const DEFAULT_BANK_NAME = 'ธนาคารเกียรตินาคินภัทร';
+const DEFAULT_BANK_ACCOUNT = '2810783018';
+const DEFAULT_ACCOUNT_NAME = 'กฤษณะ แก้วกันรัตน์';
+const DEFAULT_PAY_INFO = 'เติมขั้นต่ำ 10 บาทเท่านั้น กรุณานำสลิปมาใส่ภายใน 60 นาทีหลังจากโอนเงิน';
+
 async function getStoreSettings() {
-  const envSlipUrl = (E.SLIP2GO_API_URL || DEFAULT_SLIP2GO_URL).trim();
+  const envSlipUrl = (E.SLIP2GO_API_URL || 'https://connect.slip2go.com').trim();
   const envSlipSecret = (E.SLIP2GO_SECRET_KEY || DEFAULT_SLIP2GO_SECRET).trim();
-  const envAdminNote = (E.PAY_INFO || DEFAULT_PAY_NOTE).trim();
+  const envAdminNote = (E.PAY_INFO || DEFAULT_PAY_INFO).trim();
 
   let saved = {};
   try {
@@ -296,13 +293,12 @@ async function getStoreSettings() {
     if (raw) saved = JSON.parse(raw);
   } catch {}
 
-  const slip2goApiUrl = String(saved.slip2goApiUrl || envSlipUrl || DEFAULT_SLIP2GO_URL).trim().replace(/\/+$/, '');
+  const slip2goApiUrl = String(saved.slip2goApiUrl || envSlipUrl || 'https://connect.slip2go.com').trim().replace(/\/+$/, '');
   const slip2goSecretKey = String(saved.slip2goSecretKey || envSlipSecret || DEFAULT_SLIP2GO_SECRET).trim();
   const bankName = String(saved.bankName || DEFAULT_BANK_NAME).trim().slice(0, 100);
   const bankAccount = String(saved.bankAccount || DEFAULT_BANK_ACCOUNT).trim().slice(0, 80);
   const accountName = String(saved.accountName || DEFAULT_ACCOUNT_NAME).trim().slice(0, 120);
-  const truemoneyPhone = '';
-  const adminNote = String(saved.adminNote || envAdminNote || DEFAULT_PAY_NOTE).trim().slice(0, 500);
+  const adminNote = String(saved.adminNote || envAdminNote || DEFAULT_PAY_INFO).trim().slice(0, 500);
 
   const rawMin = Number(saved.minTopup);
   const minTopup = Number.isFinite(rawMin) && rawMin >= 0 && rawMin <= 100000 ? exactNum(rawMin) : DEFAULT_MIN_TOPUP;
@@ -332,7 +328,6 @@ async function getStoreSettings() {
     bankName,
     bankAccount,
     accountName,
-    truemoneyPhone,
     adminNote,
     minTopup,
     normalMarginType,
@@ -363,7 +358,8 @@ async function getUserAccess(u, minTopupOverride) {
   }
   const verifyState = await db('GET', 'reg_verify:' + clean);
   if (verifyState === 'pending') {
-    if (balance > 0) {
+    const hasTopup = Number(await db('LLEN', 'tl:' + clean)) > 0;
+    if (balance >= minTopup || hasTopup) {
       await db('SET', 'reg_verify:' + clean, 'verified');
       return { balance, tier, unlocked: true, needsVerify: false, minTopup };
     }
@@ -490,7 +486,6 @@ app.get('/api/me', auth, h(async (req, res) => {
     ...access,
     admin: req.user === ADMIN,
     slipEnabled: cfg.slipEnabled,
-    slipMaxAgeMinutes: Math.round(SLIP_MAX_AGE_MS / 60000),
     bankName: cfg.bankName,
     bankAccount: cfg.bankAccount,
     accountName: cfg.accountName,
@@ -868,221 +863,312 @@ app.get('/api/orders', auth, h(async (req, res) => {
   res.json({ success: true, orders: rows.map(JSON.parse) });
 }));
 
-function extractSlipPayload(apiData) {
-  const root = apiData?.data && typeof apiData.data === 'object' ? apiData.data : (apiData || {});
-  const slipObj = root.slip && typeof root.slip === 'object' ? root.slip : root;
-  const amountRaw =
-    slipObj.amount ??
-    slipObj.transferAmount ??
-    slipObj.transAmount ??
-    root.amount ??
-    root.transferAmount ??
-    null;
-  const amount = amountRaw !== null && amountRaw !== undefined && amountRaw !== '' ? exactNum(amountRaw) : NaN;
-  const refId = String(
-    slipObj.transRef ||
-    slipObj.refId ||
-    slipObj.transactionId ||
-    slipObj.transId ||
-    root.transRef ||
-    root.refId ||
-    ''
-  ).trim();
-  const transDateRaw =
-    slipObj.transDate ||
-    slipObj.transactionDate ||
-    slipObj.dateTime ||
-    slipObj.transferDate ||
-    root.transDate ||
-    root.dateTime ||
+const listTopups = async key => {
+  const ids = await db('LRANGE', key, 0, 29);
+  if (!ids.length) return [];
+  const rows = await db('MGET', ...ids.map(i => 'topup:' + i));
+  return rows.filter(Boolean).map(JSON.parse);
+};
+
+async function markVerifiedIfQualified(u, amount, minTopup) {
+  if (exactNum(amount) >= exactNum(minTopup)) {
+    await db('SET', 'reg_verify:' + u, 'verified');
+    return true;
+  }
+  const st = await db('GET', 'reg_verify:' + u);
+  return st !== 'pending';
+}
+
+function extractSlip2GoAmount(dataObj) {
+  if (!dataObj || typeof dataObj !== 'object') return 0;
+  const d = dataObj.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
+  const candidates = [d.amount, d.transferAmount, dataObj.amount, dataObj.transferAmount];
+  for (const c of candidates) {
+    if (c === undefined || c === null || c === '') continue;
+    const num = Number(String(c).replace(/,/g, '').trim());
+    if (Number.isFinite(num) && num > 0) return exactNum(num);
+  }
+  return 0;
+}
+
+function extractSlip2GoRefId(dataObj) {
+  const d = dataObj?.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
+  const ref =
+    d?.transRef ||
+    d?.transactionId ||
+    d?.refId ||
+    d?.slipId ||
+    dataObj?.transRef ||
+    dataObj?.refId ||
     '';
-  const receiverAccount = String(
-    slipObj.receiver?.account?.value ||
-    slipObj.receiver?.account ||
-    slipObj.toAccount ||
-    slipObj.receiverAccount ||
-    ''
-  ).replace(/[^0-9]/g, '');
-  const receiverName = String(
-    slipObj.receiver?.account?.name?.th ||
-    slipObj.receiver?.account?.name?.en ||
-    slipObj.receiver?.name ||
-    slipObj.receiverName ||
-    ''
-  ).trim();
-  const senderName = String(
-    slipObj.sender?.account?.name?.th ||
-    slipObj.sender?.account?.name?.en ||
-    slipObj.sender?.name ||
-    slipObj.senderName ||
-    ''
-  ).trim();
-  return { amount, refId, transDateRaw, receiverAccount, receiverName, senderName };
+  return String(ref || '').trim();
 }
 
-function isSlipWithinAgeLimit(transDateRaw, maxAgeMs = SLIP_MAX_AGE_MS) {
-  if (!transDateRaw) return true;
-  const parsed = Date.parse(String(transDateRaw));
-  if (!Number.isFinite(parsed)) return true;
-  const ageMs = Date.now() - parsed;
-  if (ageMs < -5 * 60 * 1000) return false;
-  return ageMs <= maxAgeMs;
-}
+function matchReceiverConfig(dataObj, cfg) {
+  const expectedAcc = String(cfg.bankAccount || '').replace(/[^\d]/g, '');
+  const expectedName = String(cfg.accountName || '').trim().toLowerCase();
 
-async function verifySlipWithSlip2Go(cfg, imageBase64) {
-  const baseUrl = String(cfg.slip2goApiUrl || DEFAULT_SLIP2GO_URL).trim().replace(/\/+$/, '');
-  const secretKey = String(cfg.slip2goSecretKey || DEFAULT_SLIP2GO_SECRET).trim();
-  if (!secretKey) {
-    throw new Error('missing slip2go secret key');
-  }
-  const cleanBase64 = String(imageBase64 || '').replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/i, '').trim();
-  if (!cleanBase64) {
-    throw new Error('empty base64 slip image');
+  if (!expectedAcc && !expectedName) {
+    return {
+      ok: false,
+      reason: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงินในระบบ กรุณาติดต่อผู้ดูแลระบบก่อนทำรายการเติมเงิน'
+    };
   }
 
-  const endpoint = `${baseUrl}/api/verify-slip/qr-base64`;
-  const resp = await axios.post(
-    endpoint,
-    { imageBase64: cleanBase64 },
-    {
-      headers: {
-        Authorization: `Bearer ${secretKey}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
-      timeout: 20000,
-      validateStatus: () => true
+  const d = dataObj?.data && typeof dataObj.data === 'object' ? dataObj.data : dataObj;
+  const recv = d?.receiver || d?.to || {};
+  const recvAccRaw = String(
+    recv?.account?.value ||
+    recv?.accountNumber ||
+    recv?.proxy?.value ||
+    recv?.bank?.account ||
+    d?.receiverAccount ||
+    ''
+  ).replace(/[^\d]/g, '');
+
+  const recvName = String(
+    recv?.account?.name?.th ||
+    recv?.account?.name?.en ||
+    (typeof recv?.account?.name === 'string' ? recv.account.name : '') ||
+    recv?.name ||
+    d?.receiverName ||
+    ''
+  ).trim().toLowerCase();
+
+  if (expectedAcc) {
+    if (!recvAccRaw) {
+      return { ok: false, reason: 'ไม่พบข้อมูลเลขที่บัญชีผู้รับบนสลิป ไม่สามารถยืนยันบัญชีปลายทางได้' };
     }
-  );
-
-  const body = resp.data || {};
-  const code = String(body.code ?? body.status ?? '').toLowerCase();
-  const isOk =
-    resp.status >= 200 &&
-    resp.status < 300 &&
-    body.success !== false &&
-    code !== 'error' &&
-    code !== 'fail' &&
-    code !== 'failed';
-
-  if (!isOk) {
-    const msg = body.message || body.error || `HTTP ${resp.status}`;
-    throw new Error(`slip2go(${resp.status}): ${msg}`);
+    const tailLen = Math.min(4, expectedAcc.length, recvAccRaw.length);
+    const tailMatch =
+      (tailLen > 0 && recvAccRaw.slice(-tailLen) === expectedAcc.slice(-tailLen)) ||
+      recvAccRaw.includes(expectedAcc) ||
+      expectedAcc.includes(recvAccRaw);
+    if (!tailMatch) {
+      return { ok: false, reason: 'เลขที่บัญชีผู้รับบนสลิปไม่ตรงกับบัญชีของระบบ' };
+    }
   }
-  return body;
-}
 
-app.get('/api/topups', auth, h(async (req, res) => {
-  const cfg = await getStoreSettings();
-  const rows = await db('LRANGE', 'topups:' + req.user, 0, 29);
-  res.json({
-    success: true,
-    topups: rows.map(JSON.parse),
-    minTopup: cfg.minTopup,
-    slipMaxAgeMinutes: Math.round(SLIP_MAX_AGE_MS / 60000),
-    slipEnabled: cfg.slipEnabled,
-    bankName: cfg.bankName,
-    bankAccount: cfg.bankAccount,
-    accountName: cfg.accountName,
-    payInfo: cfg.adminNote
-  });
-}));
+  if (expectedName) {
+    if (!recvName) {
+      return { ok: false, reason: 'ไม่พบข้อมูลชื่อบัญชีผู้รับบนสลิป ไม่สามารถยืนยันชื่อบัญชีปลายทางได้' };
+    }
+    const compactRecv = recvName.replace(/\s+/g, '');
+    const compactExp = expectedName.replace(/\s+/g, '');
+    if (
+      !recvName.includes(expectedName) &&
+      !expectedName.includes(recvName) &&
+      !compactRecv.includes(compactExp) &&
+      !compactExp.includes(compactRecv)
+    ) {
+      return { ok: false, reason: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
+    }
+  }
+
+  return { ok: true };
+}
 
 app.post('/api/topup/slip', auth, h(async (req, res) => {
   const u = req.user;
-  const imageBase64 = String(req.body.imageBase64 || '').trim();
-  if (!imageBase64) {
-    return res.status(400).json({ success: false, message: 'กรุณาเลือกรูปภาพสลิปโอนเงินก่อนตรวจสอบ' });
-  }
-  if (imageBase64.length > 6500000) {
-    return res.status(400).json({ success: false, message: 'ขนาดไฟล์รูปภาพสลิปใหญ่เกินกำหนด' });
+  const cfg = await getStoreSettings();
+  const minTopup = cfg.minTopup;
+
+  if (!cfg.slip2goSecretKey) {
+    return res.status(400).json({
+      success: false,
+      message: 'ยังไม่ได้ตั้งค่า Slip2Go Secret Key ในเมนูผู้ดูแลระบบ'
+    });
   }
 
-  const rl = await checkRateLimit('rl:topup:' + u, 12, 60);
+  if (!String(cfg.bankAccount || '').trim() && !String(cfg.accountName || '').trim()) {
+    return res.status(400).json({
+      success: false,
+      message: 'ยังไม่ได้ตั้งค่าบัญชีผู้รับเงินในเมนูผู้ดูแลระบบ จึงยังไม่เปิดรับโอนสลิป'
+    });
+  }
+
+  const rawImage = String(req.body.imageBase64 || '').trim();
+  const rawQrText = String(req.body.qrText || '').trim();
+  if (!rawImage && !rawQrText) {
+    return res.status(400).json({ success: false, message: 'กรุณาเลือกรูปสลิป หรือกรอกข้อมูล QR ของสลิป' });
+  }
+
+  const rl = await checkRateLimit('rl:slip:' + u, 8, 60);
   if (rl.limited) {
-    return res.status(429).json({ success: false, message: 'ส่งตรวจสอบสลิปบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
+    return res.status(429).json({ success: false, message: 'ตรวจสอบสลิปบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
   }
 
-  const lockKey = 'topuplock:' + u;
-  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 45);
-  if (!acquired) {
-    return res.status(429).json({ success: false, message: 'กำลังตรวจสอบสลิป กรุณารอสักครู่' });
+  const fingerprint = crypto
+    .createHash('sha256')
+    .update(rawQrText || rawImage.slice(0, 120000))
+    .digest('hex');
+
+  const lockKey = 'sliplock:' + fingerprint;
+  const locked = await db('SET', lockKey, u, 'NX', 'EX', 30);
+  if (!locked) {
+    return res.status(409).json({ success: false, message: 'สลิปนี้กำลังถูกตรวจสอบอยู่ กรุณารอสักครู่' });
   }
 
   try {
-    const cfg = await getStoreSettings();
-    if (!cfg.slipEnabled) {
-      return res.status(503).json({ success: false, message: 'ระบบตรวจสลิปยังไม่พร้อมใช้งานในขณะนี้' });
+    const alreadyUsedHash = await db('GET', 'slip_hash:' + fingerprint);
+    if (alreadyUsedHash) {
+      return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานไปแล้ว' });
     }
 
-    let apiRes;
+    let endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
+    let payload = {};
+
+    if (rawImage) {
+      const cleanBase64 = (rawImage.includes(',') ? rawImage.split(',')[1] : rawImage).replace(/\s+/g, '');
+      if (!cleanBase64 || cleanBase64.length > 5_500_000) {
+        return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 4MB)' });
+      }
+      endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
+      payload = {
+        payload: {
+          imageBase64: cleanBase64,
+          checkCondition: {
+            checkDuplicate: true
+          }
+        }
+      };
+    } else {
+      endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`;
+      payload = {
+        payload: {
+          qrCode: rawQrText.slice(0, 1000),
+          checkCondition: {
+            checkDuplicate: true
+          }
+        }
+      };
+    }
+
+    let slipRespData = null;
     try {
-      apiRes = await verifySlipWithSlip2Go(cfg, imageBase64);
-    } catch (err) {
-      console.error('slip2go error:', err.message);
-      return res.status(400).json({
-        success: false,
-        message: 'ไม่สามารถตรวจสอบสลิปได้ กรุณาใช้ภาพสลิปที่มี QR Code ชัดเจนและลองใหม่อีกครั้ง'
+      const resp = await axios.post(endpoint, payload, {
+        headers: {
+          Authorization: `Bearer ${cfg.slip2goSecretKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        timeout: 15000,
+        validateStatus: () => true
       });
+      slipRespData = resp.data && typeof resp.data === 'object' ? resp.data : null;
+      if (!slipRespData) {
+        return res.status(502).json({ success: false, message: 'การตอบกลับจาก Slip2Go ไม่ถูกต้อง' });
+      }
+
+      const codeStr = String(slipRespData.code ?? slipRespData.status ?? '').toUpperCase();
+      const statusLower = String(slipRespData.status || '').toLowerCase();
+      const hasExplicitFailure =
+        slipRespData.success === false ||
+        ['error', 'failed', 'fail', 'invalid', 'duplicate', 'rejected'].includes(statusLower);
+      const hasSuccessCode =
+        slipRespData.success === true ||
+        codeStr === '200000' ||
+        codeStr === '200001' ||
+        codeStr === 'SUCCESS' ||
+        codeStr === 'OK' ||
+        Boolean(slipRespData.data && typeof slipRespData.data === 'object' && (slipRespData.data.amount !== undefined || slipRespData.data.transRef || slipRespData.data.refId));
+
+      if (resp.status < 200 || resp.status >= 300 || hasExplicitFailure || !hasSuccessCode) {
+        const msg = slipRespData.message || slipRespData.msg || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง';
+        return res.status(400).json({ success: false, message: msg });
+      }
+    } catch (e) {
+      console.error('slip2go api error:', e.message);
+      return res.status(502).json({ success: false, message: 'เชื่อมต่อ Slip2Go API ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
     }
 
-    const parsed = extractSlipPayload(apiRes);
-    if (!Number.isFinite(parsed.amount) || parsed.amount <= 0) {
-      return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องในสลิป' });
-    }
-    if (parsed.amount < cfg.minTopup) {
-      return res.status(400).json({
-        success: false,
-        message: `ยอดโอน ${formatMoney(parsed.amount)} บาท น้อยกว่ายอดเติมขั้นต่ำ ${formatMoney(cfg.minTopup)} บาท`
-      });
-    }
-    if (!isSlipWithinAgeLimit(parsed.transDateRaw, SLIP_MAX_AGE_MS)) {
-      return res.status(400).json({
-        success: false,
-        message: `สลิปมีอายุเกิน ${Math.round(SLIP_MAX_AGE_MS / 60000)} นาที ไม่สามารถนำมาเติมเงินได้`
-      });
+    const recvCheck = matchReceiverConfig(slipRespData, cfg);
+    if (!recvCheck.ok) {
+      return res.status(400).json({ success: false, message: recvCheck.reason });
     }
 
-    const expectedAcct = String(cfg.bankAccount || '').replace(/[^0-9]/g, '');
-    if (expectedAcct && parsed.receiverAccount && !parsed.receiverAccount.includes(expectedAcct) && !expectedAcct.includes(parsed.receiverAccount)) {
-      return res.status(400).json({
-        success: false,
-        message: 'เลขที่บัญชีผู้รับในสลิปไม่ตรงกับบัญชีรับโอนของร้าน'
-      });
-    }
-
-    if (parsed.refId) {
-      const refClaimed = await db('SET', 'slip_ref:' + parsed.refId, u, 'NX', 'EX', 60 * 86400);
-      if (!refClaimed) {
-        return res.status(409).json({ success: false, message: 'สลิปรายการนี้ถูกใช้งานไปแล้ว' });
+    // Check slip timestamp is within 60 minutes
+    const dSlip = slipRespData?.data && typeof slipRespData.data === 'object' ? slipRespData.data : slipRespData;
+    const rawDateTime = dSlip?.dateTime || dSlip?.transDateTime || dSlip?.transDate || dSlip?.date || null;
+    if (rawDateTime) {
+      let slipMs = Date.parse(String(rawDateTime));
+      if (!Number.isFinite(slipMs) && dSlip?.transDate && dSlip?.transTime) {
+        slipMs = Date.parse(`${dSlip.transDate}T${dSlip.transTime}+07:00`);
+      }
+      if (Number.isFinite(slipMs)) {
+        const diffMinutes = (Date.now() - slipMs) / 60000;
+        if (diffMinutes > 60) {
+          return res.status(400).json({
+            success: false,
+            message: 'สลิปนี้โอนเกิน 60 นาทีแล้ว กรุณาใช้สลิปที่โอนภายใน 60 นาทีเท่านั้น'
+          });
+        }
       }
     }
 
-    const newBalance = await atomicAddBalance(u, parsed.amount);
-    await db('SET', 'reg_verify:' + u, 'verified');
+    const amount = extractSlip2GoAmount(slipRespData);
+    if (!(amount > 0 && amount <= 1000000)) {
+      return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องบนสลิป' });
+    }
+    if (amount < minTopup) {
+      return res.status(400).json({
+        success: false,
+        message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่ายอดเติมขั้นต่ำ ${formatMoney(minTopup)} บาท`
+      });
+    }
 
-    const topupRecord = {
+    const refId = extractSlip2GoRefId(slipRespData);
+    if (!refId) {
+      return res.status(400).json({ success: false, message: 'ไม่พบหมายเลขอ้างอิงธุรกรรมบนสลิป' });
+    }
+
+    const claimedRef = await db(
+      'SET',
+      'slip_ref:' + refId,
+      JSON.stringify({ u, amount, at: Date.now() }),
+      'NX',
+      'EX',
+      86400 * 30
+    );
+    if (!claimedRef) {
+      return res.status(409).json({ success: false, message: 'หมายเลขอ้างอิงสลิปนี้ถูกใช้งานไปแล้ว' });
+    }
+
+    const balance = await atomicAddBalance(u, amount);
+    await db('SET', 'slip_hash:' + fingerprint, JSON.stringify({ u, amount, refId, at: Date.now() })).catch(() => {});
+
+    const unlocked = await markVerifiedIfQualified(u, amount, minTopup);
+    const t = {
       id: crypto.randomUUID(),
-      method: 'slip',
-      amount: parsed.amount,
-      refId: parsed.refId || '',
-      senderName: parsed.senderName || '',
+      u,
+      amount,
+      grossAmount: amount,
+      fee: 0,
+      ref: `slip2go:${refId}`,
       status: 'approved',
       at: Date.now()
     };
-    await db('LPUSH', 'topups:' + u, JSON.stringify(topupRecord));
-    await db('LPUSH', 'topups:all', JSON.stringify({ ...topupRecord, user: u }));
+    await db('SET', 'topup:' + t.id, JSON.stringify(t));
+    await db('LPUSH', 'tl:' + u, t.id);
+    await db('LPUSH', 'tl:all', t.id);
 
     return res.json({
       success: true,
-      amount: parsed.amount,
-      balance: newBalance,
-      unlocked: true,
-      message: `เติมเงินผ่านสลิปสำเร็จ +฿${formatMoney(parsed.amount)}`
+      amount,
+      grossAmount: amount,
+      fee: 0,
+      refId,
+      balance,
+      unlocked,
+      minTopup
     });
   } finally {
     await db('DEL', lockKey).catch(() => {});
   }
+}));
+
+app.get('/api/topups', auth, h(async (req, res) => {
+  res.json({ success: true, topups: await listTopups('tl:' + req.user) });
 }));
 
 function extractApiKey(req) {
@@ -1410,7 +1496,6 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
       bankName: cfg.bankName,
       bankAccount: cfg.bankAccount,
       accountName: cfg.accountName,
-      truemoneyPhone: cfg.truemoneyPhone,
       adminNote: cfg.adminNote,
       minTopup: cfg.minTopup,
       normalMarginType: cfg.normalMarginType,
@@ -1447,9 +1532,6 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   const accountName = req.body.accountName !== undefined
     ? String(req.body.accountName || '').trim().slice(0, 120)
     : currentCfg.accountName;
-  const truemoneyPhone = req.body.truemoneyPhone !== undefined
-    ? String(req.body.truemoneyPhone || '').trim().slice(0, 20)
-    : currentCfg.truemoneyPhone;
 
   const rawAdminNote = req.body.adminNote !== undefined
     ? String(req.body.adminNote || '').trim().slice(0, 500)
@@ -1494,7 +1576,6 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     bankName,
     bankAccount,
     accountName,
-    truemoneyPhone,
     adminNote: rawAdminNote,
     announcement,
     minTopup: rawMinTopup,
@@ -1522,7 +1603,6 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       bankName: current.bankName,
       bankAccount: current.bankAccount,
       accountName: current.accountName,
-      truemoneyPhone: current.truemoneyPhone,
       adminNote: current.adminNote,
       announcement: current.announcement,
       minTopup: current.minTopup,
