@@ -1015,11 +1015,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       return res.status(409).json({ success: false, message: 'สลิปนี้ถูกใช้งานไปแล้ว' });
     }
 
-    const baseSlipUrl = String(cfg.slip2goApiUrl || 'https://connect.slip2go.com')
-      .trim()
-      .replace(/\/+$/, '')
-      .replace(/\/api\/verify-slip\/.*$/i, '');
-    let endpoint = `${baseSlipUrl}/api/verify-slip/qr-image/info`;
+    let endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
     let payload = {};
 
     if (rawImage) {
@@ -1027,7 +1023,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       if (!cleanBase64 || cleanBase64.length > 5_500_000) {
         return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด (จำกัดไม่เกิน 4MB)' });
       }
-      endpoint = `${baseSlipUrl}/api/verify-slip/qr-image/info`;
+      endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`;
       payload = {
         payload: {
           imageBase64: cleanBase64,
@@ -1037,7 +1033,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
         }
       };
     } else {
-      endpoint = `${baseSlipUrl}/api/verify-slip/qr-code/info`;
+      endpoint = `${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`;
       payload = {
         payload: {
           qrCode: rawQrText.slice(0, 1000),
@@ -1521,7 +1517,7 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   const currentCfg = await getStoreSettings();
 
   const rawSlipUrl = req.body.slip2goApiUrl !== undefined
-    ? String(req.body.slip2goApiUrl || '').trim().replace(/\/+$/, '').replace(/\/api\/verify-slip\/.*$/i, '').slice(0, 300)
+    ? String(req.body.slip2goApiUrl || '').trim().replace(/\/+$/, '').slice(0, 300)
     : currentCfg.slip2goApiUrl;
 
   const incomingSecret = String(req.body.slip2goSecretKey ?? '').trim().slice(0, 300);
