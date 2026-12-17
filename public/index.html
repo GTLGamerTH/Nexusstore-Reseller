@@ -1092,7 +1092,7 @@ async function copyKeyText(txt) {
 
 function openApiDocsModal() {
   const base = window.location.origin + '/api/v1';
-  const sampleKey = resellerKeyItems[0]?.key || 'nxs_YOUR_API_KEY';
+  const sampleKey = 'nxs_YOUR_API_KEY';
   $('docCurlBalance').textContent = `curl -X GET "${base}/balance" -H "x-api-key: ${sampleKey}"`;
   $('docCurlProducts').textContent = `curl -X GET "${base}/products" -H "x-api-key: ${sampleKey}"`;
   $('docCurlOrder').textContent = `curl -X POST "${base}/order" -H "Content-Type: application/json" -H "x-api-key: ${sampleKey}" -d '{"product_id":"ID","package_id":"PKG_ID","quantity":1}'`;
@@ -1654,7 +1654,7 @@ function renderCategories() {
     ...extraCats.map(c => ({ id: 'cat:' + c, label: c }))
   ];
   $('catBar').innerHTML = cats.map(c => `
-    <button type="button" onclick="selectCat('${esc(c.id)}')"
+    <button type="button" data-id="${esc(c.id)}" onclick="selectCat(this.dataset.id)"
       class="px-3.5 py-1.5 rounded-full border whitespace-nowrap active:scale-95 ${activeCat === c.id ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">
       ${esc(c.label)}
     </button>
@@ -1693,7 +1693,7 @@ function renderCatalog() {
     const stockNum = exactNum(p.stock ?? 0);
     const isSoldOut = stockNum <= 0;
     return `
-      <div onclick="openProduct('${esc(String(p.id))}')"
+      <div data-id="${esc(String(p.id))}" onclick="openProduct(this.dataset.id)"
         class="card card-hover rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer ${isSoldOut ? 'opacity-80' : ''}">
         <div>
           <div class="aspect-[4/3] bg-[#191622] overflow-hidden relative">
@@ -1757,7 +1757,7 @@ function renderPackages() {
     const pkgStock = exactNum(pk.stock ?? 0);
     const isSoldOut = pkgStock <= 0;
     return `
-      <button type="button" onclick="selectPkg('${esc(String(pk.id))}')"
+      <button type="button" data-id="${esc(String(pk.id))}" onclick="selectPkg(this.dataset.id)"
         class="text-left p-3.5 rounded-2xl border active:scale-[0.98] ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334]'} ${isSoldOut ? 'opacity-75' : ''}">
         <div class="font-bold text-sm text-white">${esc(pk.label)}</div>
         <div class="mt-1.5 flex items-center justify-between text-xs">
@@ -2035,10 +2035,7 @@ function renderResellerKeys() {
           <div class="min-w-0 space-y-1">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="font-bold text-sm text-white">${esc(item.name || 'คีย์ API')}</span>
-              <span class="text-xs font-mono text-rose-300 bg-[#1c1826] border border-[#2d273e] px-2 py-0.5 rounded-lg">${esc(maskApiKey(item.key))}</span>
-              <button type="button" data-copy-api-idx="${idx}" class="api-full-copy text-[11px] px-2 py-0.5 rounded-lg bg-[#231e30] text-rose-300 font-medium active:scale-95">
-                คัดลอกคีย์
-              </button>
+              <span class="text-xs font-mono text-rose-300 bg-[#1c1826] border border-[#2d273e] px-2 py-0.5 rounded-lg">${esc(item.maskedKey)}</span>
             </div>
             <p class="text-xs text-slate-400">
               สร้าง ${esc(formatThaiDateTime(item.createdAt))} · ใช้ล่าสุด ${esc(lastUsedLabel)}
@@ -2056,14 +2053,9 @@ function renderResellerKeys() {
     `;
   }).join('');
 
-  box.querySelectorAll('.api-full-copy').forEach(btn => {
-    const idx = Number(btn.dataset.copyApiIdx);
-    btn.addEventListener('click', () => copyKeyText(resellerKeyItems[idx]?.key || ''));
-  });
-
   box.querySelectorAll('.api-key-del-btn').forEach(btn => {
     const idx = Number(btn.dataset.delApiIdx);
-    btn.addEventListener('click', () => deleteResellerApiKey(resellerKeyItems[idx]?.key || ''));
+    btn.addEventListener('click', () => deleteResellerApiKey(resellerKeyItems[idx]?.id || ''));
   });
 }
 
@@ -2221,7 +2213,7 @@ function filterAdminMemberList(val) {
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <span class="font-bold text-rose-300">฿${fmtMoney(u.balance || 0)}</span>
-          <button type="button" onclick="quickSelectMember('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
+          <button type="button" data-id="${esc(u.username)}" onclick="quickSelectMember(this.dataset.id)" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
         </div>
       </div>
     `).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>';
@@ -2463,7 +2455,7 @@ async function loadAdmin() {
                     ทุน ฿${fmtMoney(firstPkg?.costPrice ?? 0)} · ปกติ ฿${fmtMoney(firstPkg?.normalPrice ?? 0)} · VIP ฿${fmtMoney(firstPkg?.vipPrice ?? 0)}
                   </p>
                 </div>
-                <button type="button" onclick="toggleAdminProduct('${esc(String(p.id))}')"
+                <button type="button" data-id="${esc(String(p.id))}" onclick="toggleAdminProduct(this.dataset.id)"
                   class="px-3 py-1.5 rounded-xl font-semibold shrink-0 active:scale-95 ${
                     isOff ? 'bg-emerald-600 text-white' : 'bg-[#221d30] border border-[#2f2940] text-rose-300'
                   }">
@@ -2556,7 +2548,7 @@ async function loadAdmin() {
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <span class="font-bold text-rose-300">฿${fmtMoney(u.balance || 0)}</span>
-                <button type="button" onclick="quickSelectMember('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
+                <button type="button" data-id="${esc(u.username)}" onclick="quickSelectMember(this.dataset.id)" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button>
               </div>
             </div>
           `).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>'}
