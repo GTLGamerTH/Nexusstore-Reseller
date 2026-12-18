@@ -295,7 +295,7 @@ async function getStoreSettings() {
     if (raw) saved = JSON.parse(raw);
   } catch {}
 
-  const slip2goApiUrl = String(saved.slip2goApiUrl || envSlipUrl || 'https://connect.slip2go.com').trim().replace(/\/+$/, '');
+  const slip2goApiUrl = String(envSlipUrl || saved.slip2goApiUrl || 'https://connect.slip2go.com').trim().replace(/\/+$/, '');
   const slip2goSecretKey = String(envSlipSecret || saved.slip2goSecretKey || '').trim();
   const bankName = String(saved.bankName || DEFAULT_BANK_NAME).trim().slice(0, 100);
   const bankAccount = String(saved.bankAccount || DEFAULT_BANK_ACCOUNT).trim().slice(0, 80);
@@ -901,35 +901,6 @@ function getSlipRef(payload) {
   ).trim();
 }
 
-function checkSlipReceiver(payload, cfg) {
-  const expectedAcc = String(cfg.bankAccount || '').replace(/[^\d]/g, '');
-  const expectedName = String(cfg.accountName || '').trim().toLowerCase();
-  if (!expectedAcc && !expectedName) return { ok: true };
-
-  const d = getSlipData(payload);
-  const recv = d.receiver || d.to || {};
-  const acc = String(
-    recv?.account?.value || recv?.accountNumber || recv?.proxy?.value ||
-    recv?.bank?.account || d.receiverAccount || ''
-  ).replace(/[^\d]/g, '');
-  const name = String(
-    recv?.account?.name?.th || recv?.account?.name?.en ||
-    (typeof recv?.account?.name === 'string' ? recv.account.name : '') ||
-    recv?.name || d.receiverName || ''
-  ).trim().toLowerCase();
-
-  if (!acc && !name) return { ok: true };
-  if (expectedAcc && acc) {
-    const okAcc = acc.endsWith(expectedAcc.slice(-4)) || acc.includes(expectedAcc) || expectedAcc.includes(acc);
-    if (!okAcc) return { ok: false, message: 'เลขบัญชีผู้รับไม่ตรงกับที่ตั้งค่าไว้' };
-  }
-  if (expectedName && name) {
-    const okName = name.includes(expectedName) || expectedName.includes(name);
-    if (!okName && !acc) return { ok: false, message: 'ชื่อบัญชีผู้รับไม่ตรงกับที่ตั้งค่าไว้' };
-  }
-  return { ok: true };
-}
-
 app.post('/api/topup/slip', auth, h(async (req, res) => {
   const u = req.user;
   const cfg = await getStoreSettings();
@@ -983,7 +954,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   });
 
   if (!data) {
-    return res.status(502).json({ success: false, message: 'Slip2Go ตอบกลับไม่ถูกต้อง' });
+    return res.status(502).json({ success: false, slip2goStatus: resp.status, message: 'Slip2Go ตอบกลับไม่ถูกต้อง' });
   }
 
   const code = String(data.code ?? '').trim();
@@ -997,13 +968,11 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   if (!passed) {
     return res.status(400).json({
       success: false,
+      slip2goStatus: resp.status,
       code: code || undefined,
       message: data.message || data.msg || 'ตรวจสอบสลิปไม่สำเร็จ'
     });
   }
-
-  const recv = checkSlipReceiver(data, cfg);
-  if (!recv.ok) return res.status(400).json({ success: false, message: recv.message });
 
   const amount = getSlipAmount(data);
   if (!(amount > 0 && amount <= 1000000)) {
