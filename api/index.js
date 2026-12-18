@@ -928,6 +928,7 @@ function buildMultipartFileBody(fieldName, filename, mime, buf, extraFields = {}
   const chunks = [];
 
   for (const [k, v] of Object.entries(extraFields)) {
+    if (v === undefined || v === null || v === '') continue;
     chunks.push(Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${String(v)}\r\n`
     ));
@@ -995,29 +996,45 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   let data = null;
 
   if (parsedImg) {
-    const mp = buildMultipartFileBody(
-      'file',
-      `slip.${parsedImg.ext}`,
-      parsedImg.mime,
-      parsedImg.buf,
-      { payload: JSON.stringify({ checkCondition: { checkDuplicate: true } }) }
-    );
+    // 1) multipart แบบส่งเฉพาะ file ก่อน
+    let mp = buildMultipartFileBody('file', `slip.${parsedImg.ext}`, parsedImg.mime, parsedImg.buf);
     resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, mp.body, {
-      headers: {
-        ...authHeaders,
-        'Content-Type': mp.contentType
-      },
+      headers: { ...authHeaders, 'Content-Type': mp.contentType },
       timeout: 15000,
       validateStatus: () => true
     });
     data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-    console.log('slip2go resp (multipart):', {
+    console.log('slip2go resp (multipart file-only):', {
       httpStatus: resp.status,
       code: data?.code,
       status: data?.status,
       message: data?.message || data?.msg,
       hasData: Boolean(data?.data)
     });
+
+    // 2) ถ้ายังเป็น 400400 ให้ลองแนบ payload แบบ checkDuplicate
+    if (!isSlip2GoPassed(resp, data) && String(data?.code || '') === '400400') {
+      mp = buildMultipartFileBody(
+        'file',
+        `slip.${parsedImg.ext}`,
+        parsedImg.mime,
+        parsedImg.buf,
+        { payload: JSON.stringify({ checkDuplicate: true }) }
+      );
+      resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, mp.body, {
+        headers: { ...authHeaders, 'Content-Type': mp.contentType },
+        timeout: 15000,
+        validateStatus: () => true
+      });
+      data = resp.data && typeof resp.data === 'object' ? resp.data : null;
+      console.log('slip2go resp (multipart payload):', {
+        httpStatus: resp.status,
+        code: data?.code,
+        status: data?.status,
+        message: data?.message || data?.msg,
+        hasData: Boolean(data?.data)
+      });
+    }
   }
 
   if (!isSlip2GoPassed(resp, data) && parsedImg) {
