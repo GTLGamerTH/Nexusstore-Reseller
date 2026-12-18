@@ -100,10 +100,13 @@ function parseIpList(raw) {
     .filter(Boolean);
 }
 
-// Item 3: Hash API keys before storing or looking up in Redis
+// Item 3: Hash API keys before storing or looking up in Redis (fail-closed if SECRET missing)
 function hashApiKey(rawKey) {
+  if (!SECRET) {
+    throw new Error('missing SECRET for API key hashing');
+  }
   return crypto
-    .createHmac('sha256', SECRET || 'nexus-apikey-fallback-salt')
+    .createHmac('sha256', SECRET)
     .update(String(rawKey || '').trim())
     .digest('hex');
 }
@@ -898,8 +901,11 @@ function extractSlip2GoRefId(dataObj) {
     d?.transactionId ||
     d?.refId ||
     d?.slipId ||
+    d?.rqUid ||
+    d?.ref ||
     dataObj?.transRef ||
     dataObj?.refId ||
+    dataObj?.ref ||
     '';
   return String(ref || '').trim();
 }
@@ -935,34 +941,35 @@ function matchReceiverConfig(dataObj, cfg) {
     ''
   ).trim().toLowerCase();
 
-  if (expectedAcc) {
-    if (!recvAccRaw) {
-      return { ok: false, reason: 'ไม่พบข้อมูลเลขที่บัญชีผู้รับบนสลิป ไม่สามารถยืนยันบัญชีปลายทางได้' };
-    }
+  let accMatched = false;
+  let nameMatched = false;
+
+  if (expectedAcc && recvAccRaw) {
     const tailLen = Math.min(4, expectedAcc.length, recvAccRaw.length);
-    const tailMatch =
+    accMatched =
       (tailLen > 0 && recvAccRaw.slice(-tailLen) === expectedAcc.slice(-tailLen)) ||
       recvAccRaw.includes(expectedAcc) ||
       expectedAcc.includes(recvAccRaw);
-    if (!tailMatch) {
+    if (!accMatched) {
       return { ok: false, reason: 'เลขที่บัญชีผู้รับบนสลิปไม่ตรงกับบัญชีของระบบ' };
     }
   }
 
-  if (expectedName) {
-    if (!recvName) {
-      return { ok: false, reason: 'ไม่พบข้อมูลชื่อบัญชีผู้รับบนสลิป ไม่สามารถยืนยันชื่อบัญชีปลายทางได้' };
-    }
+  if (expectedName && recvName) {
     const compactRecv = recvName.replace(/\s+/g, '');
     const compactExp = expectedName.replace(/\s+/g, '');
-    if (
-      !recvName.includes(expectedName) &&
-      !expectedName.includes(recvName) &&
-      !compactRecv.includes(compactExp) &&
-      !compactExp.includes(compactRecv)
-    ) {
+    nameMatched =
+      recvName.includes(expectedName) ||
+      expectedName.includes(recvName) ||
+      compactRecv.includes(compactExp) ||
+      compactExp.includes(compactRecv);
+    if (!nameMatched && !accMatched) {
       return { ok: false, reason: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีที่ตั้งค่าไว้' };
     }
+  }
+
+  if (!recvAccRaw && !recvName) {
+    return { ok: false, reason: 'ไม่พบข้อมูลบัญชีผู้รับบนสลิป ไม่สามารถยืนยันบัญชีปลายทางได้' };
   }
 
   return { ok: true };
@@ -1000,7 +1007,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
 
   const fingerprint = crypto
     .createHash('sha256')
-    .update(rawQrText || rawImage.slice(0, 120000))
+    .update(rawQrText || rawImage)
     .digest('hex');
 
   const lockKey = 'sliplock:' + fingerprint;
@@ -1060,22 +1067,34 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
         return res.status(502).json({ success: false, message: 'การตอบกลับจาก Slip2Go ไม่ถูกต้อง' });
       }
 
-      const codeStr = String(slipRespData.code ?? slipRespData.status ?? '').toUpperCase();
+      const codeStr = String(slipRespData.code ?? '').trim();
       const statusLower = String(slipRespData.status || '').toLowerCase();
+      console.log('slip2go resp:', {
+        httpStatus: resp.status,
+        code: slipRespData?.code,
+        status: slipRespData?.status,
+        message: slipRespData?.message || slipRespData?.msg,
+        hasData: Boolean(slipRespData?.data)
+      });
+
       const hasExplicitFailure =
         slipRespData.success === false ||
         ['error', 'failed', 'fail', 'invalid', 'duplicate', 'rejected'].includes(statusLower);
-      const hasSuccessCode =
-        slipRespData.success === true ||
+      const isValidSlip =
         codeStr === '200000' ||
         codeStr === '200001' ||
-        codeStr === 'SUCCESS' ||
-        codeStr === 'OK' ||
-        Boolean(slipRespData.data && typeof slipRespData.data === 'object' && (slipRespData.data.amount !== undefined || slipRespData.data.transRef || slipRespData.data.refId));
+        codeStr === '200200' ||
+        statusLower === 'success' ||
+        statusLower === 'ok' ||
+        slipRespData.success === true;
 
-      if (resp.status < 200 || resp.status >= 300 || hasExplicitFailure || !hasSuccessCode) {
+      if (resp.status < 200 || resp.status >= 300 || hasExplicitFailure || !isValidSlip) {
         const msg = slipRespData.message || slipRespData.msg || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาตรวจสอบรูปภาพและลองใหม่อีกครั้ง';
-        return res.status(400).json({ success: false, message: msg });
+        return res.status(400).json({
+          success: false,
+          code: codeStr || undefined,
+          message: msg
+        });
       }
     } catch (e) {
       console.error('slip2go api error:', e.message);
