@@ -901,14 +901,40 @@ function getSlipRef(payload) {
   ).trim();
 }
 
-function sanitizeBase64Image(raw) {
+function parseBase64Image(raw) {
   const s = String(raw || '').trim();
-  if (!s) return '';
-  const stripped = s.includes(',') ? s.split(',')[1] : s;
-  const cleaned = stripped.replace(/\s+/g, '');
-  if (!cleaned || cleaned.length < 32 || cleaned.length > 5_500_000) return '';
-  if (!/^[A-Za-z0-9+/=]+$/.test(cleaned)) return '';
-  return cleaned;
+  if (!s) return null;
+  let mime = 'image/jpeg';
+  let body = s;
+  const m = s.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
+  if (m) {
+    mime = m[1].toLowerCase();
+    body = m[2];
+  } else if (s.includes(',')) {
+    body = s.split(',')[1];
+  }
+  const cleaned = body.replace(/\s+/g, '');
+  if (!cleaned || cleaned.length < 32 || cleaned.length > 5_500_000) return null;
+  if (!/^[A-Za-z0-9+/=]+$/.test(cleaned)) return null;
+  const buf = Buffer.from(cleaned, 'base64');
+  if (!buf.length || buf.length > 4_000_000) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) mime = 'image/png';
+  else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) mime = 'image/jpeg';
+  else if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) mime = 'image/webp';
+  const ext = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
+  return { buf, mime, ext, cleaned };
+}
+
+function isSlip2GoPassed(resp, data) {
+  if (!resp || !data || typeof data !== 'object') return false;
+  const code = String(data.code ?? '').trim();
+  const status = String(data.status || '').toLowerCase();
+  return (
+    resp.status >= 200 &&
+    resp.status < 300 &&
+    data.success !== false &&
+    (['200000', '200001', '200200'].includes(code) || ['success', 'ok'].includes(status) || data.success === true)
+  );
 }
 
 app.post('/api/topup/slip', auth, h(async (req, res) => {
@@ -921,7 +947,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   }
 
   const imageBase64 = String(req.body.imageBase64 || '').trim();
-  const qrText = String(req.body.qrText || '').trim();
+  const qrText = String(req.body.qrText || req.body.qrCode || '').trim();
   if (!imageBase64 && !qrText) {
     return res.status(400).json({ success: false, message: 'กรุณาแนบรูปสลิปหรือ QR Code' });
   }
@@ -931,8 +957,8 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     return res.status(429).json({ success: false, message: 'ทำรายการถี่เกินไป กรุณารอสักครู่' });
   }
 
-  const cleanB64 = imageBase64 ? sanitizeBase64Image(imageBase64) : '';
-  if (imageBase64 && !cleanB64 && !qrText) {
+  const parsedImg = imageBase64 ? parseBase64Image(imageBase64) : null;
+  if (imageBase64 && !parsedImg && !qrText) {
     return res.status(400).json({
       success: false,
       code: '400002',
@@ -940,25 +966,25 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     });
   }
 
-  const postSlip2Go = async (endpoint, body) => axios.post(endpoint, body, {
-    headers: {
-      Authorization: `Bearer ${cfg.slip2goSecretKey}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json'
-    },
-    timeout: 15000,
-    validateStatus: () => true
-  });
+  const authHeaders = {
+    Authorization: `Bearer ${cfg.slip2goSecretKey}`,
+    Accept: 'application/json'
+  };
 
   let resp = null;
   let data = null;
 
-  if (cleanB64) {
-    resp = await postSlip2Go(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, {
-      payload: { imageBase64: cleanB64, checkCondition: { checkDuplicate: true } }
+  if (parsedImg && typeof FormData === 'function' && typeof Blob === 'function') {
+    const fd = new FormData();
+    fd.append('file', new Blob([parsedImg.buf], { type: parsedImg.mime }), `slip.${parsedImg.ext}`);
+    fd.append('payload', JSON.stringify({ checkCondition: { checkDuplicate: true } }));
+    resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, fd, {
+      headers: authHeaders,
+      timeout: 15000,
+      validateStatus: () => true
     });
     data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-    console.log('slip2go resp:', {
+    console.log('slip2go resp (multipart):', {
       httpStatus: resp.status,
       code: data?.code,
       status: data?.status,
@@ -967,11 +993,28 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     });
   }
 
-  const canFallbackQr = qrText && (!cleanB64 || String(data?.code ?? '') === '400002');
-  if (canFallbackQr) {
-    resp = await postSlip2Go(`${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`, {
-      payload: { qrCode: qrText.slice(0, 1000), checkCondition: { checkDuplicate: true } }
+  if (!isSlip2GoPassed(resp, data) && parsedImg) {
+    resp = await axios.post(
+      `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`,
+      { payload: { imageBase64: parsedImg.cleaned, checkCondition: { checkDuplicate: true } } },
+      { headers: { ...authHeaders, 'Content-Type': 'application/json' }, timeout: 15000, validateStatus: () => true }
+    );
+    data = resp.data && typeof resp.data === 'object' ? resp.data : null;
+    console.log('slip2go resp (json base64):', {
+      httpStatus: resp.status,
+      code: data?.code,
+      status: data?.status,
+      message: data?.message || data?.msg,
+      hasData: Boolean(data?.data)
     });
+  }
+
+  if (!isSlip2GoPassed(resp, data) && qrText) {
+    resp = await axios.post(
+      `${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`,
+      { payload: { qrCode: qrText.slice(0, 1000), checkCondition: { checkDuplicate: true } } },
+      { headers: { ...authHeaders, 'Content-Type': 'application/json' }, timeout: 15000, validateStatus: () => true }
+    );
     data = resp.data && typeof resp.data === 'object' ? resp.data : null;
     console.log('slip2go resp (qr fallback):', {
       httpStatus: resp.status,
@@ -987,20 +1030,13 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   }
 
   const code = String(data.code ?? '').trim();
-  const status = String(data.status || '').toLowerCase();
-  const passed =
-    resp.status >= 200 &&
-    resp.status < 300 &&
-    data.success !== false &&
-    (['200000', '200001', '200200'].includes(code) || ['success', 'ok'].includes(status) || data.success === true);
-
-  if (!passed) {
+  if (!isSlip2GoPassed(resp, data)) {
     return res.status(400).json({
       success: false,
       slip2goStatus: resp.status,
       code: code || undefined,
       message: code === '400002'
-        ? 'ไฟล์รูปสลิปไม่ถูกต้อง (File is Incorrect.) กรุณาอัปโหลดรูปสลิป JPG/PNG ที่มี QR ชัดเจน'
+        ? 'ไฟล์รูปสลิปไม่ถูกต้อง (File is Incorrect.) ลองอัปโหลดรูปสลิปต้นฉบับ JPG/PNG ที่ไม่ถูกบีบอัดหรือแคปซ้อน'
         : (data.message || data.msg || 'ตรวจสอบสลิปไม่สำเร็จ')
     });
   }
