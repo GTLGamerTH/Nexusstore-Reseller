@@ -901,6 +901,16 @@ function getSlipRef(payload) {
   ).trim();
 }
 
+function sanitizeBase64Image(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const stripped = s.includes(',') ? s.split(',')[1] : s;
+  const cleaned = stripped.replace(/\s+/g, '');
+  if (!cleaned || cleaned.length < 32 || cleaned.length > 5_500_000) return '';
+  if (!/^[A-Za-z0-9+/=]+$/.test(cleaned)) return '';
+  return cleaned;
+}
+
 app.post('/api/topup/slip', auth, h(async (req, res) => {
   const u = req.user;
   const cfg = await getStoreSettings();
@@ -921,20 +931,16 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     return res.status(429).json({ success: false, message: 'ทำรายการถี่เกินไป กรุณารอสักครู่' });
   }
 
-  const isImage = Boolean(imageBase64);
-  const cleanB64 = isImage ? (imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64).replace(/\s+/g, '') : '';
-  if (isImage && (!cleanB64 || cleanB64.length > 5_500_000)) {
-    return res.status(400).json({ success: false, message: 'ไฟล์รูปสลิปใหญ่เกินกำหนด' });
+  const cleanB64 = imageBase64 ? sanitizeBase64Image(imageBase64) : '';
+  if (imageBase64 && !cleanB64 && !qrText) {
+    return res.status(400).json({
+      success: false,
+      code: '400002',
+      message: 'ไฟล์รูปสลิปไม่ถูกต้องหรือเสียหาย (File is Incorrect.)'
+    });
   }
 
-  const endpoint = isImage
-    ? `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`
-    : `${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`;
-  const body = isImage
-    ? { payload: { imageBase64: cleanB64, checkCondition: { checkDuplicate: true } } }
-    : { payload: { qrCode: qrText.slice(0, 1000), checkCondition: { checkDuplicate: true } } };
-
-  const resp = await axios.post(endpoint, body, {
+  const postSlip2Go = async (endpoint, body) => axios.post(endpoint, body, {
     headers: {
       Authorization: `Bearer ${cfg.slip2goSecretKey}`,
       'Content-Type': 'application/json',
@@ -944,17 +950,40 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     validateStatus: () => true
   });
 
-  const data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-  console.log('slip2go resp:', {
-    httpStatus: resp.status,
-    code: data?.code,
-    status: data?.status,
-    message: data?.message || data?.msg,
-    hasData: Boolean(data?.data)
-  });
+  let resp = null;
+  let data = null;
 
-  if (!data) {
-    return res.status(502).json({ success: false, slip2goStatus: resp.status, message: 'Slip2Go ตอบกลับไม่ถูกต้อง' });
+  if (cleanB64) {
+    resp = await postSlip2Go(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, {
+      payload: { imageBase64: cleanB64, checkCondition: { checkDuplicate: true } }
+    });
+    data = resp.data && typeof resp.data === 'object' ? resp.data : null;
+    console.log('slip2go resp:', {
+      httpStatus: resp.status,
+      code: data?.code,
+      status: data?.status,
+      message: data?.message || data?.msg,
+      hasData: Boolean(data?.data)
+    });
+  }
+
+  const canFallbackQr = qrText && (!cleanB64 || String(data?.code ?? '') === '400002');
+  if (canFallbackQr) {
+    resp = await postSlip2Go(`${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`, {
+      payload: { qrCode: qrText.slice(0, 1000), checkCondition: { checkDuplicate: true } }
+    });
+    data = resp.data && typeof resp.data === 'object' ? resp.data : null;
+    console.log('slip2go resp (qr fallback):', {
+      httpStatus: resp.status,
+      code: data?.code,
+      status: data?.status,
+      message: data?.message || data?.msg,
+      hasData: Boolean(data?.data)
+    });
+  }
+
+  if (!resp || !data) {
+    return res.status(502).json({ success: false, slip2goStatus: resp?.status, message: 'Slip2Go ตอบกลับไม่ถูกต้อง' });
   }
 
   const code = String(data.code ?? '').trim();
@@ -970,7 +999,9 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       success: false,
       slip2goStatus: resp.status,
       code: code || undefined,
-      message: data.message || data.msg || 'ตรวจสอบสลิปไม่สำเร็จ'
+      message: code === '400002'
+        ? 'ไฟล์รูปสลิปไม่ถูกต้อง (File is Incorrect.) กรุณาอัปโหลดรูปสลิป JPG/PNG ที่มี QR ชัดเจน'
+        : (data.message || data.msg || 'ตรวจสอบสลิปไม่สำเร็จ')
     });
   }
 
