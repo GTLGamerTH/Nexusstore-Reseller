@@ -79,7 +79,6 @@ function normalizeIp(raw) {
   return first.replace(/^::ffff:/i, '').trim();
 }
 
-// Item 4: Prefer Vercel-specific trusted IP headers when available, with safe fallback
 function getClientIp(req) {
   const vercelForwarded = normalizeIp(req.headers['x-vercel-forwarded-for']);
   if (vercelForwarded) return vercelForwarded;
@@ -100,7 +99,6 @@ function parseIpList(raw) {
     .filter(Boolean);
 }
 
-// Item 3: Hash API keys before storing or looking up in Redis (fail-closed if SECRET missing)
 function hashApiKey(rawKey) {
   if (!SECRET) {
     throw new Error('missing SECRET for API key hashing');
@@ -925,6 +923,28 @@ function parseBase64Image(raw) {
   return { buf, mime, ext, cleaned };
 }
 
+function buildMultipartFileBody(fieldName, filename, mime, buf, extraFields = {}) {
+  const boundary = '----SlipBoundary' + crypto.randomBytes(12).toString('hex');
+  const chunks = [];
+
+  for (const [k, v] of Object.entries(extraFields)) {
+    chunks.push(Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${String(v)}\r\n`
+    ));
+  }
+
+  chunks.push(Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="${fieldName}"; filename="${filename}"\r\nContent-Type: ${mime}\r\n\r\n`
+  ));
+  chunks.push(buf);
+  chunks.push(Buffer.from(`\r\n--${boundary}--\r\n`));
+
+  return {
+    body: Buffer.concat(chunks),
+    contentType: `multipart/form-data; boundary=${boundary}`
+  };
+}
+
 function isSlip2GoPassed(resp, data) {
   if (!resp || !data || typeof data !== 'object') return false;
   const code = String(data.code ?? '').trim();
@@ -974,12 +994,19 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   let resp = null;
   let data = null;
 
-  if (parsedImg && typeof FormData === 'function' && typeof Blob === 'function') {
-    const fd = new FormData();
-    fd.append('file', new Blob([parsedImg.buf], { type: parsedImg.mime }), `slip.${parsedImg.ext}`);
-    fd.append('payload', JSON.stringify({ checkCondition: { checkDuplicate: true } }));
-    resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, fd, {
-      headers: authHeaders,
+  if (parsedImg) {
+    const mp = buildMultipartFileBody(
+      'file',
+      `slip.${parsedImg.ext}`,
+      parsedImg.mime,
+      parsedImg.buf,
+      { payload: JSON.stringify({ checkCondition: { checkDuplicate: true } }) }
+    );
+    resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, mp.body, {
+      headers: {
+        ...authHeaders,
+        'Content-Type': mp.contentType
+      },
       timeout: 15000,
       validateStatus: () => true
     });
@@ -1117,7 +1144,6 @@ function parseApiKeyRecord(rawVal, fallbackHash = '') {
   };
 }
 
-// Item 3: Lookup API key by HMAC hash + enforce rate limit on /api/v1/*
 const apiKeyAuth = async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -1208,7 +1234,6 @@ function getResellerProducts(rawProducts) {
   });
 }
 
-// Item 3: GET /api/my-api-key returns only masked keys & keyHash id (never plaintext)
 app.get('/api/my-api-key', auth, h(async (req, res) => {
   const rawHashes = await db('SMEMBERS', 'apikeys_h:' + req.user).catch(() => []);
   const hashList = Array.isArray(rawHashes) ? rawHashes.map(String).filter(Boolean) : [];
@@ -1274,7 +1299,6 @@ app.post('/api/my-api-key', auth, h(async (req, res) => {
   };
   await db('SET', 'apikey_h:' + keyHash, JSON.stringify(rec));
   await db('SADD', 'apikeys_h:' + u, keyHash);
-  // Return plaintext key once upon creation so the user can copy it immediately
   res.json({
     success: true,
     apiKey: newKey,
