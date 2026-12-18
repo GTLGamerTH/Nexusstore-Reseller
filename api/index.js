@@ -900,6 +900,118 @@ function getSlipRef(payload) {
   ).trim();
 }
 
+function normalizeNameForMatch(v) {
+  return String(v || '')
+    .toLowerCase()
+    .replace(/^(นาย|นาง|นางสาว|น\.ส\.|mr\.?|mrs\.?|ms\.?)\s*/i, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .trim();
+}
+
+function normalizeDigitsOnly(v) {
+  return String(v || '').replace(/\D+/g, '').trim();
+}
+
+function collectAccountNumbers(node, out = []) {
+  if (!node) return out;
+  if (typeof node === 'string' || typeof node === 'number') {
+    const d = normalizeDigitsOnly(node);
+    if (d.length >= 4) out.push(d);
+    return out;
+  }
+  if (Array.isArray(node)) {
+    node.forEach(item => collectAccountNumbers(item, out));
+    return out;
+  }
+  if (typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) {
+      if (/account|proxy|promptpay|iban|no|number|acct/i.test(k)) {
+        collectAccountNumbers(v, out);
+      }
+    }
+  }
+  return out;
+}
+
+function getSlipReceiverInfo(payload) {
+  const d = getSlipData(payload);
+  const receiverObj = (d.receiver && typeof d.receiver === 'object')
+    ? d.receiver
+    : ((payload.receiver && typeof payload.receiver === 'object') ? payload.receiver : {});
+
+  const names = [];
+  const pushName = v => {
+    if (!v) return;
+    if (typeof v === 'string') {
+      names.push(v);
+    } else if (typeof v === 'object') {
+      if (v.th) names.push(v.th);
+      if (v.en) names.push(v.en);
+      if (v.name) names.push(v.name);
+      if (v.displayName) names.push(v.displayName);
+      if (v.fullName) names.push(v.fullName);
+    }
+  };
+
+  pushName(receiverObj.name);
+  pushName(receiverObj.displayName);
+  pushName(receiverObj.account?.name);
+  pushName(d.receiverName);
+  pushName(d.toAccountName);
+
+  const accounts = collectAccountNumbers(receiverObj);
+  if (d.receiverAccount) accounts.push(normalizeDigitsOnly(d.receiverAccount));
+  if (d.toAccount) accounts.push(normalizeDigitsOnly(d.toAccount));
+
+  return {
+    names: names.map(normalizeNameForMatch).filter(Boolean),
+    accounts: accounts.filter(dNum => dNum.length >= 4)
+  };
+}
+
+function isMaskedDigitsMatch(expectedDigits, actualDigits) {
+  if (!expectedDigits || !actualDigits) return false;
+  if (expectedDigits === actualDigits) return true;
+  if (actualDigits.length >= 4 && expectedDigits.endsWith(actualDigits)) return true;
+  if (expectedDigits.length >= 4 && actualDigits.endsWith(expectedDigits)) return true;
+  return false;
+}
+
+function verifySlipReceiver(payload, cfg) {
+  const expectedName = normalizeNameForMatch(cfg.accountName);
+  const expectedAcct = normalizeDigitsOnly(cfg.bankAccount);
+  const rec = getSlipReceiverInfo(payload);
+
+  // ต้องมีข้อมูลผู้รับอย่างน้อย 1 อย่างจากฝั่ง Slip2Go เพื่อยืนยันว่าไม่ใช่คนโอน/ข้อมูลว่าง
+  if (!rec.names.length && !rec.accounts.length) {
+    return { ok: false, message: 'ไม่พบข้อมูลผู้รับเงินบนสลิป กรุณาตรวจสอบสลิปอีกครั้ง' };
+  }
+
+  const nameMatched = !expectedName || rec.names.some(n => n === expectedName || n.includes(expectedName) || expectedName.includes(n));
+  const acctMatched = !expectedAcct || rec.accounts.some(a => isMaskedDigitsMatch(expectedAcct, a));
+
+  if (expectedName && expectedAcct) {
+    if (!nameMatched && !acctMatched) {
+      return { ok: false, message: 'ชื่อและเลขบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีรับโอนของร้านค้า' };
+    }
+    if (!nameMatched) {
+      return { ok: false, message: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีรับโอนของร้านค้า' };
+    }
+    if (!acctMatched) {
+      return { ok: false, message: 'เลขบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีรับโอนของร้านค้า' };
+    }
+    return { ok: true };
+  }
+
+  if (expectedName && !nameMatched) {
+    return { ok: false, message: 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีรับโอนของร้านค้า' };
+  }
+  if (expectedAcct && !acctMatched) {
+    return { ok: false, message: 'เลขบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีรับโอนของร้านค้า' };
+  }
+  return { ok: true };
+}
+
 function parseBase64Image(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
@@ -1075,7 +1187,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   const code = String(data.code ?? '').trim();
   if (!isSlip2GoPassed(resp, data)) {
     const rawMsg = String(data.message || data.msg || '');
-    const isNameMismatch = /name|receiver|account|ชื่อ|บัญชี|ไม่ตรง/i.test(rawMsg);
+    const isNameMismatch = /receiver|account|ชื่อผู้รับ|บัญชีผู้รับ|ไม่ตรง/i.test(rawMsg);
     const isDuplicate = /duplicate|used|ซ้ำ|ใช้งานไปแล้ว/i.test(rawMsg) || code === '409001';
     return res.status(isDuplicate ? 409 : 400).json({
       success: false,
@@ -1089,6 +1201,15 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
             : (code === '400002'
                 ? 'ไฟล์รูปสลิปไม่ถูกต้อง (File is Incorrect.) ลองอัปโหลดรูปสลิปต้นฉบับ JPG/PNG ที่ไม่ถูกบีบอัดหรือแคปซ้อน'
                 : (rawMsg || 'ตรวจสอบสลิปไม่สำเร็จ')))
+    });
+  }
+
+  const receiverCheck = verifySlipReceiver(data, cfg);
+  if (!receiverCheck.ok) {
+    return res.status(400).json({
+      success: false,
+      reason: 'name_mismatch',
+      message: receiverCheck.message
     });
   }
 
