@@ -51,45 +51,17 @@ const supplier = axios.create({
   timeout: 15000
 });
 
-function buildSupplierHeaders(sup) {
-  const token = String(sup?.token || '').trim();
-  const authType = String(sup?.authType || 'custom').toLowerCase().trim();
-  const customHeader = String(sup?.authHeader || 'X-API-Token').trim() || 'X-API-Token';
-  const headers = {
-    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.7)',
-    Accept: 'application/json'
-  };
-  if (token) {
-    if (authType === 'bearer') {
-      headers.Authorization = `Bearer ${token}`;
-    } else if (authType === 'x-api-key') {
-      headers['X-API-Key'] = token;
-    } else {
-      headers[customHeader] = token;
-      headers.Authorization = `Bearer ${token}`;
-      headers['X-API-Key'] = token;
-    }
-  }
-  return headers;
-}
-
-function resolveSupplierEndpoint(baseUrl, rawPath, defaultSuffix) {
-  const p = String(rawPath || '').trim();
-  if (/^https?:\/\//i.test(p)) return p;
-  const base = String(baseUrl || '').trim().replace(/\/+$/, '');
-  if (!p) return `${base}${defaultSuffix}`;
-  const cleanP = p.startsWith('/') ? p : `/${p}`;
-  if (base.endsWith('/api/v1') && cleanP.startsWith('/api/v1/')) {
-    return `${base}${cleanP.slice('/api/v1'.length)}`;
-  }
-  return `${base}${cleanP}`;
-}
-
 function createSupplierClient(sup) {
+  const token = String(sup?.token || '').trim();
   const baseURL = String(sup?.baseUrl || '').trim().replace(/\/+$/, '');
   return axios.create({
     baseURL,
-    headers: buildSupplierHeaders(sup),
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-API-Key': token,
+      'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.6)',
+      Accept: 'application/json'
+    },
     timeout: 15000
   });
 }
@@ -329,27 +301,15 @@ const DEFAULT_PAY_INFO = 'เติมขั้นต่ำ 10 บาทเท�
 function normalizeSuppliers(rawSuppliers) {
   if (!Array.isArray(rawSuppliers)) return [];
   return rawSuppliers
-    .map((s, idx) => {
-      const rate = Number(s?.exchangeRate);
-      const divisor = Number(s?.balanceDivisor);
-      return {
-        id: String(s?.id || `sup_${idx + 1}`).trim().slice(0, 60),
-        name: String(s?.name || `ซัพพลายเออร์ ${idx + 1}`).trim().slice(0, 80),
-        baseUrl: String(s?.baseUrl || '').trim().replace(/\/+$/, '').slice(0, 300),
-        authType: ['bearer', 'x-api-key', 'custom'].includes(String(s?.authType || '').toLowerCase())
-          ? String(s.authType).toLowerCase()
-          : 'custom',
-        authHeader: String(s?.authHeader || 'X-API-Token').trim().slice(0, 80) || 'X-API-Token',
-        token: String(s?.token || '').trim().slice(0, 400),
-        currency: String(s?.currency || 'THB').trim().slice(0, 12) || 'THB',
-        exchangeRate: Number.isFinite(rate) && rate > 0 ? exactNum(rate) : 1,
-        balanceDivisor: Number.isFinite(divisor) && divisor > 0 ? exactNum(divisor) : 1,
-        productsPath: String(s?.productsPath || P_PRODUCTS).trim() || P_PRODUCTS,
-        balancePath: String(s?.balancePath || '/me').trim() || '/me',
-        orderPath: String(s?.orderPath || P_ORDER).trim() || P_ORDER,
-        enabled: s?.enabled !== false
-      };
-    })
+    .map((s, idx) => ({
+      id: String(s?.id || `sup_${idx + 1}`).trim().slice(0, 60),
+      name: String(s?.name || `ซัพพลายเออร์ ${idx + 1}`).trim().slice(0, 80),
+      baseUrl: String(s?.baseUrl || '').trim().replace(/\/+$/, '').slice(0, 300),
+      token: String(s?.token || '').trim().slice(0, 400),
+      productsPath: String(s?.productsPath || P_PRODUCTS).trim() || P_PRODUCTS,
+      orderPath: String(s?.orderPath || P_ORDER).trim() || P_ORDER,
+      enabled: s?.enabled !== false
+    }))
     .filter(s => s.baseUrl && s.token)
     .slice(0, 20);
 }
@@ -371,41 +331,6 @@ function normalizeProductOverrides(rawOverrides) {
       image: String(val.image || '').trim().slice(0, 500),
       normalPrice: Number.isFinite(normalPrice) ? normalPrice : null,
       vipPrice: Number.isFinite(vipPrice) ? vipPrice : null
-    };
-  }
-  return out;
-}
-
-function normalizeImportedProducts(rawImported) {
-  if (!rawImported || typeof rawImported !== 'object') return {};
-  const out = {};
-  for (const [key, val] of Object.entries(rawImported)) {
-    const k = String(key || '').trim();
-    if (!k || !val || typeof val !== 'object') continue;
-    const variants = {};
-    if (val.variants && typeof val.variants === 'object') {
-      for (const [vk, vv] of Object.entries(val.variants)) {
-        if (!vv || typeof vv !== 'object') continue;
-        variants[String(vk)] = {
-          label: String(vv.label || '').trim().slice(0, 100),
-          normalPrice: vv.normalPrice === '' || vv.normalPrice === null || vv.normalPrice === undefined
-            ? null
-            : Math.max(0, exactNum(vv.normalPrice)),
-          vipPrice: vv.vipPrice === '' || vv.vipPrice === null || vv.vipPrice === undefined
-            ? null
-            : Math.max(0, exactNum(vv.vipPrice)),
-          enabled: vv.enabled !== false
-        };
-      }
-    }
-    out[k] = {
-      supplierId: String(val.supplierId || '').trim(),
-      sourceProductId: String(val.sourceProductId || k).trim(),
-      name: String(val.name || '').trim().slice(0, 140),
-      category: String(val.category || 'ทั่วไป').trim().slice(0, 80),
-      image: String(val.image || '').trim().slice(0, 500),
-      importedAt: Number(val.importedAt) || Date.now(),
-      variants
     };
   }
   return out;
@@ -451,7 +376,6 @@ async function getStoreSettings() {
   const announcement = String(saved.announcement ?? '').trim().slice(0, 240);
   const suppliers = normalizeSuppliers(saved.suppliers);
   const productOverrides = normalizeProductOverrides(saved.productOverrides);
-  const importedProducts = normalizeImportedProducts(saved.importedProducts);
 
   return {
     slip2goApiUrl,
@@ -474,7 +398,6 @@ async function getStoreSettings() {
     announcement,
     suppliers,
     productOverrides,
-    importedProducts,
     slipEnabled: Boolean(slip2goSecretKey),
     updatedAt: saved.updatedAt || null,
     updatedBy: saved.updatedBy || null
@@ -489,14 +412,8 @@ function getActiveSuppliers(cfg) {
       id: 'env_default',
       name: 'ซัพพลายเออร์หลัก (ENV)',
       baseUrl: String(E.SUPPLIER_API_URL || '').trim().replace(/\/+$/, ''),
-      authType: 'custom',
-      authHeader: 'X-API-Token',
       token: TOKEN,
-      currency: 'THB',
-      exchangeRate: 1,
-      balanceDivisor: 1,
       productsPath: P_PRODUCTS,
-      balancePath: '/me',
       orderPath: P_ORDER,
       enabled: true
     }];
@@ -684,99 +601,6 @@ function buildProductSummary(baseId, name, meta, pkgList, disabled = false) {
   };
 }
 
-function extractSupplierBalance(payload, sup) {
-  const d = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-  const raw = d?.balance ?? d?.credit ?? d?.credits ?? d?.money ?? d?.wallet ?? payload?.balance ?? payload?.credit;
-  const num = Number(String(raw ?? '').replace(/,/g, '').trim());
-  if (!Number.isFinite(num)) return null;
-  const divisor = sup?.balanceDivisor > 0 ? sup.balanceDivisor : 1;
-  const rate = sup?.exchangeRate > 0 ? sup.exchangeRate : 1;
-  return exactNum((num / divisor) * rate);
-}
-
-async function fetchSupplierCatalog(sup) {
-  const client = createSupplierClient(sup);
-  const endpoint = resolveSupplierEndpoint(sup.baseUrl, sup.productsPath, P_PRODUCTS);
-  const r = await client.get(endpoint);
-  const raw = Array.isArray(r.data?.data)
-    ? r.data.data
-    : Array.isArray(r.data?.products)
-      ? r.data.products
-      : Array.isArray(r.data?.items)
-        ? r.data.items
-        : Array.isArray(r.data)
-          ? r.data
-          : [];
-
-  const groupedMap = new Map();
-  const groupOrder = [];
-  const rate = sup.exchangeRate > 0 ? sup.exchangeRate : 1;
-
-  raw.forEach((i, idx) => {
-    const rawId = i.id ?? idx;
-    const scopedId = `${sup.id}:${rawId}`;
-    const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
-    const { baseName, pkgLabel } = splitDurationFromName(rawName);
-    const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? 99);
-    const rawCost = exactNum((i.price ?? i.min_price ?? i.cost ?? 0) * rate);
-    const explicitGroup = i.group_id ?? i.parent_id ?? null;
-    const groupKey = explicitGroup
-      ? `grp:${sup.id}:${explicitGroup}`
-      : `name:${sup.id}:${baseName.toLowerCase()}`;
-
-    const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
-    const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
-      ? rawPkgs.map((pkg, pIdx) => ({
-          id: `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}`,
-          rawId: pkg.id ?? null,
-          rawCode: pkg.code ?? null,
-          supplierId: sup.id,
-          supplierName: sup.name,
-          label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
-          stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
-          costPrice: exactNum((pkg.price ?? pkg.cost ?? rawCost / rate) * rate)
-        }))
-      : [{
-          id: scopedId,
-          rawId: i.id ?? null,
-          rawCode: i.code ?? null,
-          supplierId: sup.id,
-          supplierName: sup.name,
-          label: i.package_label || i.duration || pkgLabel || 'มาตรฐาน',
-          stock: baseStock,
-          costPrice: rawCost
-        }];
-
-    if (!groupedMap.has(groupKey)) {
-      groupedMap.set(groupKey, {
-        id: explicitGroup ? `${sup.id}:${explicitGroup}` : scopedId,
-        rawProductId: explicitGroup || rawId,
-        supplierId: sup.id,
-        supplierName: sup.name,
-        name: baseName,
-        description: i.description || i.detail || i.subtitle || '',
-        image: i.image || i.thumbnail || i.cover || i.img || '',
-        badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
-        category: i.category || i.platform || 'ทั่วไป',
-        popular: Boolean(i.popular || i.is_popular || i.featured),
-        rawPackages: []
-      });
-      groupOrder.push(groupKey);
-    }
-
-    const entry = groupedMap.get(groupKey);
-    if (!entry.image && (i.image || i.thumbnail || i.cover || i.img)) {
-      entry.image = i.image || i.thumbnail || i.cover || i.img;
-    }
-    for (const pk of pkgs) {
-      const existsPkg = entry.rawPackages.some(existing => String(existing.id) === String(pk.id));
-      if (!existsPkg) entry.rawPackages.push(pk);
-    }
-  });
-
-  return groupOrder.map(key => groupedMap.get(key));
-}
-
 async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
   const now = Date.now();
   if (!forceRefresh && Array.isArray(productCache.items) && productCache.expiresAt > now) {
@@ -785,77 +609,140 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
 
   const cfg = cfgOverride || (await getStoreSettings());
   const activeSuppliers = getActiveSuppliers(cfg);
-  const all = [];
+  const groupedMap = new Map();
+  const groupOrder = [];
 
   for (const sup of activeSuppliers) {
+    let raw = [];
     try {
-      const list = await fetchSupplierCatalog(sup);
-      all.push(...list);
+      const client = createSupplierClient(sup);
+      const r = await client.get(sup.productsPath || P_PRODUCTS);
+      raw = Array.isArray(r.data?.data)
+        ? r.data.data
+        : Array.isArray(r.data?.products)
+          ? r.data.products
+          : Array.isArray(r.data?.items)
+            ? r.data.items
+            : Array.isArray(r.data)
+              ? r.data
+              : [];
     } catch (e) {
       console.error(`supplier(${sup.id}) products error:`, e.message);
+      continue;
     }
+
+    raw.forEach((i, idx) => {
+      const rawId = i.id ?? idx;
+      const scopedId = activeSuppliers.length > 1 ? `${sup.id}:${rawId}` : String(rawId);
+      const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
+      const { baseName, pkgLabel } = splitDurationFromName(rawName);
+      const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? 99);
+      const rawCost = exactNum(i.price ?? i.min_price ?? i.cost ?? 0);
+      const explicitGroup = i.group_id ?? i.parent_id ?? null;
+      const groupKey = explicitGroup
+        ? `grp:${sup.id}:${explicitGroup}`
+        : `name:${sup.id}:${baseName.toLowerCase()}`;
+
+      const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
+      const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
+        ? rawPkgs.map((pkg, pIdx) => ({
+            id: activeSuppliers.length > 1 ? `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}` : (pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`),
+            rawId: pkg.id ?? null,
+            rawCode: pkg.code ?? null,
+            supplierId: sup.id,
+            supplierName: sup.name,
+            label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
+            stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
+            costPrice: exactNum(pkg.price ?? pkg.cost ?? rawCost)
+          }))
+        : [{
+            id: scopedId,
+            rawId: i.id ?? null,
+            rawCode: i.code ?? null,
+            supplierId: sup.id,
+            supplierName: sup.name,
+            label: i.package_label || i.duration || pkgLabel || 'มาตรฐาน',
+            stock: baseStock,
+            costPrice: rawCost
+          }];
+
+      if (!groupedMap.has(groupKey)) {
+        groupedMap.set(groupKey, {
+          id: explicitGroup ? (activeSuppliers.length > 1 ? `${sup.id}:${explicitGroup}` : explicitGroup) : scopedId,
+          rawProductId: explicitGroup || rawId,
+          supplierId: sup.id,
+          supplierName: sup.name,
+          name: baseName,
+          description: i.description || i.detail || i.subtitle || '',
+          image: i.image || i.thumbnail || i.cover || i.img || '',
+          badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
+          category: i.category || i.platform || 'ทั่วไป',
+          popular: Boolean(i.popular || i.is_popular || i.featured),
+          rawPackages: []
+        });
+        groupOrder.push(groupKey);
+      }
+
+      const entry = groupedMap.get(groupKey);
+      if (!entry.image && (i.image || i.thumbnail || i.cover || i.img)) {
+        entry.image = i.image || i.thumbnail || i.cover || i.img;
+      }
+      for (const pk of pkgs) {
+        const existsPkg = entry.rawPackages.some(existing => String(existing.id) === String(pk.id));
+        if (!existsPkg) entry.rawPackages.push(pk);
+      }
+    });
   }
 
-  if (all.length || !Array.isArray(productCache.items)) {
+  const list = groupOrder.map(key => groupedMap.get(key));
+  if (list.length || !Array.isArray(productCache.items)) {
     productCache = {
-      items: all,
+      items: list,
       expiresAt: now + PRODUCT_CACHE_TTL_MS
     };
   }
-  return all;
+  return list;
 }
 
 async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal') {
   const cfg = cfgOverride || (await getStoreSettings());
   const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
   const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
+  const tierRule = resolveTierMarginConfig(cfg, tier);
   const overrides = cfg.productOverrides || {};
-  const imported = cfg.importedProducts || {};
 
   return grouped.map(g => {
     const idKey = String(g.id).trim();
-    const imp = imported[idKey] || null;
     const ov = overrides[idKey] || {};
     const isDisabled = disabledSet.has(idKey);
-    const displayName = ov.name || imp?.name || g.name;
-    const displayImage = ov.image || imp?.image || g.image || '';
-    const displayCategory = imp?.category || g.category || 'ทั่วไป';
+    const displayName = ov.name || g.name;
+    const displayImage = ov.image || g.image || '';
 
-    const pkgList = g.rawPackages
-      .map(pk => {
-        const pkId = String(pk.id);
-        const vOv = imp?.variants?.[pkId] || null;
-        if (vOv && vOv.enabled === false) return null;
-        const cost = exactNum(pk.costPrice || 0);
-        const normalPrice = typeof vOv?.normalPrice === 'number' && Number.isFinite(vOv.normalPrice)
-          ? vOv.normalPrice
-          : (typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
-              ? ov.normalPrice
-              : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin));
-        const vipPrice = typeof vOv?.vipPrice === 'number' && Number.isFinite(vOv.vipPrice)
-          ? vOv.vipPrice
-          : (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
-              ? ov.vipPrice
-              : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin));
-        const activePrice = tier === 'vip' ? vipPrice : normalPrice;
-        return {
-          id: pk.id,
-          rawId: pk.rawId,
-          rawCode: pk.rawCode,
-          supplierId: pk.supplierId || g.supplierId,
-          supplierName: pk.supplierName || g.supplierName,
-          label: vOv?.label || pk.label,
-          stock: isDisabled ? 0 : exactNum(pk.stock ?? 0),
-          costPrice: cost,
-          normalPrice,
-          vipPrice,
-          tierPrice: activePrice,
-          price: activePrice
-        };
-      })
-      .filter(Boolean);
-
-    return buildProductSummary(g.id, displayName, { ...g, image: displayImage, category: displayCategory }, pkgList, isDisabled);
+    const pkgList = g.rawPackages.map(pk => {
+      const cost = exactNum(pk.costPrice || 0);
+      const normalPrice = typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
+        ? ov.normalPrice
+        : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
+      const vipPrice = typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
+        ? ov.vipPrice
+        : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
+      const activePrice = tier === 'vip' ? vipPrice : normalPrice;
+      return {
+        id: pk.id,
+        rawId: pk.rawId,
+        rawCode: pk.rawCode,
+        supplierId: pk.supplierId || g.supplierId,
+        supplierName: pk.supplierName || g.supplierName,
+        label: pk.label,
+        stock: isDisabled ? 0 : exactNum(pk.stock ?? 0),
+        costPrice: cost,
+        normalPrice,
+        vipPrice,
+        tierPrice: activePrice,
+        price: activePrice
+      };
+    });
+    return buildProductSummary(g.id, displayName, { ...g, image: displayImage }, pkgList, isDisabled);
   });
 }
 
@@ -889,11 +776,9 @@ async function callSupplierOrder(product, pkg, quantity, cfg) {
 
   const targetSup = (cfg?.suppliers || []).find(s => s.id === (pkg.supplierId || product.supplierId) && s.enabled !== false);
   const client = targetSup ? createSupplierClient(targetSup) : supplier;
-  const endpoint = targetSup
-    ? resolveSupplierEndpoint(targetSup.baseUrl, targetSup.orderPath, P_ORDER)
-    : P_ORDER;
+  const orderPath = targetSup?.orderPath || P_ORDER;
 
-  const res = await client.post(endpoint, payload, { validateStatus: () => true });
+  const res = await client.post(orderPath, payload, { validateStatus: () => true });
   const body = res.data || {};
   const isHttpOk = res.status >= 200 && res.status < 300;
   const isExplicitFail =
@@ -1686,49 +1571,41 @@ app.post('/api/admin/user-password', auth, admin, h(async (req, res) => {
   });
 }));
 
-function serializeAdminSettings(cfg) {
-  return {
-    slip2goApiUrl: cfg.slip2goApiUrl,
-    hasSlip2goSecret: cfg.hasSlip2goSecret,
-    bankName: cfg.bankName,
-    bankAccount: cfg.bankAccount,
-    accountName: cfg.accountName,
-    adminNote: cfg.adminNote,
-    minTopup: cfg.minTopup,
-    normalMarginType: cfg.normalMarginType,
-    normalMargin: cfg.normalMargin,
-    resellerMarginType: cfg.resellerMarginType,
-    resellerMargin: cfg.resellerMargin,
-    vipMarginType: cfg.vipMarginType,
-    vipMargin: cfg.vipMargin,
-    disabledProductIds: cfg.disabledProductIds,
-    announcement: cfg.announcement,
-    suppliers: (cfg.suppliers || []).map(s => ({
-      id: s.id,
-      name: s.name,
-      baseUrl: s.baseUrl,
-      authType: s.authType || 'custom',
-      authHeader: s.authHeader || 'X-API-Token',
-      hasToken: Boolean(s.token),
-      currency: s.currency || 'THB',
-      exchangeRate: s.exchangeRate || 1,
-      balanceDivisor: s.balanceDivisor || 1,
-      productsPath: s.productsPath,
-      balancePath: s.balancePath || '/me',
-      orderPath: s.orderPath,
-      enabled: s.enabled !== false
-    })),
-    productOverrides: cfg.productOverrides,
-    importedProducts: cfg.importedProducts,
-    slipEnabled: cfg.slipEnabled,
-    updatedAt: cfg.updatedAt,
-    updatedBy: cfg.updatedBy
-  };
-}
-
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
-  res.json({ success: true, settings: serializeAdminSettings(cfg) });
+  res.json({
+    success: true,
+    settings: {
+      slip2goApiUrl: cfg.slip2goApiUrl,
+      hasSlip2goSecret: cfg.hasSlip2goSecret,
+      bankName: cfg.bankName,
+      bankAccount: cfg.bankAccount,
+      accountName: cfg.accountName,
+      adminNote: cfg.adminNote,
+      minTopup: cfg.minTopup,
+      normalMarginType: cfg.normalMarginType,
+      normalMargin: cfg.normalMargin,
+      resellerMarginType: cfg.resellerMarginType,
+      resellerMargin: cfg.resellerMargin,
+      vipMarginType: cfg.vipMarginType,
+      vipMargin: cfg.vipMargin,
+      disabledProductIds: cfg.disabledProductIds,
+      announcement: cfg.announcement,
+      suppliers: (cfg.suppliers || []).map(s => ({
+        id: s.id,
+        name: s.name,
+        baseUrl: s.baseUrl,
+        hasToken: Boolean(s.token),
+        productsPath: s.productsPath,
+        orderPath: s.orderPath,
+        enabled: s.enabled !== false
+      })),
+      productOverrides: cfg.productOverrides,
+      slipEnabled: cfg.slipEnabled,
+      updatedAt: cfg.updatedAt,
+      updatedBy: cfg.updatedBy
+    }
+  });
 }));
 
 app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
@@ -1781,7 +1658,7 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   if (Array.isArray(req.body.suppliers)) {
     const existingById = new Map((currentCfg.suppliers || []).map(s => [s.id, s]));
     nextSuppliers = normalizeSuppliers(req.body.suppliers.map(s => {
-      const prev = existingById.get(String(s?.id || '').trim()) || existingById.get(String(s?.originalId || '').trim());
+      const prev = existingById.get(String(s?.id || '').trim());
       return {
         ...s,
         token: String(s?.token || '').trim() || prev?.token || ''
@@ -1794,14 +1671,6 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     nextOverrides = {
       ...currentCfg.productOverrides,
       ...normalizeProductOverrides(req.body.productOverrides)
-    };
-  }
-
-  let nextImported = currentCfg.importedProducts;
-  if (req.body.importedProducts && typeof req.body.importedProducts === 'object') {
-    nextImported = {
-      ...currentCfg.importedProducts,
-      ...normalizeImportedProducts(req.body.importedProducts)
     };
   }
 
@@ -1836,7 +1705,6 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     disabledProductIds,
     suppliers: nextSuppliers,
     productOverrides: nextOverrides,
-    importedProducts: nextImported,
     updatedAt: Date.now(),
     updatedBy: req.user
   };
@@ -1845,126 +1713,38 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   productCache.expiresAt = 0;
   const current = await getStoreSettings();
 
-  res.json({ success: true, settings: serializeAdminSettings(current) });
-}));
-
-app.post('/api/admin/supplier-test', auth, admin, h(async (req, res) => {
-  const cfg = await getStoreSettings();
-  const bodySup = req.body.supplier || {};
-  const existing = (cfg.suppliers || []).find(s => s.id === bodySup.id || s.id === bodySup.originalId);
-  const sup = normalizeSuppliers([{
-    ...existing,
-    ...bodySup,
-    token: String(bodySup.token || '').trim() || existing?.token || ''
-  }])[0];
-  if (!sup) {
-    return res.status(400).json({ success: false, message: 'กรุณาระบุ Base URL และ API Token ของค่าย' });
-  }
-
-  const client = createSupplierClient(sup);
-  let balance = null;
-  let productCount = 0;
-  let balError = '';
-
-  try {
-    const balUrl = resolveSupplierEndpoint(sup.baseUrl, sup.balancePath, '/me');
-    const br = await client.get(balUrl, { validateStatus: () => true });
-    if (br.status >= 200 && br.status < 300) {
-      balance = extractSupplierBalance(br.data, sup);
-    } else {
-      balError = `HTTP ${br.status}`;
-    }
-  } catch (e) {
-    balError = e.message;
-  }
-
-  try {
-    const list = await fetchSupplierCatalog(sup);
-    productCount = list.length;
-  } catch (e) {
-    return res.status(502).json({
-      success: false,
-      message: `เชื่อมต่อค่ายไม่สำเร็จ: ${e.message}`
-    });
-  }
-
   res.json({
     success: true,
-    supplierId: sup.id,
-    balance,
-    productCount,
-    balanceNote: balError ? `ดึงยอดเงินไม่ได้ (${balError})` : 'พร้อมใช้งาน'
-  });
-}));
-
-app.get('/api/admin/supplier-catalog', auth, admin, h(async (req, res) => {
-  const cfg = await getStoreSettings();
-  const supId = String(req.query.supplierId || '').trim();
-  const sup = (cfg.suppliers || []).find(s => s.id === supId);
-  if (!sup) {
-    return res.status(404).json({ success: false, message: 'ไม่พบค่าย API ที่เลือก' });
-  }
-
-  let balance = null;
-  try {
-    const client = createSupplierClient(sup);
-    const balUrl = resolveSupplierEndpoint(sup.baseUrl, sup.balancePath, '/me');
-    const br = await client.get(balUrl, { validateStatus: () => true });
-    if (br.status >= 200 && br.status < 300) {
-      balance = extractSupplierBalance(br.data, sup);
+    settings: {
+      slip2goApiUrl: current.slip2goApiUrl,
+      hasSlip2goSecret: current.hasSlip2goSecret,
+      bankName: current.bankName,
+      bankAccount: current.bankAccount,
+      accountName: current.accountName,
+      adminNote: current.adminNote,
+      announcement: current.announcement,
+      minTopup: current.minTopup,
+      normalMarginType: current.normalMarginType,
+      normalMargin: current.normalMargin,
+      resellerMarginType: current.resellerMarginType,
+      resellerMargin: current.resellerMargin,
+      vipMarginType: current.vipMarginType,
+      vipMargin: current.vipMargin,
+      disabledProductIds: current.disabledProductIds,
+      suppliers: (current.suppliers || []).map(s => ({
+        id: s.id,
+        name: s.name,
+        baseUrl: s.baseUrl,
+        hasToken: Boolean(s.token),
+        productsPath: s.productsPath,
+        orderPath: s.orderPath,
+        enabled: s.enabled !== false
+      })),
+      productOverrides: current.productOverrides,
+      slipEnabled: current.slipEnabled,
+      updatedAt: current.updatedAt,
+      updatedBy: current.updatedBy
     }
-  } catch {}
-
-  const grouped = await fetchSupplierCatalog(sup);
-  const imported = cfg.importedProducts || {};
-  const items = grouped.map(g => {
-    const idStr = String(g.id);
-    const imp = imported[idStr] || null;
-    const costs = g.rawPackages.map(pk => exactNum(pk.costPrice || 0));
-    const minCost = costs.length ? Math.min(...costs) : 0;
-    const maxCost = costs.length ? Math.max(...costs) : 0;
-    return {
-      id: idStr,
-      supplierId: sup.id,
-      supplierName: sup.name,
-      name: g.name,
-      category: g.category,
-      image: g.image || '',
-      minCost,
-      maxCost,
-      variantCount: g.rawPackages.length,
-      imported: Boolean(imp),
-      importedData: imp,
-      packages: g.rawPackages.map(pk => {
-        const vOv = imp?.variants?.[String(pk.id)] || null;
-        const cost = exactNum(pk.costPrice || 0);
-        return {
-          id: pk.id,
-          label: vOv?.label || pk.label,
-          stock: exactNum(pk.stock ?? 0),
-          costPrice: cost,
-          normalPrice: vOv?.normalPrice ?? calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin),
-          vipPrice: vOv?.vipPrice ?? calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin),
-          enabled: vOv ? vOv.enabled !== false : true
-        };
-      })
-    };
-  });
-
-  res.json({
-    success: true,
-    supplier: {
-      id: sup.id,
-      name: sup.name,
-      baseUrl: sup.baseUrl,
-      authType: sup.authType,
-      authHeader: sup.authHeader,
-      productsPath: sup.productsPath,
-      balancePath: sup.balancePath,
-      orderPath: sup.orderPath,
-      balance
-    },
-    items
   });
 }));
 
@@ -1991,28 +1771,21 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
   const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
   const overrides = cfg.productOverrides || {};
-  const imported = cfg.importedProducts || {};
   const items = grouped.map(g => {
     const idStr = String(g.id);
     const isDisabled = disabledSet.has(idStr.trim());
     const ov = overrides[idStr] || {};
-    const imp = imported[idStr] || null;
     const pkgs = g.rawPackages.map(pk => {
-      const vOv = imp?.variants?.[String(pk.id)] || null;
       const cost = exactNum(pk.costPrice || 0);
-      const normalPrice = typeof vOv?.normalPrice === 'number' && Number.isFinite(vOv.normalPrice)
-        ? vOv.normalPrice
-        : (typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
-            ? ov.normalPrice
-            : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin));
-      const vipPrice = typeof vOv?.vipPrice === 'number' && Number.isFinite(vOv.vipPrice)
-        ? vOv.vipPrice
-        : (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
-            ? ov.vipPrice
-            : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin));
+      const normalPrice = typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
+        ? ov.normalPrice
+        : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
+      const vipPrice = typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
+        ? ov.vipPrice
+        : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
       return {
         id: pk.id,
-        label: vOv?.label || pk.label,
+        label: pk.label,
         stock: isDisabled ? 0 : exactNum(pk.stock ?? 0),
         costPrice: cost,
         normalPrice,
@@ -2024,13 +1797,12 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
       supplierId: g.supplierId || '',
       supplierName: g.supplierName || '',
       name: g.name,
-      customName: ov.name || imp?.name || '',
-      category: imp?.category || g.category,
+      customName: ov.name || '',
+      category: g.category,
       image: g.image || '',
-      customImage: ov.image || imp?.image || '',
+      customImage: ov.image || '',
       customNormalPrice: ov.normalPrice ?? '',
       customVipPrice: ov.vipPrice ?? '',
-      imported: Boolean(imp),
       disabled: isDisabled,
       packages: pkgs
     };
