@@ -96,9 +96,106 @@ const h = fn => (req, res) =>
   });
 
 function exactNum(v) {
+  if (typeof v === 'string') {
+    const cleaned = v.replace(/[^\d.-]/g, '');
+    if (!cleaned || cleaned === '-' || cleaned === '.') return 0;
+    const n = Number(cleaned);
+    if (!Number.isFinite(n)) return 0;
+    return Math.round(n * 1e6) / 1e6;
+  }
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
   return Math.round(n * 1e6) / 1e6;
+}
+
+function parseFiniteOrNull(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const cleaned = String(v).replace(/[^\d.-]/g, '');
+  if (!cleaned || cleaned === '-' || cleaned === '.') return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+function extractArrayFromSupplierResponse(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== 'object') return [];
+  const candidates = [
+    payload.data,
+    payload.products,
+    payload.items,
+    payload.result,
+    payload.list,
+    payload.data?.data,
+    payload.data?.products,
+    payload.data?.items,
+    payload.data?.list,
+    payload.result?.data,
+    payload.result?.products,
+    payload.result?.items
+  ];
+  for (const c of candidates) {
+    if (Array.isArray(c)) return c;
+  }
+  return [];
+}
+
+function extractCostFromItem(item, fallbackCost = 0) {
+  if (!item || typeof item !== 'object') return exactNum(fallbackCost);
+  const directKeys = [
+    'cost_price', 'costPrice', 'cost', 'reseller_price', 'resellerPrice',
+    'agent_price', 'agentPrice', 'member_price', 'memberPrice',
+    'price', 'min_price', 'minPrice', 'sell_price', 'sellPrice',
+    'unit_price', 'unitPrice', 'amount', 'price_thb', 'priceThb'
+  ];
+  for (const k of directKeys) {
+    const parsed = parseFiniteOrNull(item[k]);
+    if (parsed !== null && parsed > 0) return parsed;
+  }
+  const nestedObjs = [item.pricing, item.price_info, item.meta, item.data];
+  for (const obj of nestedObjs) {
+    if (!obj || typeof obj !== 'object') continue;
+    for (const k of directKeys) {
+      const parsed = parseFiniteOrNull(obj[k]);
+      if (parsed !== null && parsed > 0) return parsed;
+    }
+  }
+  for (const k of directKeys) {
+    const parsed = parseFiniteOrNull(item[k]);
+    if (parsed !== null) return parsed;
+  }
+  return exactNum(fallbackCost);
+}
+
+function extractSupplierBalance(payload, divisor = 1) {
+  if (!payload || typeof payload !== 'object') return null;
+  const containers = [
+    payload,
+    payload.data,
+    payload.result,
+    payload.user,
+    payload.member,
+    payload.wallet,
+    payload.account,
+    payload.data?.data,
+    payload.data?.user,
+    payload.data?.wallet,
+    payload.result?.data,
+    payload.result?.user,
+    payload.result?.wallet
+  ];
+  const keys = ['balance', 'credit', 'credits', 'amount', 'wallet_balance', 'money', 'points', 'remain', 'remaining'];
+  for (const obj of containers) {
+    if (!obj || typeof obj !== 'object') continue;
+    for (const k of keys) {
+      const parsed = parseFiniteOrNull(obj[k]);
+      if (parsed !== null) {
+        const div = exactNum(divisor) > 0 ? exactNum(divisor) : 1;
+        return exactNum(parsed / div);
+      }
+    }
+  }
+  return null;
 }
 
 function formatMoney(v) {
@@ -649,16 +746,16 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
     try {
       const client = createSupplierClient(sup);
       const url = resolveSupplierUrl(sup, sup.productsPath, P_PRODUCTS);
-      const r = await client.get(url);
-      raw = Array.isArray(r.data?.data)
-        ? r.data.data
-        : Array.isArray(r.data?.products)
-          ? r.data.products
-          : Array.isArray(r.data?.items)
-            ? r.data.items
-            : Array.isArray(r.data)
-              ? r.data
-              : [];
+      const r = await client.get(url, { validateStatus: () => true });
+      if (r.status < 200 || r.status >= 300) {
+        console.error(`supplier(${sup.id}) products HTTP ${r.status}`);
+        continue;
+      }
+      raw = extractArrayFromSupplierResponse(r.data);
+      if (!raw.length) {
+        const keys = r.data && typeof r.data === 'object' ? Object.keys(r.data) : [];
+        console.warn(`supplier(${sup.id}) products empty array; response keys:`, keys.join(','));
+      }
     } catch (e) {
       console.error(`supplier(${sup.id}) products error:`, e.message);
       continue;
@@ -667,12 +764,13 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
     const rate = exactNum(sup.exchangeRate || 1) > 0 ? exactNum(sup.exchangeRate) : 1;
 
     raw.forEach((i, idx) => {
-      const rawId = i.id ?? idx;
+      if (!i || typeof i !== 'object') return;
+      const rawId = i.id ?? i.product_id ?? i.code ?? i.sku ?? idx;
       const scopedId = activeSuppliers.length > 1 ? `${sup.id}:${rawId}` : String(rawId);
-      const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
+      const rawName = String(i.name ?? i.title ?? i.product_name ?? i.label ?? 'สินค้าไม่มีชื่อ').trim();
       const { baseName, pkgLabel } = splitDurationFromName(rawName);
-      const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? 99);
-      const rawCost = exactNum((i.price ?? i.min_price ?? i.cost ?? 0) * rate);
+      const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? i.available ?? 99);
+      const rawCost = exactNum(extractCostFromItem(i, 0) * rate);
       const explicitGroup = i.group_id ?? i.parent_id ?? null;
       const groupKey = explicitGroup
         ? `grp:${sup.id}:${explicitGroup}`
@@ -680,16 +778,19 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
 
       const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
       const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
-        ? rawPkgs.map((pkg, pIdx) => ({
-            id: activeSuppliers.length > 1 ? `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}` : (pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`),
-            rawId: pkg.id ?? null,
-            rawCode: pkg.code ?? null,
-            supplierId: sup.id,
-            supplierName: sup.name,
-            label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
-            stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
-            costPrice: exactNum((pkg.price ?? pkg.cost ?? rawCost) * rate)
-          }))
+        ? rawPkgs.map((pkg, pIdx) => {
+            const pkgCost = exactNum(extractCostFromItem(pkg, rawCost / rate) * rate);
+            return {
+              id: activeSuppliers.length > 1 ? `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}` : (pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`),
+              rawId: pkg.id ?? null,
+              rawCode: pkg.code ?? null,
+              supplierId: sup.id,
+              supplierName: sup.name,
+              label: pkg.name ?? pkg.label ?? pkg.duration ?? pkg.title ?? `แพ็กเกจ ${pIdx + 1}`,
+              stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? pkg.available ?? baseStock ?? 99),
+              costPrice: pkgCost
+            };
+          })
         : [{
             id: scopedId,
             rawId: i.id ?? null,
@@ -1642,11 +1743,7 @@ app.post('/api/admin/supplier-test', auth, admin, h(async (req, res) => {
     const bUrl = resolveSupplierUrl(sup, sup.balancePath, '/me');
     const bRes = await client.get(bUrl, { validateStatus: () => true });
     if (bRes.status >= 200 && bRes.status < 300) {
-      const d = bRes.data?.data && typeof bRes.data.data === 'object' ? bRes.data.data : bRes.data;
-      const rawBal = d?.balance ?? d?.credit ?? d?.amount ?? bRes.data?.balance ?? bRes.data?.credit;
-      if (rawBal !== undefined && rawBal !== null && Number.isFinite(Number(rawBal))) {
-        balance = exactNum(Number(rawBal) / sup.balanceDivisor);
-      }
+      balance = extractSupplierBalance(bRes.data, sup.balanceDivisor);
     }
   } catch {}
 
@@ -1656,15 +1753,7 @@ app.post('/api/admin/supplier-test', auth, admin, h(async (req, res) => {
     if (pRes.status < 200 || pRes.status >= 300) {
       return res.status(400).json({ success: false, message: `เชื่อมต่อไม่สำเร็จ (HTTP ${pRes.status})` });
     }
-    const raw = Array.isArray(pRes.data?.data)
-      ? pRes.data.data
-      : Array.isArray(pRes.data?.products)
-        ? pRes.data.products
-        : Array.isArray(pRes.data?.items)
-          ? pRes.data.items
-          : Array.isArray(pRes.data)
-            ? pRes.data
-            : [];
+    const raw = extractArrayFromSupplierResponse(pRes.data);
     productCount = raw.length;
   } catch (e) {
     return res.status(400).json({ success: false, message: `เชื่อมต่อไม่สำเร็จ: ${e.message}` });
@@ -1683,18 +1772,13 @@ app.get('/api/admin/supplier-balances', auth, admin, h(async (req, res) => {
       const bUrl = resolveSupplierUrl(sup, sup.balancePath, '/me');
       const r = await client.get(bUrl, { validateStatus: () => true });
       if (r.status >= 200 && r.status < 300) {
-        const d = r.data?.data && typeof r.data.data === 'object' ? r.data.data : r.data;
-        const rawBal = d?.balance ?? d?.credit ?? d?.amount ?? r.data?.balance ?? r.data?.credit;
-        if (rawBal !== undefined && rawBal !== null && Number.isFinite(Number(rawBal))) {
-          const div = exactNum(sup.balanceDivisor || 1) > 0 ? exactNum(sup.balanceDivisor) : 1;
-          out[sup.id] = exactNum(Number(rawBal) / div);
-        } else {
-          out[sup.id] = null;
-        }
+        out[sup.id] = extractSupplierBalance(r.data, sup.balanceDivisor);
       } else {
+        console.warn(`supplier(${sup.id}) balance HTTP ${r.status}`);
         out[sup.id] = null;
       }
-    } catch {
+    } catch (e) {
+      console.warn(`supplier(${sup.id}) balance error:`, e.message);
       out[sup.id] = null;
     }
   }
