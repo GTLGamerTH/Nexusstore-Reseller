@@ -51,19 +51,42 @@ const supplier = axios.create({
   timeout: 15000
 });
 
-function createSupplierClient(sup) {
+function buildSupplierHeaders(sup) {
   const token = String(sup?.token || '').trim();
+  const mode = String(sup?.authMode || 'bearer').toLowerCase();
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.7)',
+    Accept: 'application/json'
+  };
+  if (!token) return headers;
+  if (mode === 'custom' && sup?.authHeader) {
+    headers[String(sup.authHeader).trim()] = token;
+  } else if (mode === 'x-api-key') {
+    headers['X-API-Key'] = token;
+  } else if (mode === 'x-api-token') {
+    headers['X-API-Token'] = token;
+  } else {
+    headers.Authorization = `Bearer ${token}`;
+    headers['X-API-Key'] = token;
+  }
+  return headers;
+}
+
+function createSupplierClient(sup) {
   const baseURL = String(sup?.baseUrl || '').trim().replace(/\/+$/, '');
   return axios.create({
     baseURL,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'X-API-Key': token,
-      'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.6)',
-      Accept: 'application/json'
-    },
+    headers: buildSupplierHeaders(sup),
     timeout: 15000
   });
+}
+
+function resolveSupplierUrl(sup, targetPathOrUrl, fallbackPath) {
+  const raw = String(targetPathOrUrl || fallbackPath || '').trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const base = String(sup?.baseUrl || '').trim().replace(/\/+$/, '');
+  const p = raw.startsWith('/') ? raw : '/' + raw;
+  return base ? base + p : p;
 }
 
 const h = fn => (req, res) =>
@@ -274,13 +297,6 @@ const admin = (req, res, next) =>
     ? next()
     : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
 
-function resolveTierMarginConfig(cfg, tier = 'normal') {
-  if (tier === 'vip') {
-    return { type: cfg.vipMarginType, value: cfg.vipMargin };
-  }
-  return { type: cfg.normalMarginType, value: cfg.normalMargin };
-}
-
 async function getUserTier(u) {
   const clean = cleanUser(u);
   if (!clean) return 'normal';
@@ -302,15 +318,23 @@ function normalizeSuppliers(rawSuppliers) {
   if (!Array.isArray(rawSuppliers)) return [];
   return rawSuppliers
     .map((s, idx) => ({
-      id: String(s?.id || `sup_${idx + 1}`).trim().slice(0, 60),
+      id: String(s?.id || `SUP_${idx + 1}`).trim().slice(0, 60),
       name: String(s?.name || `ซัพพลายเออร์ ${idx + 1}`).trim().slice(0, 80),
       baseUrl: String(s?.baseUrl || '').trim().replace(/\/+$/, '').slice(0, 300),
       token: String(s?.token || '').trim().slice(0, 400),
+      authMode: ['bearer', 'x-api-key', 'x-api-token', 'custom'].includes(String(s?.authMode || '').toLowerCase())
+        ? String(s.authMode).toLowerCase()
+        : 'bearer',
+      authHeader: String(s?.authHeader || 'X-API-Token').trim().slice(0, 60),
+      currency: String(s?.currency || 'THB').trim().toUpperCase().slice(0, 10),
+      exchangeRate: exactNum(s?.exchangeRate || 1) > 0 ? exactNum(s.exchangeRate) : 1,
+      balanceDivisor: exactNum(s?.balanceDivisor || 1) > 0 ? exactNum(s.balanceDivisor) : 1,
       productsPath: String(s?.productsPath || P_PRODUCTS).trim() || P_PRODUCTS,
+      balancePath: String(s?.balancePath || '/me').trim() || '/me',
       orderPath: String(s?.orderPath || P_ORDER).trim() || P_ORDER,
       enabled: s?.enabled !== false
     }))
-    .filter(s => s.baseUrl && s.token)
+    .filter(s => s.baseUrl)
     .slice(0, 20);
 }
 
@@ -328,9 +352,11 @@ function normalizeProductOverrides(rawOverrides) {
       : Math.max(0, exactNum(val.vipPrice));
     out[k] = {
       name: String(val.name || '').trim().slice(0, 140),
+      category: String(val.category || '').trim().slice(0, 80),
       image: String(val.image || '').trim().slice(0, 500),
       normalPrice: Number.isFinite(normalPrice) ? normalPrice : null,
-      vipPrice: Number.isFinite(vipPrice) ? vipPrice : null
+      vipPrice: Number.isFinite(vipPrice) ? vipPrice : null,
+      packages: val.packages && typeof val.packages === 'object' ? val.packages : undefined
     };
   }
   return out;
@@ -409,11 +435,17 @@ function getActiveSuppliers(cfg) {
   if (enabled.length) return enabled;
   if ((E.SUPPLIER_API_URL || '').trim() && TOKEN) {
     return [{
-      id: 'env_default',
+      id: 'ENV_DEFAULT',
       name: 'ซัพพลายเออร์หลัก (ENV)',
       baseUrl: String(E.SUPPLIER_API_URL || '').trim().replace(/\/+$/, ''),
       token: TOKEN,
+      authMode: 'bearer',
+      authHeader: 'Authorization',
+      currency: 'THB',
+      exchangeRate: 1,
+      balanceDivisor: 1,
       productsPath: P_PRODUCTS,
+      balancePath: '/me',
       orderPath: P_ORDER,
       enabled: true
     }];
@@ -616,7 +648,8 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
     let raw = [];
     try {
       const client = createSupplierClient(sup);
-      const r = await client.get(sup.productsPath || P_PRODUCTS);
+      const url = resolveSupplierUrl(sup, sup.productsPath, P_PRODUCTS);
+      const r = await client.get(url);
       raw = Array.isArray(r.data?.data)
         ? r.data.data
         : Array.isArray(r.data?.products)
@@ -631,13 +664,15 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
       continue;
     }
 
+    const rate = exactNum(sup.exchangeRate || 1) > 0 ? exactNum(sup.exchangeRate) : 1;
+
     raw.forEach((i, idx) => {
       const rawId = i.id ?? idx;
       const scopedId = activeSuppliers.length > 1 ? `${sup.id}:${rawId}` : String(rawId);
       const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
       const { baseName, pkgLabel } = splitDurationFromName(rawName);
       const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? 99);
-      const rawCost = exactNum(i.price ?? i.min_price ?? i.cost ?? 0);
+      const rawCost = exactNum((i.price ?? i.min_price ?? i.cost ?? 0) * rate);
       const explicitGroup = i.group_id ?? i.parent_id ?? null;
       const groupKey = explicitGroup
         ? `grp:${sup.id}:${explicitGroup}`
@@ -653,7 +688,7 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
             supplierName: sup.name,
             label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
             stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
-            costPrice: exactNum(pkg.price ?? pkg.cost ?? rawCost)
+            costPrice: exactNum((pkg.price ?? pkg.cost ?? rawCost) * rate)
           }))
         : [{
             id: scopedId,
@@ -704,28 +739,34 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
   return list;
 }
 
-async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal') {
+async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal', includeDisabled = false) {
   const cfg = cfgOverride || (await getStoreSettings());
   const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
   const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
-  const tierRule = resolveTierMarginConfig(cfg, tier);
   const overrides = cfg.productOverrides || {};
 
-  return grouped.map(g => {
+  const mapped = grouped.map(g => {
     const idKey = String(g.id).trim();
     const ov = overrides[idKey] || {};
     const isDisabled = disabledSet.has(idKey);
     const displayName = ov.name || g.name;
+    const displayCategory = ov.category || g.category || 'ทั่วไป';
     const displayImage = ov.image || g.image || '';
+    const pkgOverrides = ov.packages && typeof ov.packages === 'object' ? ov.packages : {};
 
     const pkgList = g.rawPackages.map(pk => {
+      const pkOv = pkgOverrides[String(pk.id)] || {};
       const cost = exactNum(pk.costPrice || 0);
-      const normalPrice = typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
-        ? ov.normalPrice
-        : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
-      const vipPrice = typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
-        ? ov.vipPrice
-        : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
+      const normalPrice = typeof pkOv.normalPrice === 'number' && Number.isFinite(pkOv.normalPrice)
+        ? pkOv.normalPrice
+        : (typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
+          ? ov.normalPrice
+          : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin));
+      const vipPrice = typeof pkOv.vipPrice === 'number' && Number.isFinite(pkOv.vipPrice)
+        ? pkOv.vipPrice
+        : (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
+          ? ov.vipPrice
+          : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin));
       const activePrice = tier === 'vip' ? vipPrice : normalPrice;
       return {
         id: pk.id,
@@ -733,7 +774,7 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
         rawCode: pk.rawCode,
         supplierId: pk.supplierId || g.supplierId,
         supplierName: pk.supplierName || g.supplierName,
-        label: pk.label,
+        label: pkOv.label || pk.label,
         stock: isDisabled ? 0 : exactNum(pk.stock ?? 0),
         costPrice: cost,
         normalPrice,
@@ -742,8 +783,10 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
         price: activePrice
       };
     });
-    return buildProductSummary(g.id, displayName, { ...g, image: displayImage }, pkgList, isDisabled);
+    return buildProductSummary(g.id, displayName, { ...g, category: displayCategory, image: displayImage }, pkgList, isDisabled);
   });
+
+  return includeDisabled ? mapped : mapped.filter(p => !p.disabled);
 }
 
 function extractKeysFromOrderResponse(payload) {
@@ -776,9 +819,9 @@ async function callSupplierOrder(product, pkg, quantity, cfg) {
 
   const targetSup = (cfg?.suppliers || []).find(s => s.id === (pkg.supplierId || product.supplierId) && s.enabled !== false);
   const client = targetSup ? createSupplierClient(targetSup) : supplier;
-  const orderPath = targetSup?.orderPath || P_ORDER;
+  const orderUrl = targetSup ? resolveSupplierUrl(targetSup, targetSup.orderPath, P_ORDER) : P_ORDER;
 
-  const res = await client.post(orderPath, payload, { validateStatus: () => true });
+  const res = await client.post(orderUrl, payload, { validateStatus: () => true });
   const body = res.data || {};
   const isHttpOk = res.status >= 200 && res.status < 300;
   const isExplicitFail =
@@ -810,13 +853,13 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
   try {
     const cfg = await getStoreSettings();
     const tier = userTier || (await getUserTier(u));
-    const rawProds = await getProducts(false, cfg, tier);
+    const rawProds = await getProducts(false, cfg, tier, true);
     const p = rawProds.find(x =>
       String(x.id) === String(productId) ||
       (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === String(productId)))
     );
     if (!p) return { status: 404, body: { success: false, message: 'ไม่พบรายการสินค้าที่เลือก' } };
-    if (p.disabled) return { status: 400, body: { success: false, message: 'สินค้ารายการนี้ปิดใช้งานชั่วคราว' } };
+    if (p.disabled) return { status: 400, body: { success: false, message: 'สินค้ารายการนี้ปิดขายชั่วคราว' } };
 
     const pkg =
       p.packages.find(x => String(x.id) === String(packageId)) ||
@@ -956,7 +999,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
   try {
     const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-    res.json({ success: true, tier: req.tier, products: await getProducts(forceRefresh, null, req.tier) });
+    res.json({ success: true, tier: req.tier, products: await getProducts(forceRefresh, null, req.tier, false) });
   } catch (e) {
     console.error('supplier error:', e.message);
     res.json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', products: [] });
@@ -1476,7 +1519,7 @@ const handleGetBalance = h(async (req, res) => {
 const handleGetProductsV1 = h(async (req, res) => {
   const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const list = getResellerProducts(await getProducts(forceRefresh, cfg, req.tier || 'normal'));
+  const list = getResellerProducts(await getProducts(forceRefresh, cfg, req.tier || 'normal', false));
   res.json({ success: true, tier: req.tier || 'normal', products: list, data: list });
 });
 
@@ -1571,6 +1614,93 @@ app.post('/api/admin/user-password', auth, admin, h(async (req, res) => {
   });
 }));
 
+app.post('/api/admin/supplier-test', auth, admin, h(async (req, res) => {
+  const cfg = await getStoreSettings();
+  const incoming = req.body?.supplier || {};
+  const existing = (cfg.suppliers || []).find(s => s.id === String(incoming.id || '').trim());
+  const sup = {
+    id: String(incoming.id || 'TEST').trim(),
+    name: String(incoming.name || 'ทดสอบ').trim(),
+    baseUrl: String(incoming.baseUrl || existing?.baseUrl || '').trim().replace(/\/+$/, ''),
+    token: String(incoming.token || existing?.token || '').trim(),
+    authMode: String(incoming.authMode || existing?.authMode || 'bearer').toLowerCase(),
+    authHeader: String(incoming.authHeader || existing?.authHeader || 'X-API-Token').trim(),
+    productsPath: String(incoming.productsPath || existing?.productsPath || P_PRODUCTS).trim(),
+    balancePath: String(incoming.balancePath || existing?.balancePath || '/me').trim(),
+    balanceDivisor: exactNum(incoming.balanceDivisor || existing?.balanceDivisor || 1) > 0
+      ? exactNum(incoming.balanceDivisor || existing?.balanceDivisor || 1)
+      : 1
+  };
+  if (!sup.baseUrl) return res.status(400).json({ success: false, message: 'กรุณาระบุ Base URL' });
+  if (!sup.token) return res.status(400).json({ success: false, message: 'กรุณาระบุ API Token / Key' });
+
+  const client = createSupplierClient(sup);
+  let balance = null;
+  let productCount = 0;
+
+  try {
+    const bUrl = resolveSupplierUrl(sup, sup.balancePath, '/me');
+    const bRes = await client.get(bUrl, { validateStatus: () => true });
+    if (bRes.status >= 200 && bRes.status < 300) {
+      const d = bRes.data?.data && typeof bRes.data.data === 'object' ? bRes.data.data : bRes.data;
+      const rawBal = d?.balance ?? d?.credit ?? d?.amount ?? bRes.data?.balance ?? bRes.data?.credit;
+      if (rawBal !== undefined && rawBal !== null && Number.isFinite(Number(rawBal))) {
+        balance = exactNum(Number(rawBal) / sup.balanceDivisor);
+      }
+    }
+  } catch {}
+
+  try {
+    const pUrl = resolveSupplierUrl(sup, sup.productsPath, P_PRODUCTS);
+    const pRes = await client.get(pUrl, { validateStatus: () => true });
+    if (pRes.status < 200 || pRes.status >= 300) {
+      return res.status(400).json({ success: false, message: `เชื่อมต่อไม่สำเร็จ (HTTP ${pRes.status})` });
+    }
+    const raw = Array.isArray(pRes.data?.data)
+      ? pRes.data.data
+      : Array.isArray(pRes.data?.products)
+        ? pRes.data.products
+        : Array.isArray(pRes.data?.items)
+          ? pRes.data.items
+          : Array.isArray(pRes.data)
+            ? pRes.data
+            : [];
+    productCount = raw.length;
+  } catch (e) {
+    return res.status(400).json({ success: false, message: `เชื่อมต่อไม่สำเร็จ: ${e.message}` });
+  }
+
+  res.json({ success: true, balance, productCount });
+}));
+
+app.get('/api/admin/supplier-balances', auth, admin, h(async (req, res) => {
+  const cfg = await getStoreSettings();
+  const list = getActiveSuppliers(cfg);
+  const out = {};
+  for (const sup of list) {
+    try {
+      const client = createSupplierClient(sup);
+      const bUrl = resolveSupplierUrl(sup, sup.balancePath, '/me');
+      const r = await client.get(bUrl, { validateStatus: () => true });
+      if (r.status >= 200 && r.status < 300) {
+        const d = r.data?.data && typeof r.data.data === 'object' ? r.data.data : r.data;
+        const rawBal = d?.balance ?? d?.credit ?? d?.amount ?? r.data?.balance ?? r.data?.credit;
+        if (rawBal !== undefined && rawBal !== null && Number.isFinite(Number(rawBal))) {
+          const div = exactNum(sup.balanceDivisor || 1) > 0 ? exactNum(sup.balanceDivisor) : 1;
+          out[sup.id] = exactNum(Number(rawBal) / div);
+        } else {
+          out[sup.id] = null;
+        }
+      } else {
+        out[sup.id] = null;
+      }
+    } catch {
+      out[sup.id] = null;
+    }
+  }
+  res.json({ success: true, balances: out });
+}));
+
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
@@ -1595,8 +1725,14 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
         id: s.id,
         name: s.name,
         baseUrl: s.baseUrl,
+        authMode: s.authMode,
+        authHeader: s.authHeader,
+        currency: s.currency,
+        exchangeRate: s.exchangeRate,
+        balanceDivisor: s.balanceDivisor,
         hasToken: Boolean(s.token),
         productsPath: s.productsPath,
+        balancePath: s.balancePath,
         orderPath: s.orderPath,
         enabled: s.enabled !== false
       })),
@@ -1735,8 +1871,14 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
         id: s.id,
         name: s.name,
         baseUrl: s.baseUrl,
+        authMode: s.authMode,
+        authHeader: s.authHeader,
+        currency: s.currency,
+        exchangeRate: s.exchangeRate,
+        balanceDivisor: s.balanceDivisor,
         hasToken: Boolean(s.token),
         productsPath: s.productsPath,
+        balancePath: s.balancePath,
         orderPath: s.orderPath,
         enabled: s.enabled !== false
       })),
@@ -1775,21 +1917,29 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
     const idStr = String(g.id);
     const isDisabled = disabledSet.has(idStr.trim());
     const ov = overrides[idStr] || {};
+    const pkgOvMap = ov.packages && typeof ov.packages === 'object' ? ov.packages : {};
     const pkgs = g.rawPackages.map(pk => {
+      const pkOv = pkgOvMap[String(pk.id)] || {};
       const cost = exactNum(pk.costPrice || 0);
-      const normalPrice = typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
-        ? ov.normalPrice
-        : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
-      const vipPrice = typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
-        ? ov.vipPrice
-        : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
+      const normalPrice = typeof pkOv.normalPrice === 'number' && Number.isFinite(pkOv.normalPrice)
+        ? pkOv.normalPrice
+        : (typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
+          ? ov.normalPrice
+          : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin));
+      const vipPrice = typeof pkOv.vipPrice === 'number' && Number.isFinite(pkOv.vipPrice)
+        ? pkOv.vipPrice
+        : (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
+          ? ov.vipPrice
+          : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin));
       return {
         id: pk.id,
-        label: pk.label,
-        stock: isDisabled ? 0 : exactNum(pk.stock ?? 0),
+        label: pkOv.label || pk.label,
+        stock: exactNum(pk.stock ?? 0),
         costPrice: cost,
         normalPrice,
-        vipPrice
+        vipPrice,
+        customNormalPrice: pkOv.normalPrice ?? '',
+        customVipPrice: pkOv.vipPrice ?? ''
       };
     });
     return {
@@ -1798,7 +1948,8 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
       supplierName: g.supplierName || '',
       name: g.name,
       customName: ov.name || '',
-      category: g.category,
+      category: ov.category || g.category || 'ทั่วไป',
+      customCategory: ov.category || '',
       image: g.image || '',
       customImage: ov.image || '',
       customNormalPrice: ov.normalPrice ?? '',
