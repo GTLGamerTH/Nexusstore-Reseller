@@ -51,6 +51,21 @@ const supplier = axios.create({
   timeout: 15000
 });
 
+function createSupplierClient(sup) {
+  const token = String(sup?.token || '').trim();
+  const baseURL = String(sup?.baseUrl || '').trim().replace(/\/+$/, '');
+  return axios.create({
+    baseURL,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-API-Key': token,
+      'User-Agent': 'Mozilla/5.0 (compatible; NexusStore/2.6)',
+      Accept: 'application/json'
+    },
+    timeout: 15000
+  });
+}
+
 const h = fn => (req, res) =>
   fn(req, res).catch(e => {
     console.error('server error:', e.message);
@@ -283,6 +298,44 @@ const DEFAULT_BANK_ACCOUNT = '2810783018';
 const DEFAULT_ACCOUNT_NAME = 'กฤษณะ แก้วกันรัตน์';
 const DEFAULT_PAY_INFO = 'เติมขั้นต่ำ 10 บาทเท่านั้น กรุณานำสลิปมาใส่ภายใน 60 นาทีหลังจากโอนเงิน';
 
+function normalizeSuppliers(rawSuppliers) {
+  if (!Array.isArray(rawSuppliers)) return [];
+  return rawSuppliers
+    .map((s, idx) => ({
+      id: String(s?.id || `sup_${idx + 1}`).trim().slice(0, 60),
+      name: String(s?.name || `ซัพพลายเออร์ ${idx + 1}`).trim().slice(0, 80),
+      baseUrl: String(s?.baseUrl || '').trim().replace(/\/+$/, '').slice(0, 300),
+      token: String(s?.token || '').trim().slice(0, 400),
+      productsPath: String(s?.productsPath || P_PRODUCTS).trim() || P_PRODUCTS,
+      orderPath: String(s?.orderPath || P_ORDER).trim() || P_ORDER,
+      enabled: s?.enabled !== false
+    }))
+    .filter(s => s.baseUrl && s.token)
+    .slice(0, 20);
+}
+
+function normalizeProductOverrides(rawOverrides) {
+  if (!rawOverrides || typeof rawOverrides !== 'object') return {};
+  const out = {};
+  for (const [key, val] of Object.entries(rawOverrides)) {
+    const k = String(key || '').trim();
+    if (!k || !val || typeof val !== 'object') continue;
+    const normalPrice = val.normalPrice === '' || val.normalPrice === null || val.normalPrice === undefined
+      ? null
+      : Math.max(0, exactNum(val.normalPrice));
+    const vipPrice = val.vipPrice === '' || val.vipPrice === null || val.vipPrice === undefined
+      ? null
+      : Math.max(0, exactNum(val.vipPrice));
+    out[k] = {
+      name: String(val.name || '').trim().slice(0, 140),
+      image: String(val.image || '').trim().slice(0, 500),
+      normalPrice: Number.isFinite(normalPrice) ? normalPrice : null,
+      vipPrice: Number.isFinite(vipPrice) ? vipPrice : null
+    };
+  }
+  return out;
+}
+
 async function getStoreSettings() {
   const envSlipUrl = (E.SLIP2GO_API_URL || 'https://connect.slip2go.com').trim();
   const envSlipSecret = (E.SLIP2GO_SECRET || E.SLIP2GO_SECRET_KEY || '').trim();
@@ -321,6 +374,8 @@ async function getStoreSettings() {
     : [];
 
   const announcement = String(saved.announcement ?? '').trim().slice(0, 240);
+  const suppliers = normalizeSuppliers(saved.suppliers);
+  const productOverrides = normalizeProductOverrides(saved.productOverrides);
 
   return {
     slip2goApiUrl,
@@ -341,10 +396,29 @@ async function getStoreSettings() {
     vipMargin,
     disabledProductIds,
     announcement,
+    suppliers,
+    productOverrides,
     slipEnabled: Boolean(slip2goSecretKey),
     updatedAt: saved.updatedAt || null,
     updatedBy: saved.updatedBy || null
   };
+}
+
+function getActiveSuppliers(cfg) {
+  const enabled = (cfg.suppliers || []).filter(s => s.enabled !== false && s.baseUrl && s.token);
+  if (enabled.length) return enabled;
+  if ((E.SUPPLIER_API_URL || '').trim() && TOKEN) {
+    return [{
+      id: 'env_default',
+      name: 'ซัพพลายเออร์หลัก (ENV)',
+      baseUrl: String(E.SUPPLIER_API_URL || '').trim().replace(/\/+$/, ''),
+      token: TOKEN,
+      productsPath: P_PRODUCTS,
+      orderPath: P_ORDER,
+      enabled: true
+    }];
+  }
+  return [];
 }
 
 async function getUserAccess(u, minTopupOverride) {
@@ -510,6 +584,8 @@ function buildProductSummary(baseId, name, meta, pkgList, disabled = false) {
   const minPrice = prices.length ? Math.min(...prices) : 0;
   return {
     id: baseId,
+    supplierId: meta.supplierId || '',
+    supplierName: meta.supplierName || '',
     name,
     description: meta.description || '',
     image: meta.image || '',
@@ -525,103 +601,138 @@ function buildProductSummary(baseId, name, meta, pkgList, disabled = false) {
   };
 }
 
-async function getRawSupplierGrouped(forceRefresh = false) {
+async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
   const now = Date.now();
   if (!forceRefresh && Array.isArray(productCache.items) && productCache.expiresAt > now) {
     return productCache.items;
   }
 
-  const r = await supplier.get(P_PRODUCTS);
-  const raw = Array.isArray(r.data?.data)
-    ? r.data.data
-    : Array.isArray(r.data?.products)
-      ? r.data.products
-      : Array.isArray(r.data?.items)
-        ? r.data.items
-        : Array.isArray(r.data)
-          ? r.data
-          : [];
-
+  const cfg = cfgOverride || (await getStoreSettings());
+  const activeSuppliers = getActiveSuppliers(cfg);
   const groupedMap = new Map();
   const groupOrder = [];
 
-  raw.forEach((i, idx) => {
-    const rawId = i.id ?? idx;
-    const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
-    const { baseName, pkgLabel } = splitDurationFromName(rawName);
-    const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? 99);
-    const rawCost = exactNum(i.price ?? i.min_price ?? i.cost ?? 0);
-    const explicitGroup = i.group_id ?? i.parent_id ?? null;
-    const groupKey = explicitGroup ? `grp:${explicitGroup}` : `name:${baseName.toLowerCase()}`;
-
-    const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
-    const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
-      ? rawPkgs.map((pkg, pIdx) => ({
-          id: pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`,
-          rawId: pkg.id ?? null,
-          rawCode: pkg.code ?? null,
-          label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
-          stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
-          costPrice: exactNum(pkg.price ?? pkg.cost ?? rawCost)
-        }))
-      : [{
-          id: rawId,
-          rawId: i.id ?? null,
-          rawCode: i.code ?? null,
-          label: i.package_label || i.duration || pkgLabel || 'มาตรฐาน',
-          stock: baseStock,
-          costPrice: rawCost
-        }];
-
-    if (!groupedMap.has(groupKey)) {
-      groupedMap.set(groupKey, {
-        id: explicitGroup || rawId,
-        name: baseName,
-        description: i.description || i.detail || i.subtitle || '',
-        image: i.image || i.thumbnail || i.cover || i.img || '',
-        badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
-        category: i.category || i.platform || 'ทั่วไป',
-        popular: Boolean(i.popular || i.is_popular || i.featured),
-        rawPackages: []
-      });
-      groupOrder.push(groupKey);
+  for (const sup of activeSuppliers) {
+    let raw = [];
+    try {
+      const client = createSupplierClient(sup);
+      const r = await client.get(sup.productsPath || P_PRODUCTS);
+      raw = Array.isArray(r.data?.data)
+        ? r.data.data
+        : Array.isArray(r.data?.products)
+          ? r.data.products
+          : Array.isArray(r.data?.items)
+            ? r.data.items
+            : Array.isArray(r.data)
+              ? r.data
+              : [];
+    } catch (e) {
+      console.error(`supplier(${sup.id}) products error:`, e.message);
+      continue;
     }
 
-    const entry = groupedMap.get(groupKey);
-    if (!entry.image && (i.image || i.thumbnail || i.cover || i.img)) {
-      entry.image = i.image || i.thumbnail || i.cover || i.img;
-    }
-    for (const pk of pkgs) {
-      const existsPkg = entry.rawPackages.some(existing => String(existing.id) === String(pk.id));
-      if (!existsPkg) entry.rawPackages.push(pk);
-    }
-  });
+    raw.forEach((i, idx) => {
+      const rawId = i.id ?? idx;
+      const scopedId = activeSuppliers.length > 1 ? `${sup.id}:${rawId}` : String(rawId);
+      const rawName = String(i.name || 'สินค้าไม่มีชื่อ').trim();
+      const { baseName, pkgLabel } = splitDurationFromName(rawName);
+      const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? 99);
+      const rawCost = exactNum(i.price ?? i.min_price ?? i.cost ?? 0);
+      const explicitGroup = i.group_id ?? i.parent_id ?? null;
+      const groupKey = explicitGroup
+        ? `grp:${sup.id}:${explicitGroup}`
+        : `name:${sup.id}:${baseName.toLowerCase()}`;
+
+      const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
+      const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
+        ? rawPkgs.map((pkg, pIdx) => ({
+            id: activeSuppliers.length > 1 ? `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}` : (pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`),
+            rawId: pkg.id ?? null,
+            rawCode: pkg.code ?? null,
+            supplierId: sup.id,
+            supplierName: sup.name,
+            label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
+            stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
+            costPrice: exactNum(pkg.price ?? pkg.cost ?? rawCost)
+          }))
+        : [{
+            id: scopedId,
+            rawId: i.id ?? null,
+            rawCode: i.code ?? null,
+            supplierId: sup.id,
+            supplierName: sup.name,
+            label: i.package_label || i.duration || pkgLabel || 'มาตรฐาน',
+            stock: baseStock,
+            costPrice: rawCost
+          }];
+
+      if (!groupedMap.has(groupKey)) {
+        groupedMap.set(groupKey, {
+          id: explicitGroup ? (activeSuppliers.length > 1 ? `${sup.id}:${explicitGroup}` : explicitGroup) : scopedId,
+          rawProductId: explicitGroup || rawId,
+          supplierId: sup.id,
+          supplierName: sup.name,
+          name: baseName,
+          description: i.description || i.detail || i.subtitle || '',
+          image: i.image || i.thumbnail || i.cover || i.img || '',
+          badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
+          category: i.category || i.platform || 'ทั่วไป',
+          popular: Boolean(i.popular || i.is_popular || i.featured),
+          rawPackages: []
+        });
+        groupOrder.push(groupKey);
+      }
+
+      const entry = groupedMap.get(groupKey);
+      if (!entry.image && (i.image || i.thumbnail || i.cover || i.img)) {
+        entry.image = i.image || i.thumbnail || i.cover || i.img;
+      }
+      for (const pk of pkgs) {
+        const existsPkg = entry.rawPackages.some(existing => String(existing.id) === String(pk.id));
+        if (!existsPkg) entry.rawPackages.push(pk);
+      }
+    });
+  }
 
   const list = groupOrder.map(key => groupedMap.get(key));
-  productCache = {
-    items: list,
-    expiresAt: now + PRODUCT_CACHE_TTL_MS
-  };
+  if (list.length || !Array.isArray(productCache.items)) {
+    productCache = {
+      items: list,
+      expiresAt: now + PRODUCT_CACHE_TTL_MS
+    };
+  }
   return list;
 }
 
 async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal') {
   const cfg = cfgOverride || (await getStoreSettings());
-  const grouped = await getRawSupplierGrouped(forceRefresh);
+  const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
   const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
   const tierRule = resolveTierMarginConfig(cfg, tier);
+  const overrides = cfg.productOverrides || {};
 
   return grouped.map(g => {
-    const isDisabled = disabledSet.has(String(g.id).trim());
+    const idKey = String(g.id).trim();
+    const ov = overrides[idKey] || {};
+    const isDisabled = disabledSet.has(idKey);
+    const displayName = ov.name || g.name;
+    const displayImage = ov.image || g.image || '';
+
     const pkgList = g.rawPackages.map(pk => {
       const cost = exactNum(pk.costPrice || 0);
-      const normalPrice = calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
-      const vipPrice = calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
-      const activePrice = calcPriceWithMargin(cost, tierRule.type, tierRule.value);
+      const normalPrice = typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
+        ? ov.normalPrice
+        : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
+      const vipPrice = typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
+        ? ov.vipPrice
+        : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
+      const activePrice = tier === 'vip' ? vipPrice : normalPrice;
       return {
         id: pk.id,
         rawId: pk.rawId,
         rawCode: pk.rawCode,
+        supplierId: pk.supplierId || g.supplierId,
+        supplierName: pk.supplierName || g.supplierName,
         label: pk.label,
         stock: isDisabled ? 0 : exactNum(pk.stock ?? 0),
         costPrice: cost,
@@ -631,7 +742,7 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
         price: activePrice
       };
     });
-    return buildProductSummary(g.id, g.name, g, pkgList, isDisabled);
+    return buildProductSummary(g.id, displayName, { ...g, image: displayImage }, pkgList, isDisabled);
   });
 }
 
@@ -651,10 +762,11 @@ function extractKeysFromOrderResponse(payload) {
   return single ? [String(single)] : [];
 }
 
-async function callSupplierOrder(product, pkg, quantity) {
+async function callSupplierOrder(product, pkg, quantity, cfg) {
   const pkgIdValue = pkg.rawId ?? pkg.id;
+  const rawProdId = String(product.id).includes(':') ? String(product.id).split(':').slice(1).join(':') : product.id;
   const payload = {
-    product_id: product.id,
+    product_id: rawProdId,
     package_id: pkgIdValue,
     variant_id: pkgIdValue,
     package_label: pkg.label,
@@ -662,7 +774,11 @@ async function callSupplierOrder(product, pkg, quantity) {
   };
   if (pkg.rawCode) payload.package_code = pkg.rawCode;
 
-  const res = await supplier.post(P_ORDER, payload, { validateStatus: () => true });
+  const targetSup = (cfg?.suppliers || []).find(s => s.id === (pkg.supplierId || product.supplierId) && s.enabled !== false);
+  const client = targetSup ? createSupplierClient(targetSup) : supplier;
+  const orderPath = targetSup?.orderPath || P_ORDER;
+
+  const res = await client.post(orderPath, payload, { validateStatus: () => true });
   const body = res.data || {};
   const isHttpOk = res.status >= 200 && res.status < 300;
   const isExplicitFail =
@@ -725,7 +841,7 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     let supplierErr = null;
     for (let i = 0; i < qty; i++) {
       try {
-        const orderBody = await callSupplierOrder(p, pkg, 1);
+        const orderBody = await callSupplierOrder(p, pkg, 1, cfg);
         const foundKeys = extractKeysFromOrderResponse(orderBody);
         if (!foundKeys.length) throw new Error('missing key in supplier response');
         keys.push(...foundKeys);
@@ -1004,13 +1120,6 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       validateStatus: () => true
     });
     data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-    console.log('slip2go resp (multipart file-only):', {
-      httpStatus: resp.status,
-      code: data?.code,
-      status: data?.status,
-      message: data?.message || data?.msg,
-      hasData: Boolean(data?.data)
-    });
 
     if (!isSlip2GoPassed(resp, data) && String(data?.code || '') === '400400') {
       mp = buildMultipartFileBody(
@@ -1026,13 +1135,6 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
         validateStatus: () => true
       });
       data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-      console.log('slip2go resp (multipart payload):', {
-        httpStatus: resp.status,
-        code: data?.code,
-        status: data?.status,
-        message: data?.message || data?.msg,
-        hasData: Boolean(data?.data)
-      });
     }
   }
 
@@ -1043,13 +1145,6 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       { headers: { ...authHeaders, 'Content-Type': 'application/json' }, timeout: 15000, validateStatus: () => true }
     );
     data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-    console.log('slip2go resp (json base64):', {
-      httpStatus: resp.status,
-      code: data?.code,
-      status: data?.status,
-      message: data?.message || data?.msg,
-      hasData: Boolean(data?.data)
-    });
   }
 
   if (!isSlip2GoPassed(resp, data) && qrText) {
@@ -1059,13 +1154,6 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
       { headers: { ...authHeaders, 'Content-Type': 'application/json' }, timeout: 15000, validateStatus: () => true }
     );
     data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-    console.log('slip2go resp (qr fallback):', {
-      httpStatus: resp.status,
-      code: data?.code,
-      status: data?.status,
-      message: data?.message || data?.msg,
-      hasData: Boolean(data?.data)
-    });
   }
 
   if (!resp || !data) {
@@ -1452,6 +1540,37 @@ app.post('/api/admin/create-user', auth, admin, h(async (req, res) => {
   });
 }));
 
+app.post('/api/admin/user-password', auth, admin, h(async (req, res) => {
+  const targetUser = cleanUser(req.body.username);
+  const newPw = String(req.body.newPassword || '');
+  if (!targetUser) {
+    return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อผู้ใช้' });
+  }
+  if (newPw.length < 6 || newPw.length > 128) {
+    return res.status(400).json({ success: false, message: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร' });
+  }
+  const userRec = await getUserRecord(targetUser);
+  if (!userRec) {
+    return res.status(404).json({ success: false, message: `ไม่พบบัญชีผู้ใช้ "${targetUser}" ในระบบ` });
+  }
+  const nextSalt = crypto.randomBytes(16).toString('hex');
+  const nextHash = await hashPwAsync(newPw, nextSalt);
+  const nextVersion = (Number(userRec.pwVersion) || 0) + 1;
+
+  await db('SET', 'user:' + targetUser, JSON.stringify({
+    salt: nextSalt,
+    hash: nextHash,
+    pwVersion: nextVersion
+  }));
+
+  res.json({
+    success: true,
+    username: targetUser,
+    pwVersion: nextVersion,
+    message: `เปลี่ยนรหัสผ่านของ "${targetUser}" และบังคับออกระบบเดิมแล้ว`
+  });
+}));
+
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
@@ -1472,6 +1591,16 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
       vipMargin: cfg.vipMargin,
       disabledProductIds: cfg.disabledProductIds,
       announcement: cfg.announcement,
+      suppliers: (cfg.suppliers || []).map(s => ({
+        id: s.id,
+        name: s.name,
+        baseUrl: s.baseUrl,
+        hasToken: Boolean(s.token),
+        productsPath: s.productsPath,
+        orderPath: s.orderPath,
+        enabled: s.enabled !== false
+      })),
+      productOverrides: cfg.productOverrides,
       slipEnabled: cfg.slipEnabled,
       updatedAt: cfg.updatedAt,
       updatedBy: cfg.updatedBy
@@ -1525,6 +1654,26 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     ? req.body.disabledProductIds.map(String).slice(0, 200)
     : currentCfg.disabledProductIds;
 
+  let nextSuppliers = currentCfg.suppliers;
+  if (Array.isArray(req.body.suppliers)) {
+    const existingById = new Map((currentCfg.suppliers || []).map(s => [s.id, s]));
+    nextSuppliers = normalizeSuppliers(req.body.suppliers.map(s => {
+      const prev = existingById.get(String(s?.id || '').trim());
+      return {
+        ...s,
+        token: String(s?.token || '').trim() || prev?.token || ''
+      };
+    }));
+  }
+
+  let nextOverrides = currentCfg.productOverrides;
+  if (req.body.productOverrides && typeof req.body.productOverrides === 'object') {
+    nextOverrides = {
+      ...currentCfg.productOverrides,
+      ...normalizeProductOverrides(req.body.productOverrides)
+    };
+  }
+
   if (rawSlipUrl && !/^https?:\/\//i.test(rawSlipUrl)) {
     return res.status(400).json({ success: false, message: 'Slip2Go API URL ต้องขึ้นต้นด้วย http:// หรือ https://' });
   }
@@ -1554,11 +1703,14 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     vipMarginType,
     vipMargin,
     disabledProductIds,
+    suppliers: nextSuppliers,
+    productOverrides: nextOverrides,
     updatedAt: Date.now(),
     updatedBy: req.user
   };
 
   await db('SET', 'store:settings', JSON.stringify(nextCfg));
+  productCache.expiresAt = 0;
   const current = await getStoreSettings();
 
   res.json({
@@ -1579,6 +1731,16 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       vipMarginType: current.vipMarginType,
       vipMargin: current.vipMargin,
       disabledProductIds: current.disabledProductIds,
+      suppliers: (current.suppliers || []).map(s => ({
+        id: s.id,
+        name: s.name,
+        baseUrl: s.baseUrl,
+        hasToken: Boolean(s.token),
+        productsPath: s.productsPath,
+        orderPath: s.orderPath,
+        enabled: s.enabled !== false
+      })),
+      productOverrides: current.productOverrides,
       slipEnabled: current.slipEnabled,
       updatedAt: current.updatedAt,
       updatedBy: current.updatedBy
@@ -1606,26 +1768,41 @@ app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
 app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const grouped = await getRawSupplierGrouped(forceRefresh);
+  const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
   const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
+  const overrides = cfg.productOverrides || {};
   const items = grouped.map(g => {
-    const isDisabled = disabledSet.has(String(g.id).trim());
+    const idStr = String(g.id);
+    const isDisabled = disabledSet.has(idStr.trim());
+    const ov = overrides[idStr] || {};
     const pkgs = g.rawPackages.map(pk => {
       const cost = exactNum(pk.costPrice || 0);
+      const normalPrice = typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)
+        ? ov.normalPrice
+        : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
+      const vipPrice = typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
+        ? ov.vipPrice
+        : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
       return {
         id: pk.id,
         label: pk.label,
         stock: isDisabled ? 0 : exactNum(pk.stock ?? 0),
         costPrice: cost,
-        normalPrice: calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin),
-        vipPrice: calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin)
+        normalPrice,
+        vipPrice
       };
     });
     return {
-      id: String(g.id),
+      id: idStr,
+      supplierId: g.supplierId || '',
+      supplierName: g.supplierName || '',
       name: g.name,
+      customName: ov.name || '',
       category: g.category,
       image: g.image || '',
+      customImage: ov.image || '',
+      customNormalPrice: ov.normalPrice ?? '',
+      customVipPrice: ov.vipPrice ?? '',
       disabled: isDisabled,
       packages: pkgs
     };
@@ -1665,8 +1842,8 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
   let totalBalance = 0;
 
   for (const u of [...userSet].sort()) {
-    const rawUser = await db('GET', 'user:' + u).catch(() => null);
-    if (!rawUser && u !== ADMIN) continue;
+    const userRec = await getUserRecord(u).catch(() => null);
+    if (!userRec && u !== ADMIN) continue;
     const bal = exactNum(await db('GET', 'bal:' + u).catch(() => 0));
     const verifyState = await db('GET', 'reg_verify:' + u).catch(() => null);
     const keyMembers = await db('SMEMBERS', 'apikeys_h:' + u).catch(() => []);
@@ -1677,7 +1854,9 @@ app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
       balance: bal,
       tier,
       verified: verifyState !== 'pending',
-      apiKeyCount: Array.isArray(keyMembers) ? keyMembers.length : 0
+      apiKeyCount: Array.isArray(keyMembers) ? keyMembers.length : 0,
+      pwVersion: userRec?.pwVersion ?? 0,
+      hasPasswordHash: Boolean(userRec?.hash)
     });
   }
 
