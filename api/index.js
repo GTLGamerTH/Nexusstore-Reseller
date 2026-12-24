@@ -729,29 +729,15 @@ function isProductListedForSale(ov, pkgList) {
 async function fetchSupplierProductsWithFallback(sup) {
   const client = createSupplierClient(sup);
   const primaryUrl = resolveSupplierUrl(sup, sup.productsPath, P_PRODUCTS);
-  const fallbackPaths = [primaryUrl, '/products', '/api/products', '/items', '/v1/products'];
-  const tried = new Set();
-  let lastError = null;
-
-  for (const rawPath of fallbackPaths) {
-    const url = resolveSupplierUrl(sup, rawPath, P_PRODUCTS);
-    if (!url || tried.has(url)) continue;
-    tried.add(url);
-    try {
-      const r = await client.get(url, { validateStatus: () => true });
-      if (r.status < 200 || r.status >= 300) {
-        lastError = new Error(`HTTP ${r.status} (${url})`);
-        continue;
-      }
-      const list = extractArrayFromPayload(r.data);
-      if (list.length > 0 || url === primaryUrl) {
-        return { list, url, status: r.status };
-      }
-    } catch (e) {
-      lastError = e;
-    }
+  const r = await client.get(primaryUrl, {
+    timeout: 6000,
+    validateStatus: () => true
+  });
+  if (r.status < 200 || r.status >= 300) {
+    throw new Error(`HTTP ${r.status} (${primaryUrl})`);
   }
-  throw lastError || new Error('no products');
+  const list = extractArrayFromPayload(r.data);
+  return { list, url: primaryUrl, status: r.status };
 }
 
 async function fetchSupplierBalanceWithFallback(sup) {
@@ -766,7 +752,7 @@ async function fetchSupplierBalanceWithFallback(sup) {
     if (!url || tried.has(url)) continue;
     tried.add(url);
     try {
-      const r = await client.get(url, { validateStatus: () => true });
+      const r = await client.get(url, { timeout: 6000, validateStatus: () => true });
       if (r.status >= 200 && r.status < 300) {
         const rawBal = extractBalanceFromPayload(r.data);
         if (rawBal !== null) {
@@ -789,16 +775,19 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
   const groupedMap = new Map();
   const groupOrder = [];
 
-  for (const sup of activeSuppliers) {
-    let raw = [];
-    try {
-      const res = await fetchSupplierProductsWithFallback(sup);
-      raw = res.list;
-    } catch (e) {
-      console.error(`supplier(${sup.id}) products error:`, e.message);
-      continue;
-    }
+  const fetchedResults = await Promise.all(
+    activeSuppliers.map(async sup => {
+      try {
+        const res = await fetchSupplierProductsWithFallback(sup);
+        return { sup, raw: res.list };
+      } catch (e) {
+        console.error(`supplier(${sup.id}) products error:`, e.message);
+        return { sup, raw: [] };
+      }
+    })
+  );
 
+  for (const { sup, raw } of fetchedResults) {
     const rate = exactNum(sup.exchangeRate || 1) > 0 ? exactNum(sup.exchangeRate) : 1;
 
     raw.forEach((i, idx) => {
@@ -1869,14 +1858,16 @@ app.get('/api/admin/supplier-balances', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const list = getActiveSuppliers(cfg);
   const out = {};
-  for (const sup of list) {
-    try {
-      const bRes = await fetchSupplierBalanceWithFallback(sup);
-      out[sup.id] = bRes.balance;
-    } catch {
-      out[sup.id] = null;
-    }
-  }
+  await Promise.all(
+    list.map(async sup => {
+      try {
+        const bRes = await fetchSupplierBalanceWithFallback(sup);
+        out[sup.id] = bRes.balance;
+      } catch {
+        out[sup.id] = null;
+      }
+    })
+  );
   res.json({ success: true, balances: out });
 }));
 
