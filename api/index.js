@@ -975,34 +975,75 @@ function extractKeysFromOrderResponse(payload) {
   return single ? [String(single)] : [];
 }
 
+function formatSupplierErrorDetail(body) {
+  if (body === null || body === undefined) return 'empty response';
+  if (typeof body === 'string') return body.slice(0, 300);
+  if (typeof body !== 'object') return String(body);
+  const parts = [];
+  if (body.message !== undefined) {
+    parts.push(typeof body.message === 'string' ? body.message : JSON.stringify(body.message));
+  }
+  if (body.error !== undefined && body.error !== body.message) {
+    parts.push(typeof body.error === 'string' ? body.error : JSON.stringify(body.error));
+  }
+  if (body.errors !== undefined) {
+    parts.push(typeof body.errors === 'string' ? body.errors : JSON.stringify(body.errors));
+  }
+  if (!parts.length) {
+    try {
+      parts.push(JSON.stringify(body).slice(0, 300));
+    } catch {
+      parts.push('unserializable error object');
+    }
+  }
+  return parts.join(' | ').slice(0, 350);
+}
+
 async function callSupplierOrder(product, pkg, quantity, cfg) {
   const pkgIdValue = pkg.rawId ?? pkg.id;
   const rawProdId = String(product.id).includes(':') ? String(product.id).split(':').slice(1).join(':') : product.id;
-  const payload = {
+  const basePayload = {
     product_id: rawProdId,
     package_id: pkgIdValue,
     variant_id: pkgIdValue,
     package_label: pkg.label,
     quantity
   };
-  if (pkg.rawCode) payload.package_code = pkg.rawCode;
+  if (pkg.rawCode) basePayload.package_code = pkg.rawCode;
 
   const targetSup = (cfg?.suppliers || []).find(s => s.id === (pkg.supplierId || product.supplierId) && s.enabled !== false);
   const client = targetSup ? createSupplierClient(targetSup) : supplier;
   const orderUrl = targetSup ? resolveSupplierUrl(targetSup, targetSup.orderPath, P_ORDER) : P_ORDER;
 
-  const res = await client.post(orderUrl, payload, { validateStatus: () => true });
-  const body = res.data || {};
-  const isHttpOk = res.status >= 200 && res.status < 300;
-  const isExplicitFail =
-    body.success === false ||
-    String(body.status || '').toLowerCase() === 'error' ||
-    String(body.status || '').toLowerCase() === 'failed';
-  if (!isHttpOk || isExplicitFail) {
-    const errMsg = body.message || body.error || `HTTP ${res.status}`;
-    throw new Error(`supplier(${res.status}): ${errMsg}`);
+  const payloads = [
+    basePayload,
+    {
+      ...basePayload,
+      id: pkgIdValue,
+      item_id: pkgIdValue,
+      amount: quantity
+    }
+  ];
+
+  let lastErr = null;
+  for (let i = 0; i < payloads.length; i++) {
+    const res = await client.post(orderUrl, payloads[i], { validateStatus: () => true });
+    const body = res.data || {};
+    const isHttpOk = res.status >= 200 && res.status < 300;
+    const isExplicitFail =
+      body.success === false ||
+      String(body.status || '').toLowerCase() === 'error' ||
+      String(body.status || '').toLowerCase() === 'failed';
+    if (isHttpOk && !isExplicitFail) {
+      return body;
+    }
+    const errMsg = formatSupplierErrorDetail(body);
+    lastErr = new Error(`supplier(${res.status}): ${errMsg}`);
+    if (res.status !== 400 && res.status !== 422) {
+      throw lastErr;
+    }
   }
-  return body;
+  throw lastErr;
 }
 
 async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '', apiKeyMeta = null, userTier = null }) {
