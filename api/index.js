@@ -726,6 +726,38 @@ function isProductListedForSale(ov, pkgList) {
   return hasProductPrice || hasPkgPrice;
 }
 
+function evaluatePriceReview(listedForSale, pkgs, minProfit = 1, minMarginPct = 0) {
+  if (!listedForSale) {
+    return { needsReview: false, reasons: [], belowCost: false };
+  }
+  const minProf = Number.isFinite(Number(minProfit)) ? Number(minProfit) : 1;
+  const minPct = Number.isFinite(Number(minMarginPct)) ? Number(minMarginPct) : 0;
+  const reasons = new Set();
+  let belowCost = false;
+
+  for (const pk of pkgs || []) {
+    const cost = exactNum(pk.costPrice ?? 0);
+    const sell = exactNum(pk.normalPrice ?? 0);
+    const diff = exactNum(sell - cost);
+    if (sell < cost) {
+      belowCost = true;
+      reasons.add('ต่ำกว่าทุน');
+    }
+    if (diff < minProf) {
+      reasons.add(`กำไร < ${formatMoney(minProf)}฿`);
+    }
+    if (minPct > 0 && cost > 0 && (diff / cost) * 100 < minPct) {
+      reasons.add(`กำไร < ${formatMoney(minPct)}%`);
+    }
+  }
+
+  return {
+    needsReview: reasons.size > 0,
+    reasons: [...reasons],
+    belowCost
+  };
+}
+
 async function fetchSupplierProductsWithFallback(sup) {
   const client = createSupplierClient(sup);
   const primaryUrl = resolveSupplierUrl(sup, sup.productsPath, P_PRODUCTS);
@@ -2124,23 +2156,23 @@ app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
 app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-  const filterTab = String(req.query.tab || 'all').toLowerCase().trim();
-  const minProfitBaht = req.query.minProfit !== undefined ? exactNum(req.query.minProfit) : 1;
-  const minProfitPct = req.query.minMarginPct !== undefined
+  const minProfit = req.query.minProfit !== undefined && req.query.minProfit !== ''
+    ? exactNum(req.query.minProfit)
+    : 1;
+  const minMarginPct = req.query.minMarginPct !== undefined && req.query.minMarginPct !== ''
     ? exactNum(req.query.minMarginPct)
-    : (cfg.normalMarginType === 'percent' ? exactNum(cfg.normalMargin) : 0);
+    : 0;
 
   const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
   const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
   const overrides = cfg.productOverrides || {};
+  let reviewCount = 0;
 
   const items = grouped.map(g => {
     const idStr = String(g.id);
     const isDisabled = disabledSet.has(idStr.trim());
     const ov = overrides[idStr] || {};
     const pkgOvMap = ov.packages && typeof ov.packages === 'object' ? ov.packages : {};
-
-    const reasonsSet = new Set();
     const pkgs = g.rawPackages.map(pk => {
       const pkOv = pkgOvMap[String(pk.id)] || {};
       const cost = exactNum(pk.costPrice || 0);
@@ -2156,10 +2188,7 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
         : (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
           ? ov.vipPrice
           : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin));
-
-      const profitBaht = exactNum(normalPrice - cost);
-      const profitPct = cost > 0 ? exactNum((profitBaht / cost) * 100) : null;
-
+      const profit = exactNum(normalPrice - cost);
       return {
         id: pk.id,
         label: pkOv.label || pk.label,
@@ -2167,28 +2196,15 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
         costPrice: cost,
         normalPrice,
         vipPrice,
-        profitBaht,
-        profitPct,
+        profit,
+        belowCost: normalPrice < cost,
         customNormalPrice: pkOv.normalPrice ?? '',
         customVipPrice: pkOv.vipPrice ?? ''
       };
     });
-
     const listedForSale = isProductListedForSale(ov, pkgs);
-
-    if (listedForSale) {
-      for (const pk of pkgs) {
-        if (pk.profitBaht < minProfitBaht) {
-          reasonsSet.add('LOW_BAHT');
-        }
-        if (minProfitPct > 0 && pk.costPrice > 0 && pk.profitPct !== null && pk.profitPct < minProfitPct) {
-          reasonsSet.add('LOW_PCT');
-        }
-      }
-    }
-
-    const priceReviewReasons = [...reasonsSet];
-    const needsPriceReview = listedForSale && priceReviewReasons.length > 0;
+    const review = evaluatePriceReview(listedForSale, pkgs, minProfit, minMarginPct);
+    if (review.needsReview) reviewCount += 1;
 
     return {
       id: idStr,
@@ -2204,29 +2220,22 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
       customVipPrice: ov.vipPrice ?? '',
       disabled: isDisabled,
       listedForSale,
-      needsPriceReview,
-      priceReviewReasons,
+      needsReview: review.needsReview,
+      reviewReasons: review.reasons,
+      belowCost: review.belowCost,
       packages: pkgs
     };
   });
 
-  const counts = {
-    all: items.length,
-    unimported: items.filter(x => !x.listedForSale).length,
-    imported: items.filter(x => x.listedForSale).length,
-    review: items.filter(x => x.needsPriceReview).length
-  };
-
-  let filteredItems = items;
-  if (filterTab === 'unimported') filteredItems = items.filter(x => !x.listedForSale);
-  else if (filterTab === 'imported') filteredItems = items.filter(x => x.listedForSale);
-  else if (filterTab === 'review') filteredItems = items.filter(x => x.needsPriceReview);
-
   res.json({
     success: true,
-    counts,
-    reviewRules: { minProfitBaht, minProfitPct },
-    products: filteredItems,
+    products: items,
+    reviewCount,
+    reviewRules: {
+      minProfit,
+      minMarginPct,
+      onlyImported: true
+    },
     normalMarginType: cfg.normalMarginType,
     normalMargin: cfg.normalMargin,
     resellerMarginType: cfg.normalMarginType,
