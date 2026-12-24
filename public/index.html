@@ -112,6 +112,22 @@
     .field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 140px; }
     .field label { font-size: 12px; color: var(--muted); }
 
+    .review-banner {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--warn-bg);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: var(--warn-text);
+      font-size: 13px;
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .review-banner.show { display: flex; }
+
     .prod-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
     .prod-item {
       display: flex;
@@ -123,6 +139,7 @@
       background: var(--card-2);
       border: 1px solid var(--border);
     }
+    .prod-item.warn-border { border-color: rgba(245, 158, 11, 0.55); }
     .prod-left { display: flex; gap: 12px; align-items: center; min-width: 0; flex: 1; }
     .thumb {
       width: 52px; height: 52px; border-radius: 10px;
@@ -142,6 +159,7 @@
     .price-main { font-weight: 700; font-size: 15px; }
     .price-sub { font-size: 12px; color: var(--ok-text); }
     .price-sub.low { color: var(--warn-text); }
+    .price-sub.loss { color: var(--bad-text); }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.72);
@@ -212,7 +230,18 @@
           <label>% กำไรขั้นต่ำ (0 = ไม่บังคับ)</label>
           <input id="minMarginPctInput" type="number" step="1" value="0" />
         </div>
+        <div class="field" style="flex:0 0 auto; min-width:auto;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text);">
+            <input id="onlyBelowCostCheck" type="checkbox" style="width:auto;padding:0;" />
+            เฉพาะต่ำกว่าทุน
+          </label>
+        </div>
         <button class="primary" id="btnApplyFilter">ใช้ตัวกรอง</button>
+      </div>
+
+      <div class="review-banner" id="reviewBanner">
+        <span id="reviewBannerText">มีสินค้าที่นำเข้าแล้วต้องตรวจราคา</span>
+        <button id="btnJumpReview" style="padding:6px 10px;font-size:12px;">ดูรายการต้องแก้</button>
       </div>
 
       <div class="prod-list" id="prodList"></div>
@@ -292,32 +321,52 @@
     }
 
     function getReviewInfo(prod) {
-      if (!prod.listedForSale) return { needsReview: false, reasons: [] };
+      if (!prod.listedForSale) return { needsReview: false, belowCost: false, reasons: [] };
       const minProfit = Number($('minProfitInput').value ?? 1);
       const minPct = Number($('minMarginPctInput').value ?? 0);
+      const onlyBelowCost = $('onlyBelowCostCheck').checked;
       const reasons = new Set();
+      let belowCost = false;
 
       for (const pk of prod.packages || []) {
         const cost = Number(pk.costPrice ?? 0);
         const sell = Number(pk.normalPrice ?? 0);
         const diff = sell - cost;
+        if (sell < cost) {
+          belowCost = true;
+          reasons.add('ต่ำกว่าทุน');
+        }
         if (diff < minProfit) reasons.add(`กำไร < ${minProfit}฿`);
         if (minPct > 0 && cost > 0 && (diff / cost) * 100 < minPct) {
           reasons.add(`กำไร < ${minPct}%`);
         }
       }
-      return { needsReview: reasons.size > 0, reasons: [...reasons] };
+
+      const needsReview = onlyBelowCost ? belowCost : reasons.size > 0;
+      return { needsReview, belowCost, reasons: [...reasons] };
     }
 
     function updateCounts() {
       const total = allProducts.length;
       const unimported = allProducts.filter(p => !p.listedForSale).length;
       const imported = allProducts.filter(p => p.listedForSale).length;
-      const review = allProducts.filter(p => getReviewInfo(p).needsReview).length;
+      const reviewItems = allProducts.filter(p => getReviewInfo(p).needsReview);
+      const lossCount = reviewItems.filter(p => getReviewInfo(p).belowCost).length;
+
       $('cnt-all').textContent = total;
       $('cnt-unimported').textContent = unimported;
       $('cnt-imported').textContent = imported;
-      $('cnt-review').textContent = review;
+      $('cnt-review').textContent = reviewItems.length;
+
+      const banner = $('reviewBanner');
+      if (reviewItems.length > 0 && activeTab !== 'review') {
+        banner.classList.add('show');
+        $('reviewBannerText').textContent =
+          `พบสินค้าที่นำเข้าแล้วต้องดูราคา ${reviewItems.length} รายการ` +
+          (lossCount > 0 ? ` (ต่ำกว่าทุน ${lossCount} รายการ)` : '');
+      } else {
+        banner.classList.remove('show');
+      }
     }
 
     function renderList() {
@@ -353,7 +402,7 @@
         const sellText = minSell === maxSell ? `฿${minSell}` : `฿${minSell}–${maxSell}`;
 
         return `
-          <div class="prod-item">
+          <div class="prod-item ${rev.needsReview ? 'warn-border' : ''}">
             <div class="prod-left">
               <img class="thumb" src="${p.image || ''}" onerror="this.style.display='none'" alt="" />
               <div style="min-width:0;">
@@ -361,7 +410,8 @@
                 <div class="muted">${(p.packages || []).length} ตัวเลือก · เหลือ ${totalStock} · ทุน ${costText}</div>
                 <div class="badges">
                   ${p.listedForSale ? '<span class="badge b-ok">นำเข้าแล้ว</span>' : '<span class="badge b-muted">ยังไม่นำเข้า</span>'}
-                  ${rev.needsReview ? rev.reasons.map(r => `<span class="badge b-warn">${escapeHtml(r)}</span>`).join('') : ''}
+                  ${rev.belowCost ? '<span class="badge b-bad">ต่ำกว่าทุน</span>' : ''}
+                  ${rev.needsReview ? rev.reasons.filter(r => r !== 'ต่ำกว่าทุน').map(r => `<span class="badge b-warn">${escapeHtml(r)}</span>`).join('') : ''}
                   ${p.disabled ? '<span class="badge b-bad">ปิดขาย</span>' : ''}
                 </div>
               </div>
@@ -392,11 +442,6 @@
       ]);
       settingsCache = settingsRes.settings;
       allProducts = prodsRes.products || [];
-      if (prodsRes.reviewRules) {
-        if ($('minMarginPctInput').value === '0' && prodsRes.reviewRules.minProfitPct > 0) {
-          $('minMarginPctInput').value = prodsRes.reviewRules.minProfitPct;
-        }
-      }
       renderList();
     }
 
@@ -413,12 +458,13 @@
         const cost = Number(pk.costPrice || 0);
         const sell = Number(pk.normalPrice || 0);
         const diff = sell - cost;
+        const diffClass = sell < cost ? 'price-sub loss' : (diff < Number($('minProfitInput').value || 1) ? 'price-sub low' : 'price-sub');
         return `
           <tr data-pkg-id="${escapeHtml(pk.id)}" data-cost="${cost}">
             <td>${escapeHtml(pk.label)}</td>
             <td>฿${cost}</td>
             <td><input class="inp-normal" type="number" step="0.5" value="${sell}" /></td>
-            <td class="cell-diff ${diff < 1 ? 'price-sub low' : 'price-sub'}">${diff >= 0 ? '+' : ''}฿${diff}</td>
+            <td class="cell-diff ${diffClass}">${diff >= 0 ? '+' : ''}฿${diff}</td>
             <td><input class="inp-vip" type="number" step="0.5" value="${Number(pk.vipPrice || sell)}" /></td>
           </tr>
         `;
@@ -429,9 +475,11 @@
         const inp = tr.querySelector('.inp-normal');
         const cell = tr.querySelector('.cell-diff');
         inp.addEventListener('input', () => {
-          const diff = Number(inp.value || 0) - cost;
+          const sell = Number(inp.value || 0);
+          const diff = sell - cost;
+          const cls = sell < cost ? 'price-sub loss' : (diff < Number($('minProfitInput').value || 1) ? 'price-sub low' : 'price-sub');
           cell.textContent = `${diff >= 0 ? '+' : ''}฿${diff}`;
-          cell.className = `cell-diff ${diff < Number($('minProfitInput').value || 1) ? 'price-sub low' : 'price-sub'}`;
+          cell.className = `cell-diff ${cls}`;
         });
       });
 
@@ -504,8 +552,15 @@
       renderList();
     });
 
+    $('btnJumpReview').addEventListener('click', () => {
+      activeTab = 'review';
+      $('tabs').querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === 'review'));
+      renderList();
+    });
+
     $('searchInput').addEventListener('input', renderList);
     $('btnToggleFilter').addEventListener('click', () => $('filterPanel').classList.toggle('open'));
+    $('onlyBelowCostCheck').addEventListener('change', renderList);
     $('btnApplyFilter').addEventListener('click', () => loadAdminData(false).catch(e => showToast(e.message)));
     $('btnRefresh').addEventListener('click', () => loadAdminData(true).catch(e => showToast(e.message)));
     $('btnCloseModal').addEventListener('click', () => $('modalBackdrop').classList.remove('open'));
