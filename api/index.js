@@ -949,19 +949,29 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
 }
 
 function extractKeysFromOrderResponse(payload) {
-  if (!payload) return [];
+  if (!payload || typeof payload !== 'object') return [];
   const d = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-  if (Array.isArray(d?.keys) && d.keys.length) {
-    return d.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
+  const ord = d?.order && typeof d.order === 'object' ? d.order : null;
+  const sources = [ord, d, payload].filter(Boolean);
+
+  for (const src of sources) {
+    if (Array.isArray(src.keys) && src.keys.length) {
+      return src.keys
+        .map(x => (typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)))
+        .filter(Boolean);
+    }
+    if (Array.isArray(src.items) && src.items.length) {
+      return src.items
+        .map(x => (typeof x === 'object' ? (x.key || x.code || x.serial || '') : String(x)))
+        .filter(Boolean);
+    }
   }
-  if (Array.isArray(payload?.keys) && payload.keys.length) {
-    return payload.keys.map(x => typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x)).filter(Boolean);
+
+  for (const src of sources) {
+    const single = src.key || src.code || src.serial || src.license || src.token || src.account;
+    if (single) return [String(single)];
   }
-  if (Array.isArray(d?.items) && d.items.length) {
-    return d.items.map(x => typeof x === 'object' ? (x.key || x.code || x.serial || '') : String(x)).filter(Boolean);
-  }
-  const single = d?.key || payload?.key || d?.code || payload?.code || d?.serial || payload?.license || d?.token || d?.account;
-  return single ? [String(single)] : [];
+  return [];
 }
 
 function formatSupplierErrorDetail(body) {
@@ -992,11 +1002,13 @@ async function callSupplierOrder(product, pkg, quantity, cfg) {
   const pkgIdValue = pkg.rawId ?? pkg.id;
   const rawProdId = String(product.id).includes(':') ? String(product.id).split(':').slice(1).join(':') : product.id;
   const makeRef = () => `nxs_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const orderRef = makeRef();
+
   const basePayload = {
-    ref: makeRef(),
-    product_id: rawProdId,
-    package_id: pkgIdValue,
+    ref: orderRef,
     variant_id: pkgIdValue,
+    package_id: pkgIdValue,
+    product_id: rawProdId,
     package_label: pkg.label,
     quantity
   };
@@ -1019,17 +1031,46 @@ async function callSupplierOrder(product, pkg, quantity, cfg) {
 
   let lastErr = null;
   for (let i = 0; i < payloads.length; i++) {
-    const res = await client.post(orderUrl, payloads[i], { validateStatus: () => true });
+    const payload = payloads[i];
+    const res = await client.post(orderUrl, payload, { validateStatus: () => true });
     const body = res.data || {};
     const isHttpOk = res.status >= 200 && res.status < 300;
     const isExplicitFail =
+      body.ok === false ||
       body.success === false ||
       String(body.status || '').toLowerCase() === 'error' ||
-      String(body.status || '').toLowerCase() === 'failed';
+      String(body.status || '').toLowerCase() === 'failed' ||
+      String(body.data?.order?.status || '').toLowerCase() === 'failed';
+
     if (isHttpOk && !isExplicitFail) {
+      let keys = extractKeysFromOrderResponse(body);
+      const ordStatus = String(body?.data?.order?.status || '').toLowerCase();
+      const activeRef = body?.data?.order?.ref || payload.ref;
+
+      if (!keys.length && (ordStatus === 'pending' || ordStatus === 'review') && activeRef) {
+        const baseOrderUrl = orderUrl.replace(/\/orders\/?$/i, '/orders');
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await new Promise(r => setTimeout(r, 1500));
+          const checkRes = await client.get(`${baseOrderUrl}/${encodeURIComponent(activeRef)}`, {
+            validateStatus: () => true
+          }).catch(() => null);
+          if (checkRes && checkRes.status >= 200 && checkRes.status < 300) {
+            const checkBody = checkRes.data || {};
+            keys = extractKeysFromOrderResponse(checkBody);
+            const nextStatus = String(checkBody?.data?.order?.status || '').toLowerCase();
+            if (keys.length || nextStatus === 'failed') {
+              if (nextStatus === 'failed') {
+                throw new Error(`supplier order failed: ${formatSupplierErrorDetail(checkBody?.error || checkBody)}`);
+              }
+              return checkBody;
+            }
+          }
+        }
+      }
       return body;
     }
-    const errMsg = formatSupplierErrorDetail(body);
+
+    const errMsg = formatSupplierErrorDetail(body.error || body);
     lastErr = new Error(`supplier(${res.status}): ${errMsg}`);
     if (res.status !== 400 && res.status !== 422) {
       throw lastErr;
