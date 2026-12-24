@@ -991,7 +991,9 @@ function formatSupplierErrorDetail(body) {
 async function callSupplierOrder(product, pkg, quantity, cfg) {
   const pkgIdValue = pkg.rawId ?? pkg.id;
   const rawProdId = String(product.id).includes(':') ? String(product.id).split(':').slice(1).join(':') : product.id;
+  const makeRef = () => `nxs_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
   const basePayload = {
+    ref: makeRef(),
     product_id: rawProdId,
     package_id: pkgIdValue,
     variant_id: pkgIdValue,
@@ -1008,6 +1010,7 @@ async function callSupplierOrder(product, pkg, quantity, cfg) {
     basePayload,
     {
       ...basePayload,
+      ref: makeRef(),
       id: pkgIdValue,
       item_id: pkgIdValue,
       amount: quantity
