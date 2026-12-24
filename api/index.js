@@ -2124,14 +2124,23 @@ app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
 app.get('/api/admin/products', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+  const filterTab = String(req.query.tab || 'all').toLowerCase().trim();
+  const minProfitBaht = req.query.minProfit !== undefined ? exactNum(req.query.minProfit) : 1;
+  const minProfitPct = req.query.minMarginPct !== undefined
+    ? exactNum(req.query.minMarginPct)
+    : (cfg.normalMarginType === 'percent' ? exactNum(cfg.normalMargin) : 0);
+
   const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
   const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
   const overrides = cfg.productOverrides || {};
+
   const items = grouped.map(g => {
     const idStr = String(g.id);
     const isDisabled = disabledSet.has(idStr.trim());
     const ov = overrides[idStr] || {};
     const pkgOvMap = ov.packages && typeof ov.packages === 'object' ? ov.packages : {};
+
+    const reasonsSet = new Set();
     const pkgs = g.rawPackages.map(pk => {
       const pkOv = pkgOvMap[String(pk.id)] || {};
       const cost = exactNum(pk.costPrice || 0);
@@ -2147,6 +2156,10 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
         : (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice)
           ? ov.vipPrice
           : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin));
+
+      const profitBaht = exactNum(normalPrice - cost);
+      const profitPct = cost > 0 ? exactNum((profitBaht / cost) * 100) : null;
+
       return {
         id: pk.id,
         label: pkOv.label || pk.label,
@@ -2154,11 +2167,29 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
         costPrice: cost,
         normalPrice,
         vipPrice,
+        profitBaht,
+        profitPct,
         customNormalPrice: pkOv.normalPrice ?? '',
         customVipPrice: pkOv.vipPrice ?? ''
       };
     });
+
     const listedForSale = isProductListedForSale(ov, pkgs);
+
+    if (listedForSale) {
+      for (const pk of pkgs) {
+        if (pk.profitBaht < minProfitBaht) {
+          reasonsSet.add('LOW_BAHT');
+        }
+        if (minProfitPct > 0 && pk.costPrice > 0 && pk.profitPct !== null && pk.profitPct < minProfitPct) {
+          reasonsSet.add('LOW_PCT');
+        }
+      }
+    }
+
+    const priceReviewReasons = [...reasonsSet];
+    const needsPriceReview = listedForSale && priceReviewReasons.length > 0;
+
     return {
       id: idStr,
       supplierId: g.supplierId || '',
@@ -2173,12 +2204,29 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
       customVipPrice: ov.vipPrice ?? '',
       disabled: isDisabled,
       listedForSale,
+      needsPriceReview,
+      priceReviewReasons,
       packages: pkgs
     };
   });
+
+  const counts = {
+    all: items.length,
+    unimported: items.filter(x => !x.listedForSale).length,
+    imported: items.filter(x => x.listedForSale).length,
+    review: items.filter(x => x.needsPriceReview).length
+  };
+
+  let filteredItems = items;
+  if (filterTab === 'unimported') filteredItems = items.filter(x => !x.listedForSale);
+  else if (filterTab === 'imported') filteredItems = items.filter(x => x.listedForSale);
+  else if (filterTab === 'review') filteredItems = items.filter(x => x.needsPriceReview);
+
   res.json({
     success: true,
-    products: items,
+    counts,
+    reviewRules: { minProfitBaht, minProfitPct },
+    products: filteredItems,
     normalMarginType: cfg.normalMarginType,
     normalMargin: cfg.normalMargin,
     resellerMarginType: cfg.normalMarginType,
