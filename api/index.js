@@ -727,6 +727,497 @@ app.get('/api/me', auth, h(async (req, res) => {
   });
 }));
 
+const SUPPLIER_ID_MAP = {
+  garenaupdate: {
+    // ABCD MODAPK
+    '12': { name: 'ABCD MODAPK', label: '12 Hours' },
+    '13': { name: 'ABCD MODAPK', label: '1 Day' },
+    '14': { name: 'ABCD MODAPK', label: '3 Days' },
+    '15': { name: 'ABCD MODAPK', label: '7 Days' },
+
+    // Aimbot exe Pro
+    '386': { name: 'Aimbot exe Pro', label: '7 Days' },
+    '387': { name: 'Aimbot exe Pro', label: '30 Days' },
+
+    // Aimcore ios
+    '489': { name: 'Aimcore ios', label: '1 Day' },
+    '490': { name: 'Aimcore ios', label: '3 Days' },
+    '491': { name: 'Aimcore ios', label: '7 Days' },
+    '492': { name: 'Aimcore ios', label: '15 Days' },
+    '493': { name: 'Aimcore ios', label: '30 Days' },
+
+    // AlphaRegedit iOS
+    '30': { name: 'AlphaRegedit iOS', label: '1 Day' },
+    '31': { name: 'AlphaRegedit iOS', label: '3 Days' },
+    '32': { name: 'AlphaRegedit iOS', label: '7 Days' },
+    '33': { name: 'AlphaRegedit iOS', label: '30 Days' },
+
+    // Angry mod root
+    '34': { name: 'Angry mod root', label: '1 Day' },
+    '35': { name: 'Angry mod root', label: '7 Days' },
+    '36': { name: 'Angry mod root', label: '15 Days' },
+    '37': { name: 'Angry mod root', label: '30 Days' },
+
+    // Br Android ApkMod
+    '52': { name: 'Br Android ApkMod', label: '1 Day' },
+    '53': { name: 'Br Android ApkMod', label: '10 Days' },
+    '54': { name: 'Br Android ApkMod', label: '30 Days' },
+
+    // BR MODS PC SILENT
+    '55': { name: 'BR MODS PC SILENT', label: '1 Day' },
+    '56': { name: 'BR MODS PC SILENT', label: '10 Days' },
+    '57': { name: 'BR MODS PC SILENT', label: '30 Days' },
+
+    // BR MODS ROOT
+    '58': { name: 'BR MODS ROOT', label: '1 Day' },
+    '59': { name: 'BR MODS ROOT', label: '7 Days' },
+    '60': { name: 'BR MODS ROOT', label: '15 Days' },
+    '61': { name: 'BR MODS ROOT', label: '30 Days' },
+
+    // Cloud CODM IOS
+    '403': { name: 'Cloud CODM IOS', label: '1 Day' },
+    '62': { name: 'Cloud CODM IOS', label: '7 Days' },
+    '63': { name: 'Cloud CODM IOS', label: '30 Days' },
+
+    // DELTA MOD ROOT
+    '64': { name: 'DELTA MOD ROOT', label: '1 Day' },
+    '65': { name: 'DELTA MOD ROOT', label: '7 Days' },
+    '66': { name: 'DELTA MOD ROOT', label: '15 Days' },
+    '67': { name: 'DELTA MOD ROOT', label: '30 Days' },
+
+    // DELTA PROXY IOS
+    '68': { name: 'DELTA PROXY IOS', label: '1 Day' },
+    '69': { name: 'DELTA PROXY IOS', label: '7 Days' },
+    '70': { name: 'DELTA PROXY IOS', label: '30 Days' },
+
+    // Dolphin plus
+    '354': { name: 'Dolphin plus', label: '7 Days' },
+    '355': { name: 'Dolphin plus', label: '15 Days' },
+    '356': { name: 'Dolphin plus', label: '31 Days' },
+
+    // DOLPHIN Root
+    '359': { name: 'DOLPHIN Root', label: '7 Days' },
+    '360': { name: 'DOLPHIN Root', label: '15 Days' },
+    '361': { name: 'DOLPHIN Root', label: '31D' },
+
+    // DRIP 8BP EZTEAM
+    '71': { name: 'DRIP 8BP EZTEAM', label: '1 Day' },
+    '72': { name: 'DRIP 8BP EZTEAM', label: '7 Days' },
+    '73': { name: 'DRIP 8BP EZTEAM', label: '30 Days' },
+
+    // DRIP APKMOD
+    '440': { name: 'DRIP APKMOD', label: '3 Hours' },
+    '441': { name: 'DRIP APKMOD', label: '6 Hours' },
+    '78': { name: 'DRIP APKMOD', label: '1 Day' },
+    '79': { name: 'DRIP APKMOD', label: '3 Days' },
+    '80': { name: 'DRIP APKMOD', label: '7 Days' },
+    '81': { name: 'DRIP APKMOD', label: '15 Days' },
+    '82': { name: 'DRIP APKMOD', label: '30 Days' },
+
+    // DRIP ROOT APK
+    '87': { name: 'DRIP ROOT APK', label: '1 Day' },
+    '88': { name: 'DRIP ROOT APK', label: '7 Days' },
+    '89': { name: 'DRIP ROOT APK', label: '30 Days' },
+
+    // DRIP WIRE ANDROID + IOS
+    '90': { name: 'DRIP WIRE ANDROID + IOS', label: '3 Hours' },
+    '91': { name: 'DRIP WIRE ANDROID + IOS', label: '6 Hours' },
+    '92': { name: 'DRIP WIRE ANDROID + IOS', label: '12 Hours' },
+    '93': { name: 'DRIP WIRE ANDROID + IOS', label: '24 Hours' },
+    '94': { name: 'DRIP WIRE ANDROID + IOS', label: '168 Hours' },
+    '95': { name: 'DRIP WIRE ANDROID + IOS', label: '720 Hours' },
+
+    // Easy Victory 8BP
+    '404': { name: 'Easy Victory 8BP', label: '7 Days' },
+    '405': { name: 'Easy Victory 8BP', label: '30 Days' },
+
+    // Elite HaxX Root
+    '351': { name: 'Elite HaxX Root', label: '3 Days' },
+    '352': { name: 'Elite HaxX Root', label: '5 Days' },
+    '353': { name: 'Elite HaxX Root', label: '7 Days' },
+
+    // FF Glory (Guild Bot)
+    '335': { name: 'FF Glory (Guild Bot)', label: '1 Day' },
+
+    // FF Glory Pro (All countries)
+    '336': { name: 'FF Glory Pro (All countries)', label: '1 Day' },
+    '337': { name: 'FF Glory Pro (All countries)', label: '2 Days' },
+    '338': { name: 'FF Glory Pro (All countries)', label: '3 Days' },
+    '339': { name: 'FF Glory Pro (All countries)', label: '4 Days' },
+    '340': { name: 'FF Glory Pro (All countries)', label: '5 Days' },
+    '341': { name: 'FF Glory Pro (All countries)', label: '6 Days' },
+    '342': { name: 'FF Glory Pro (All countries)', label: '7 Days' },
+    '343': { name: 'FF Glory Pro (All countries)', label: '8 Days' },
+    '344': { name: 'FF Glory Pro (All countries)', label: '12 Days' },
+    '345': { name: 'FF Glory Pro (All countries)', label: '14 Days' },
+    '346': { name: 'FF Glory Pro (All countries)', label: '15 Days' },
+
+    // FLASH IOS
+    '461': { name: 'FLASH IOS', label: '1 Day' },
+    '462': { name: 'FLASH IOS', label: '7 Days' },
+    '474': { name: 'FLASH IOS', label: '31 Days' },
+
+    // Fluorite 8BP IOS
+    '96': { name: 'Fluorite 8BP IOS', label: '1 Day' },
+    '97': { name: 'Fluorite 8BP IOS', label: '7 Days' },
+    '98': { name: 'Fluorite 8BP IOS', label: '30 Days' },
+
+    // Fluorite License
+    '464': { name: 'Fluorite License', label: '1 Day' },
+    '465': { name: 'Fluorite License', label: '7 Days' },
+    '466': { name: 'Fluorite License', label: '30 Days' },
+
+    // Fov Chest Root
+    '485': { name: 'Fov Chest Root', label: '1 Day' },
+    '486': { name: 'Fov Chest Root', label: '7 Days' },
+    '487': { name: 'Fov Chest Root', label: '15 Days' },
+    '488': { name: 'Fov Chest Root', label: '30 Days' },
+
+    // Gbox Esign Cert
+    '105': { name: 'Gbox Esign Cert', label: '30 Days' },
+    '106': { name: 'Gbox Esign Cert', label: '60 Days' },
+
+    // GPT STREAMING PANEL
+    '107': { name: 'GPT STREAMING PANEL', label: '1 Day' },
+    '108': { name: 'GPT STREAMING PANEL', label: '3 Days' },
+    '109': { name: 'GPT STREAMING PANEL', label: '7 Days' },
+    '110': { name: 'GPT STREAMING PANEL', label: '15 Days' },
+    '111': { name: 'GPT STREAMING PANEL', label: '30 Days' },
+
+    // Guild Bot All Server
+    '380': { name: 'Guild Bot All Server', label: '1 Day' },
+
+    // GUILD GLORY BOT
+    '112': { name: 'GUILD GLORY BOT', label: '1 Day' },
+    '113': { name: 'GUILD GLORY BOT', label: '2 Days' },
+
+    // Haxxcker Pro Root
+    '114': { name: 'Haxxcker Pro Root', label: '3 Days' },
+    '115': { name: 'Haxxcker Pro Root', label: '5 Days' },
+    '116': { name: 'Haxxcker Pro Root', label: '10 Days' },
+    '117': { name: 'Haxxcker Pro Root', label: '20 Days' },
+    '118': { name: 'Haxxcker Pro Root', label: '30 Days' },
+
+    // HEX BLADES ROOT
+    '119': { name: 'HEX BLADES ROOT', label: '1 Day' },
+    '120': { name: 'HEX BLADES ROOT', label: '3 Days' },
+    '121': { name: 'HEX BLADES ROOT', label: '7 Days' },
+    '122': { name: 'HEX BLADES ROOT', label: '15 Days' },
+    '123': { name: 'HEX BLADES ROOT', label: '30 Days' },
+
+    // HG CHEATS Apk Mod
+    '124': { name: 'HG CHEATS Apk Mod', label: '1 Day' },
+    '125': { name: 'HG CHEATS Apk Mod', label: '7 Days' },
+    '126': { name: 'HG CHEATS Apk Mod', label: '10 Days' },
+    '127': { name: 'HG CHEATS Apk Mod', label: '30 Days' },
+
+    // HIJI DIDI ROOT APK
+    '410': { name: 'HIJI DIDI ROOT APK', label: '1 Day' },
+    '411': { name: 'HIJI DIDI ROOT APK', label: '7 Days' },
+    '475': { name: 'HIJI DIDI ROOT APK', label: '30 Days' },
+
+    // HYDRONIX CORE ROOT
+    '467': { name: 'HYDRONIX CORE ROOT', label: '1 Hour' },
+    '468': { name: 'HYDRONIX CORE ROOT', label: '5 Hours' },
+    '469': { name: 'HYDRONIX CORE ROOT', label: '1 Day' },
+    '470': { name: 'HYDRONIX CORE ROOT', label: '3 Days' },
+    '471': { name: 'HYDRONIX CORE ROOT', label: '7 Days' },
+    '472': { name: 'HYDRONIX CORE ROOT', label: '14 Days' },
+    '473': { name: 'HYDRONIX CORE ROOT', label: '30 Days' },
+
+    // IMMO BLOODY PRO
+    '427': { name: 'IMMO BLOODY PRO', label: '1 Hour' },
+    '428': { name: 'IMMO BLOODY PRO', label: '3 Hours' },
+    '429': { name: 'IMMO BLOODY PRO', label: '6 Hours' },
+    '430': { name: 'IMMO BLOODY PRO', label: '12 Hours' },
+    '431': { name: 'IMMO BLOODY PRO', label: '1 Day' },
+    '432': { name: 'IMMO BLOODY PRO', label: '3 Days' },
+    '433': { name: 'IMMO BLOODY PRO', label: '7 Days' },
+
+    // JAAT MODS Non Root
+    '408': { name: 'JAAT MODS Non Root', label: '3 Days' },
+    '409': { name: 'JAAT MODS Non Root', label: '7 Days' },
+
+    // KYROX ROOT
+    '479': { name: 'KYROX ROOT', label: '5 Hours' },
+    '480': { name: 'KYROX ROOT', label: '12 Hours' },
+    '481': { name: 'KYROX ROOT', label: '24 Hours' },
+    '482': { name: 'KYROX ROOT', label: '168 Hours' },
+    '484': { name: 'KYROX ROOT', label: '336 Hours' },
+    '483': { name: 'KYROX ROOT', label: '720 Hours' },
+
+    // Lk team Root+Pc
+    '128': { name: 'Lk team Root+Pc', label: '1 Day' },
+    '129': { name: 'Lk team Root+Pc', label: '5 Days' },
+    '130': { name: 'Lk team Root+Pc', label: '10 Days' },
+    '131': { name: 'Lk team Root+Pc', label: '30 Days' },
+
+    // MIGUL BASIC IOS FF
+    '132': { name: 'MIGUL BASIC IOS FF', label: '1 Day' },
+    '133': { name: 'MIGUL BASIC IOS FF', label: '7 Days' },
+    '134': { name: 'MIGUL BASIC IOS FF', label: '30 Days' },
+
+    // MIGUL KING IOS
+    '476': { name: 'MIGUL KING IOS', label: '1 Day' },
+    '477': { name: 'MIGUL KING IOS', label: '7 Days' },
+    '478': { name: 'MIGUL KING IOS', label: '30 Days' },
+
+    // MIGUL PRO IOS FF
+    '135': { name: 'MIGUL PRO IOS FF', label: '1 Day' },
+    '136': { name: 'MIGUL PRO IOS FF', label: '7 Days' },
+    '137': { name: 'MIGUL PRO IOS FF', label: '31 Days' },
+
+    // MIGUL PRO IOS FF INDIA
+    '138': { name: 'MIGUL PRO IOS FF INDIA', label: '1 Day' },
+    '139': { name: 'MIGUL PRO IOS FF INDIA', label: '7 Days' },
+    '140': { name: 'MIGUL PRO IOS FF INDIA', label: '30 Days' },
+
+    // Myth Android + IOS
+    '142': { name: 'Myth Android + IOS', label: '3 Hours' },
+    '143': { name: 'Myth Android + IOS', label: '6 Hours' },
+    '144': { name: 'Myth Android + IOS', label: '12 Hours' },
+    '145': { name: 'Myth Android + IOS', label: '1 Day' },
+    '146': { name: 'Myth Android + IOS', label: '3 Days' },
+    '147': { name: 'Myth Android + IOS', label: '7 Days' },
+    '148': { name: 'Myth Android + IOS', label: '14 Days' },
+    '149': { name: 'Myth Android + IOS', label: '28 Days' },
+
+    // On fire ios
+    '388': { name: 'On fire ios', label: '1 Hour' },
+    '389': { name: 'On fire ios', label: '1 Day' },
+    '390': { name: 'On fire ios', label: '3 Days' },
+    '391': { name: 'On fire ios', label: '7 Days' },
+    '392': { name: 'On fire ios', label: '15 Days' },
+    '393': { name: 'On fire ios', label: '30 Days' },
+
+    // PATO BLUE APKMOD
+    '150': { name: 'PATO BLUE APKMOD', label: '3 Days' },
+    '151': { name: 'PATO BLUE APKMOD', label: '7 Days' },
+    '152': { name: 'PATO BLUE APKMOD', label: '15 Days' },
+    '153': { name: 'PATO BLUE APKMOD', label: '30 Days' },
+
+    // PATO ORANGE APKMOD
+    '154': { name: 'PATO ORANGE APKMOD', label: '3 Days' },
+    '155': { name: 'PATO ORANGE APKMOD', label: '7 Days' },
+    '156': { name: 'PATO ORANGE APKMOD', label: '15 Days' },
+    '157': { name: 'PATO ORANGE APKMOD', label: '30 Days' },
+
+    // PATO REGEDIT PROXY
+    '158': { name: 'PATO REGEDIT PROXY', label: '3 Days' },
+    '159': { name: 'PATO REGEDIT PROXY', label: '7 Days' },
+    '160': { name: 'PATO REGEDIT PROXY', label: '15 Days' },
+    '161': { name: 'PATO REGEDIT PROXY', label: '30 Days' },
+
+    // Phanthom Android + IOS
+    '317': { name: 'Phanthom Android + IOS', label: '1 Hour' },
+    '318': { name: 'Phanthom Android + IOS', label: '3 Hours' },
+    '319': { name: 'Phanthom Android + IOS', label: '6 Hours' },
+    '320': { name: 'Phanthom Android + IOS', label: '12 Hours' },
+    '321': { name: 'Phanthom Android + IOS', label: '1 Day' },
+    '322': { name: 'Phanthom Android + IOS', label: '3 Days' },
+    '323': { name: 'Phanthom Android + IOS', label: '7 Days' },
+    '324': { name: 'Phanthom Android + IOS', label: '30 Days' },
+
+    // PRIME APKMOD
+    '170': { name: 'PRIME APKMOD', label: '1 Day' },
+    '171': { name: 'PRIME APKMOD', label: '3 Days' },
+    '172': { name: 'PRIME APKMOD', label: '7 Days' },
+
+    // Pubg Zolo Android
+    '173': { name: 'Pubg Zolo Android', label: '1 Day' },
+    '174': { name: 'Pubg Zolo Android', label: '7 Days' },
+    '175': { name: 'Pubg Zolo Android', label: '30 Days' },
+
+    // Rapid Core Root
+    '176': { name: 'Rapid Core Root', label: '1 Day' },
+    '177': { name: 'Rapid Core Root', label: '7 Days' },
+    '178': { name: 'Rapid Core Root', label: '14 Days' },
+    '179': { name: 'Rapid Core Root', label: '30 Days' },
+
+    // Reaper X Pro Root
+    '180': { name: 'Reaper X Pro Root', label: '10 Days' },
+    '181': { name: 'Reaper X Pro Root', label: '30 Days' },
+
+    // REZZX MOD ANDROID IOS
+    '182': { name: 'REZZX MOD ANDROID IOS', label: '1 Hour' },
+    '183': { name: 'REZZX MOD ANDROID IOS', label: '2 Hours' },
+    '184': { name: 'REZZX MOD ANDROID IOS', label: '3 Hours' },
+    '185': { name: 'REZZX MOD ANDROID IOS', label: '6 Hours' },
+    '186': { name: 'REZZX MOD ANDROID IOS', label: '12 Hours' },
+    '187': { name: 'REZZX MOD ANDROID IOS', label: '1 Day' },
+    '188': { name: 'REZZX MOD ANDROID IOS', label: '3 Days' },
+    '189': { name: 'REZZX MOD ANDROID IOS', label: '7 Days' },
+    '190': { name: 'REZZX MOD ANDROID IOS', label: '10 Days' },
+
+    // ROX MODS all ROOT
+    '460': { name: 'ROX MODS all ROOT', label: '1 Day' },
+    '381': { name: 'ROX MODS all ROOT', label: '7 Days' },
+
+    // Royal x external ios
+    '394': { name: 'Royal x external ios', label: '1 Day' },
+    '395': { name: 'Royal x external ios', label: '7 Days' },
+    '396': { name: 'Royal x external ios', label: '30 Days' },
+
+    // Scorpion Mods Lite Root
+    '191': { name: 'Scorpion Mods Lite Root', label: '7 Days' },
+    '192': { name: 'Scorpion Mods Lite Root', label: '15 Days' },
+    '193': { name: 'Scorpion Mods Lite Root', label: '30 Days' },
+
+    // SHERU COME BACK
+    '434': { name: 'SHERU COME BACK', label: '1 Hour' },
+    '435': { name: 'SHERU COME BACK', label: '5 Hours' },
+    '436': { name: 'SHERU COME BACK', label: '12 Hours' },
+    '437': { name: 'SHERU COME BACK', label: '1 Day' },
+    '438': { name: 'SHERU COME BACK', label: '3 Days' },
+    '439': { name: 'SHERU COME BACK', label: '7 Days' },
+
+    // SILENT AIM PC
+    '362': { name: 'SILENT AIM PC', label: '1 Day' },
+    '363': { name: 'SILENT AIM PC', label: '7 Days' },
+    '364': { name: 'SILENT AIM PC', label: '30 Days' },
+
+    // Silent Cheats ModApk
+    '199': { name: 'Silent Cheats ModApk', label: '1 Day' },
+    '200': { name: 'Silent Cheats ModApk', label: '3 Days' },
+    '201': { name: 'Silent Cheats ModApk', label: '7 Days' },
+    '202': { name: 'Silent Cheats ModApk', label: '14 Days' },
+    '203': { name: 'Silent Cheats ModApk', label: '28 Days' },
+
+    // Silent Cheats Rooted Brutal
+    '445': { name: 'Silent Cheats Rooted Brutal', label: '1 Day' },
+    '446': { name: 'Silent Cheats Rooted Brutal', label: '3 Days' },
+    '447': { name: 'Silent Cheats Rooted Brutal', label: '7 Days' },
+    '448': { name: 'Silent Cheats Rooted Brutal', label: '14 Days' },
+    '449': { name: 'Silent Cheats Rooted Brutal', label: '28 Days' },
+
+    // Silent Cheats Rooted Safe
+    '450': { name: 'Silent Cheats Rooted Safe', label: '1 Day' },
+    '451': { name: 'Silent Cheats Rooted Safe', label: '3 Days' },
+    '452': { name: 'Silent Cheats Rooted Safe', label: '7 Days' },
+    '453': { name: 'Silent Cheats Rooted Safe', label: '14 Days' },
+    '454': { name: 'Silent Cheats Rooted Safe', label: '28 Days' },
+
+    // SilentX Android + IOS
+    '204': { name: 'SilentX Android + IOS', label: '1 Hour' },
+    '205': { name: 'SilentX Android + IOS', label: '3 Hours' },
+
+    // SLIENT CHEATS PROXY
+    '206': { name: 'SLIENT CHEATS PROXY', label: '1 Hour' },
+    '207': { name: 'SLIENT CHEATS PROXY', label: '3 Hours' },
+    '208': { name: 'SLIENT CHEATS PROXY', label: '6 Hours' },
+    '209': { name: 'SLIENT CHEATS PROXY', label: '12 Hours' },
+    '210': { name: 'SLIENT CHEATS PROXY', label: '24 Hours' },
+    '211': { name: 'SLIENT CHEATS PROXY', label: '72 Hours' },
+    '212': { name: 'SLIENT CHEATS PROXY', label: '168 Days' },
+
+    // Spider root
+    '382': { name: 'Spider root', label: '1 Day' },
+    '383': { name: 'Spider root', label: '7 Days' },
+    '384': { name: 'Spider root', label: '15 Days' },
+    '385': { name: 'Spider root', label: '30 Days' },
+
+    // ST MOD ROOT
+    '214': { name: 'ST MOD ROOT', label: '3 Days' },
+    '215': { name: 'ST MOD ROOT', label: '7 Days' },
+    '216': { name: 'ST MOD ROOT', label: '15 Days' },
+    '217': { name: 'ST MOD ROOT', label: '30 Days' },
+
+    // TITAN MOD ROOT
+    '218': { name: 'TITAN MOD ROOT', label: '1 Day' },
+    '219': { name: 'TITAN MOD ROOT', label: '7 Days' },
+    '220': { name: 'TITAN MOD ROOT', label: '15 Days' },
+    '221': { name: 'TITAN MOD ROOT', label: '30 Days' },
+
+    // VEXNEX IOS IPA
+    '222': { name: 'VEXNEX IOS IPA', label: '1 Hour' },
+    '223': { name: 'VEXNEX IOS IPA', label: '30 Days' },
+
+    // VOID ABSTRAL Pc
+    '332': { name: 'VOID ABSTRAL Pc', label: '1 Day' },
+    '365': { name: 'VOID ABSTRAL Pc', label: '1 Day (ID #365)' },
+    '333': { name: 'VOID ABSTRAL Pc', label: '7 Days' },
+    '366': { name: 'VOID ABSTRAL Pc', label: '7 Days (ID #366)' },
+    '334': { name: 'VOID ABSTRAL Pc', label: '30 Days' },
+    '367': { name: 'VOID ABSTRAL Pc', label: '30 Days (ID #367)' },
+
+    // VORTEX STREAMER ROOT
+    '455': { name: 'VORTEX STREAMER ROOT', label: '3 Days' },
+    '456': { name: 'VORTEX STREAMER ROOT', label: '7 Days' },
+    '457': { name: 'VORTEX STREAMER ROOT', label: '14 Days' },
+    '458': { name: 'VORTEX STREAMER ROOT', label: '30 Days' },
+
+    // Vyrtx Android + IOS
+    '288': { name: 'Vyrtx Android + IOS', label: '1 Hour' },
+    '289': { name: 'Vyrtx Android + IOS', label: '3 Hours' },
+    '290': { name: 'Vyrtx Android + IOS', label: '6 Hours' },
+    '291': { name: 'Vyrtx Android + IOS', label: '12 Hours' },
+    '292': { name: 'Vyrtx Android + IOS', label: '1 Day' },
+    '293': { name: 'Vyrtx Android + IOS', label: '3 Days' },
+    '294': { name: 'Vyrtx Android + IOS', label: '7 Days' },
+    '295': { name: 'Vyrtx Android + IOS', label: '30 Days' },
+
+    // X Cheats non root
+    '399': { name: 'X Cheats non root', label: '1 Day' },
+    '400': { name: 'X Cheats non root', label: '3 Days' },
+    '401': { name: 'X Cheats non root', label: '7 Days' },
+    '402': { name: 'X Cheats non root', label: '15 Days' },
+
+    // X ONE MODS NON ROOT
+    '347': { name: 'X ONE MODS NON ROOT', label: '1 Day' },
+    '348': { name: 'X ONE MODS NON ROOT', label: '3 Days' },
+    '349': { name: 'X ONE MODS NON ROOT', label: '7 Days' },
+    '350': { name: 'X ONE MODS NON ROOT', label: '30 Days' },
+
+    // Xreg Android + IOS
+    '229': { name: 'Xreg Android + IOS', label: '1 Hour' },
+    '230': { name: 'Xreg Android + IOS', label: '3 Hours' },
+    '231': { name: 'Xreg Android + IOS', label: '6 Hours' },
+    '232': { name: 'Xreg Android + IOS', label: '12 Hours' },
+    '233': { name: 'Xreg Android + IOS', label: '1 Day' },
+    '234': { name: 'Xreg Android + IOS', label: '3 Days' },
+
+    // ZenReg External IOS
+    '235': { name: 'ZenReg External IOS', label: '1 Day' },
+    '236': { name: 'ZenReg External IOS', label: '2 Days' },
+    '237': { name: 'ZenReg External IOS', label: '3 Days' },
+    '238': { name: 'ZenReg External IOS', label: '7 Days' },
+    '239': { name: 'ZenReg External IOS', label: '30 Days' },
+
+    // ZRAX PANEL NONROOT
+    '296': { name: 'ZRAX PANEL NONROOT', label: '1 Day' },
+    '297': { name: 'ZRAX PANEL NONROOT', label: '3 Days' },
+    '298': { name: 'ZRAX PANEL NONROOT', label: '7 Days' },
+
+    // ZYRO PANEL
+    '299': { name: 'ZYRO PANEL', label: '1 Hour' },
+    '300': { name: 'ZYRO PANEL', label: '3 Hours' },
+    '301': { name: 'ZYRO PANEL', label: '6 Hours' },
+    '302': { name: 'ZYRO PANEL', label: '24 Hours' },
+    '303': { name: 'ZYRO PANEL', label: '168 Hours' },
+
+    // ZYTRON PRO
+    '304': { name: 'ZYTRON PRO', label: '1 Day' },
+    '305': { name: 'ZYTRON PRO', label: '7 Days' },
+    '306': { name: 'ZYTRON PRO', label: '15 Days' },
+    '307': { name: 'ZYTRON PRO', label: '30 Days' }
+  }
+};
+
+function lookupMappedProduct(sup, rawId) {
+  const key = String(rawId ?? '').trim();
+  if (!key) return null;
+  const candidates = [
+    String(sup?.id || '').toLowerCase(),
+    String(sup?.name || '').toLowerCase()
+  ];
+  for (const k of candidates) {
+    if (!k) continue;
+    const table = SUPPLIER_ID_MAP[k] || Object.entries(SUPPLIER_ID_MAP).find(([alias]) => k.includes(alias))?.[1];
+    if (table && table[key]) return table[key];
+  }
+  return SUPPLIER_ID_MAP.garenaupdate?.[key] || null;
+}
+
 function splitDurationFromName(rawName) {
   const name = String(rawName || '').trim();
   if (!name) return { baseName: 'สินค้าไม่มีชื่อ', pkgLabel: '' };
@@ -847,6 +1338,7 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
       if (!i || typeof i !== 'object') return;
       const rawId = i.id ?? i.product_id ?? i.service_id ?? i.uuid ?? idx;
       const scopedId = activeSuppliers.length > 1 ? `${sup.id}:${rawId}` : String(rawId);
+      const mapped = lookupMappedProduct(sup, rawId);
 
       const groupField = String(i.group_name || i.parent_name || i.product_group || i.app || i.game || '').trim();
       const rawName = String(
@@ -857,8 +1349,8 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
       ).trim() || `สินค้า #${rawId}`;
 
       const split = splitDurationFromName(rawName);
-      const baseName = groupField || split.baseName;
-      const pkgLabelFromItem = String(i.duration || i.time || i.period || i.package_label || i.label || split.pkgLabel || `#${rawId}`).trim();
+      const baseName = mapped?.name || groupField || split.baseName;
+      const pkgLabelFromItem = mapped?.label || String(i.duration || i.time || i.period || i.package_label || i.label || split.pkgLabel || `#${rawId}`).trim();
 
       const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? i.available ?? 99);
       const rawCostNum = pickFirstNumber(i, [
