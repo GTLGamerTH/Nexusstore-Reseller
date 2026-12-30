@@ -729,11 +729,19 @@ app.get('/api/me', auth, h(async (req, res) => {
 
 function splitDurationFromName(rawName) {
   const name = String(rawName || '').trim();
-  const m = name.match(/^(.*?)\s*[-–—|:/(]\s*(\d+\s*(?:ชม\.?|ชั่วโมง|hr|hrs|hour|hours|วัน|day|days|เดือน|month|months|ปี|year|years))\s*\)?$/i);
+  if (!name) return { baseName: 'สินค้าไม่มีชื่อ', pkgLabel: '' };
+
+  let m = name.match(/^(.*?)\s*[-–—|:/(]\s*(\d+\s*(?:ชม\.?|ชั่วโมง|hr|hrs|hour|hours|วัน|day|days|เดือน|month|months|ปี|year|years))\s*\)?$/i);
   if (m && m[1] && m[2]) {
     return { baseName: m[1].trim(), pkgLabel: m[2].trim() };
   }
-  return { baseName: name || 'สินค้าไม่มีชื่อ', pkgLabel: '' };
+
+  m = name.match(/^(.*?)\s+(\d+\s*(?:ชม\.?|ชั่วโมง|hr|hrs|hour|hours|วัน|day|days|เดือน|month|months|ปี|year|years))$/i);
+  if (m && m[1] && m[2]) {
+    return { baseName: m[1].trim(), pkgLabel: m[2].trim() };
+  }
+
+  return { baseName: name, pkgLabel: '' };
 }
 
 function buildProductSummary(baseId, name, meta, pkgList, disabled = false) {
@@ -837,10 +845,21 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
 
     raw.forEach((i, idx) => {
       if (!i || typeof i !== 'object') return;
-      const rawId = i.id ?? i.product_id ?? i.uuid ?? idx;
+      const rawId = i.id ?? i.product_id ?? i.service_id ?? i.uuid ?? idx;
       const scopedId = activeSuppliers.length > 1 ? `${sup.id}:${rawId}` : String(rawId);
-      const rawName = String(i.name || i.title || i.product_name || 'สินค้าไม่มีชื่อ').trim();
-      const { baseName, pkgLabel } = splitDurationFromName(rawName);
+
+      const groupField = String(i.group_name || i.parent_name || i.product_group || i.app || i.game || '').trim();
+      const rawName = String(
+        i.name || i.title || i.product_name || i.product_title ||
+        i.service || i.service_name || i.item_name || i.package_name ||
+        (groupField ? `${groupField} ${i.duration || i.time || i.period || ''}`.trim() : '') ||
+        ''
+      ).trim() || `สินค้า #${rawId}`;
+
+      const split = splitDurationFromName(rawName);
+      const baseName = groupField || split.baseName;
+      const pkgLabelFromItem = String(i.duration || i.time || i.period || i.package_label || i.label || split.pkgLabel || `#${rawId}`).trim();
+
       const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? i.available ?? 99);
       const rawCostNum = pickFirstNumber(i, [
         'cost_price',
@@ -851,13 +870,18 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
         'unit_price',
         'reseller_price',
         'agent_price',
-        'base_price'
+        'base_price',
+        'rate'
       ]);
       const rawCost = exactNum((rawCostNum ?? 0) * rate);
+
       const explicitGroup = i.group_id ?? i.parent_id ?? null;
+      const isUnknownName = /^สินค้า #\d+$/i.test(baseName) || baseName === 'สินค้าไม่มีชื่อ';
       const groupKey = explicitGroup
         ? `grp:${sup.id}:${explicitGroup}`
-        : `name:${sup.id}:${baseName.toLowerCase()}`;
+        : (isUnknownName
+            ? `id:${sup.id}:${rawId}`
+            : `name:${sup.id}:${baseName.toLowerCase()}`);
 
       const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
       const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
@@ -870,7 +894,8 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
               'unit_price',
               'reseller_price',
               'agent_price',
-              'base_price'
+              'base_price',
+              'rate'
             ]);
             return {
               id: activeSuppliers.length > 1 ? `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}` : (pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`),
@@ -885,11 +910,11 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
           })
         : [{
             id: scopedId,
-            rawId: i.id ?? null,
+            rawId: i.id ?? i.product_id ?? i.service_id ?? null,
             rawCode: i.code ?? null,
             supplierId: sup.id,
             supplierName: sup.name,
-            label: i.package_label || i.duration || pkgLabel || 'มาตรฐาน',
+            label: pkgLabelFromItem,
             stock: baseStock,
             costPrice: rawCost
           }];
@@ -902,9 +927,9 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
           supplierName: sup.name,
           name: baseName,
           description: i.description || i.detail || i.subtitle || '',
-          image: i.image || i.thumbnail || i.cover || i.img || '',
+          image: i.image || i.thumbnail || i.cover || i.img || i.icon || '',
           badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
-          category: i.category || i.platform || 'ทั่วไป',
+          category: i.category || i.platform || i.game || 'ทั่วไป',
           popular: Boolean(i.popular || i.is_popular || i.featured),
           rawPackages: []
         });
@@ -912,8 +937,8 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
       }
 
       const entry = groupedMap.get(groupKey);
-      if (!entry.image && (i.image || i.thumbnail || i.cover || i.img)) {
-        entry.image = i.image || i.thumbnail || i.cover || i.img;
+      if (!entry.image && (i.image || i.thumbnail || i.cover || i.img || i.icon)) {
+        entry.image = i.image || i.thumbnail || i.cover || i.img || i.icon;
       }
       for (const pk of pkgs) {
         const existsPkg = entry.rawPackages.some(existing => String(existing.id) === String(pk.id));
@@ -1044,7 +1069,7 @@ function formatSupplierErrorDetail(body) {
 }
 
 async function callSupplierOrder(product, pkg, quantity, cfg) {
-  const pkgIdValue = pkg.rawId ?? pkg.id;
+  const pkgIdValue = pkg.rawId ?? (String(pkg.id).includes(':') ? String(pkg.id).split(':').slice(1).join(':') : pkg.id);
   const rawProdId = String(product.id).includes(':') ? String(product.id).split(':').slice(1).join(':') : product.id;
   const makeRef = () => `nxs_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
   const orderRef = makeRef();
@@ -1053,7 +1078,7 @@ async function callSupplierOrder(product, pkg, quantity, cfg) {
     ref: orderRef,
     variant_id: pkgIdValue,
     package_id: pkgIdValue,
-    product_id: rawProdId,
+    product_id: pkgIdValue || rawProdId,
     package_label: pkg.label,
     quantity
   };
