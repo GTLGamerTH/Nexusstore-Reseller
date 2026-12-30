@@ -404,6 +404,8 @@ const DEFAULT_ACCOUNT_NAME = 'กฤษณะ แก้วกันรัตน�
 const DEFAULT_TRUEMONEY_NUMBER = '0652212687';
 const DEFAULT_TRUEMONEY_NAME = 'กฤษณะ แก้วกันรัตน์';
 const DEFAULT_PAY_INFO = 'เติมขั้นต่ำ 10 บาทเท่านั้น กรุณานำสลิปมาใส่ภายใน 60 นาทีหลังจากโอนเงิน';
+const DEFAULT_BANK_NOTE = 'เติมขั้นต่ำ 20 บาท และหักค่าตรวจสอบสลิป 50 สตางค์ทุกยอด';
+const DEFAULT_TRUEMONEY_NOTE = 'เติมขั้นต่ำ 20 บาท และหักค่าตรวจสอบสลิป 50 สตางค์ทุกยอด (โอนผ่าน TrueMoney Wallet ด้วยกัน)';
 
 function normalizeSuppliers(rawSuppliers) {
   if (!Array.isArray(rawSuppliers)) return [];
@@ -475,16 +477,19 @@ async function getStoreSettings() {
   const rawBankMin = Number(saved.bankMinTopup);
   const bankMinTopup = Number.isFinite(rawBankMin) && rawBankMin >= 0 && rawBankMin <= 100000 ? exactNum(rawBankMin) : minTopup;
 
-  const rawBankFee = Number(saved.bankFee);
-  const bankFee = Number.isFinite(rawBankFee) && rawBankFee >= 0 && rawBankFee <= 10000 ? exactNum(rawBankFee) : DEFAULT_SLIP_VERIFY_FEE;
+  const rawBankFee = Number(saved.bankSlipFee);
+  const bankSlipFee = Number.isFinite(rawBankFee) && rawBankFee >= 0 && rawBankFee <= 100000 ? exactNum(rawBankFee) : DEFAULT_SLIP_VERIFY_FEE;
 
-  const bankCheckDuplicate = saved.bankCheckDuplicate !== false;
+  const bankNote = String(saved.bankNote || DEFAULT_BANK_NOTE).trim().slice(0, 500);
 
   const rawTmMin = Number(saved.trueMoneyMinTopup);
-  const trueMoneyMinTopup = Number.isFinite(rawTmMin) && rawTmMin >= 0 && rawTmMin <= 100000 ? exactNum(rawTmMin) : minTopup;
+  const trueMoneyMinTopup = Number.isFinite(rawTmMin) && rawTmMin >= 0 && rawTmMin <= 100000 ? exactNum(rawTmMin) : 20;
 
-  const rawTmFee = Number(saved.trueMoneyFee);
-  const trueMoneyFee = Number.isFinite(rawTmFee) && rawTmFee >= 0 && rawTmFee <= 10000 ? exactNum(rawTmFee) : DEFAULT_SLIP_VERIFY_FEE;
+  const trueMoneyFeeType = String(saved.trueMoneyFeeType || 'amount').toLowerCase() === 'percent' ? 'percent' : 'amount';
+  const rawTmFeeVal = Number(saved.trueMoneyFeeValue);
+  const trueMoneyFeeValue = Number.isFinite(rawTmFeeVal) && rawTmFeeVal >= 0 && rawTmFeeVal <= 100000 ? exactNum(rawTmFeeVal) : DEFAULT_SLIP_VERIFY_FEE;
+
+  const trueMoneyNote = String(saved.trueMoneyNote || DEFAULT_TRUEMONEY_NOTE).trim().slice(0, 500);
 
   const normalMarginType = saved.resellerMarginType === 'percent'
     ? 'percent'
@@ -518,10 +523,12 @@ async function getStoreSettings() {
     adminNote,
     minTopup,
     bankMinTopup,
-    bankFee,
-    bankCheckDuplicate,
+    bankSlipFee,
+    bankNote,
     trueMoneyMinTopup,
-    trueMoneyFee,
+    trueMoneyFeeType,
+    trueMoneyFeeValue,
+    trueMoneyNote,
     normalMarginType,
     normalMargin,
     resellerMarginType: normalMarginType,
@@ -709,10 +716,12 @@ app.get('/api/me', auth, h(async (req, res) => {
     trueMoneyNumber: cfg.trueMoneyNumber,
     trueMoneyName: cfg.trueMoneyName,
     bankMinTopup: cfg.bankMinTopup,
-    bankFee: cfg.bankFee,
-    bankCheckDuplicate: cfg.bankCheckDuplicate,
+    bankSlipFee: cfg.bankSlipFee,
+    bankNote: cfg.bankNote,
     trueMoneyMinTopup: cfg.trueMoneyMinTopup,
-    trueMoneyFee: cfg.trueMoneyFee,
+    trueMoneyFeeType: cfg.trueMoneyFeeType,
+    trueMoneyFeeValue: cfg.trueMoneyFeeValue,
+    trueMoneyNote: cfg.trueMoneyNote,
     payInfo: cfg.adminNote,
     announcement: cfg.announcement
   });
@@ -1400,18 +1409,27 @@ function isSlip2GoPassed(resp, data) {
   );
 }
 
+function calcChannelFee(amount, channel, cfg) {
+  const gross = exactNum(amount);
+  if (channel === 'truemoney') {
+    const feeType = cfg.trueMoneyFeeType === 'percent' ? 'percent' : 'amount';
+    const feeVal = Math.max(0, exactNum(cfg.trueMoneyFeeValue ?? DEFAULT_SLIP_VERIFY_FEE));
+    const fee = feeType === 'percent' ? exactNum((gross * feeVal) / 100) : feeVal;
+    return { fee, feeType, feeValue: feeVal };
+  }
+  const fee = Math.max(0, exactNum(cfg.bankSlipFee ?? DEFAULT_SLIP_VERIFY_FEE));
+  return { fee, feeType: 'amount', feeValue: fee };
+}
+
 app.post('/api/topup/slip', auth, h(async (req, res) => {
   const u = req.user;
   const cfg = await getStoreSettings();
+  const channel = String(req.body.channel || 'bank').toLowerCase().trim() === 'truemoney' ? 'truemoney' : 'bank';
+  const minTopup = channel === 'truemoney' ? cfg.trueMoneyMinTopup : cfg.bankMinTopup;
 
   if (!cfg.slip2goSecretKey) {
     return res.status(400).json({ success: false, message: 'ยังไม่ได้ตั้งค่า SLIP2GO_SECRET บน Vercel' });
   }
-
-  const channel = String(req.body.channel || 'bank').toLowerCase().trim() === 'truemoney' ? 'truemoney' : 'bank';
-  const minTopup = channel === 'truemoney' ? cfg.trueMoneyMinTopup : cfg.bankMinTopup;
-  const slipFee = channel === 'truemoney' ? cfg.trueMoneyFee : cfg.bankFee;
-  const checkDuplicateFlag = channel === 'truemoney' ? true : Boolean(cfg.bankCheckDuplicate);
 
   const imageBase64 = String(req.body.imageBase64 || '').trim();
   const qrText = String(req.body.qrText || req.body.qrCode || '').trim();
@@ -1444,7 +1462,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
 
   if (channel === 'truemoney') {
     const checkCondition = {
-      checkDuplicate: checkDuplicateFlag,
+      checkDuplicate: true,
       ...(targetTmPhone ? { checkReceiver: [{ mobileNumber: targetTmPhone }] } : {})
     };
 
@@ -1523,7 +1541,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
           `slip.${parsedImg.ext}`,
           parsedImg.mime,
           parsedImg.buf,
-          { payload: JSON.stringify({ checkDuplicate: checkDuplicateFlag }) }
+          { payload: JSON.stringify({ checkDuplicate: true }) }
         );
         resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, mp.body, {
           headers: { ...authHeaders, 'Content-Type': mp.contentType },
@@ -1537,7 +1555,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     if (!isSlip2GoPassed(resp, data) && parsedImg) {
       resp = await axios.post(
         `${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`,
-        { payload: { imageBase64: parsedImg.cleaned, checkCondition: { checkDuplicate: checkDuplicateFlag } } },
+        { payload: { imageBase64: parsedImg.cleaned, checkCondition: { checkDuplicate: true } } },
         { headers: { ...authHeaders, 'Content-Type': 'application/json' }, timeout: 15000, validateStatus: () => true }
       );
       data = resp.data && typeof resp.data === 'object' ? resp.data : null;
@@ -1546,7 +1564,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     if (!isSlip2GoPassed(resp, data) && qrText) {
       resp = await axios.post(
         `${cfg.slip2goApiUrl}/api/verify-slip/qr-code/info`,
-        { payload: { qrCode: qrText.slice(0, 1000), checkCondition: { checkDuplicate: checkDuplicateFlag } } },
+        { payload: { qrCode: qrText.slice(0, 1000), checkCondition: { checkDuplicate: true } } },
         { headers: { ...authHeaders, 'Content-Type': 'application/json' }, timeout: 15000, validateStatus: () => true }
       );
       data = resp.data && typeof resp.data === 'object' ? resp.data : null;
@@ -1562,21 +1580,19 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     const rawMsg = String(data.message || data.msg || '');
     const isNameMismatch = /name|receiver|account|mobile|phone|เบอร์|ชื่อ|บัญชี|ไม่ตรง/i.test(rawMsg);
     const isDuplicate = /duplicate|used|ซ้ำ|ใช้งานไปแล้ว/i.test(rawMsg) || code === '409001';
-    if (!(isDuplicate && !checkDuplicateFlag)) {
-      return res.status(isDuplicate ? 409 : 400).json({
-        success: false,
-        slip2goStatus: resp.status,
-        code: code || undefined,
-        reason: isDuplicate ? 'duplicate' : (isNameMismatch ? 'name_mismatch' : 'invalid'),
-        message: isDuplicate
-          ? 'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถเติมซ้ำได้'
-          : (isNameMismatch
-              ? (channel === 'truemoney' ? 'เบอร์ TrueMoney ผู้รับบนสลิปไม่ตรงกับเบอร์ร้านค้า' : 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีร้านค้า')
-              : (code === '400002'
-                  ? 'ไฟล์รูปสลิปไม่ถูกต้อง (File is Incorrect.) ลองอัปโหลดรูปสลิปต้นฉบับ JPG/PNG ที่ไม่ถูกบีบอัดหรือแคปซ้อน'
-                  : (rawMsg || 'ตรวจสอบสลิปไม่สำเร็จ')))
-      });
-    }
+    return res.status(isDuplicate ? 409 : 400).json({
+      success: false,
+      slip2goStatus: resp.status,
+      code: code || undefined,
+      reason: isDuplicate ? 'duplicate' : (isNameMismatch ? 'name_mismatch' : 'invalid'),
+      message: isDuplicate
+        ? 'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถเติมซ้ำได้'
+        : (isNameMismatch
+            ? (channel === 'truemoney' ? 'เบอร์ TrueMoney ผู้รับบนสลิปไม่ตรงกับเบอร์ร้านค้า' : 'ชื่อบัญชีผู้รับบนสลิปไม่ตรงกับบัญชีร้านค้า')
+            : (code === '400002'
+                ? 'ไฟล์รูปสลิปไม่ถูกต้อง (File is Incorrect.) ลองอัปโหลดรูปสลิปต้นฉบับ JPG/PNG ที่ไม่ถูกบีบอัดหรือแคปซ้อน'
+                : (rawMsg || 'ตรวจสอบสลิปไม่สำเร็จ')))
+    });
   }
 
   if (channel === 'truemoney' && targetTmPhone) {
@@ -1602,28 +1618,30 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   if (!(amount > 0 && amount <= 1000000)) {
     return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องบนสลิป' });
   }
-  const netAmount = exactNum(amount - slipFee);
-  if (!(netAmount > 0)) {
-    return res.status(400).json({
-      success: false,
-      message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่าค่าตรวจสอบสลิป ${formatMoney(slipFee)} บาท`
-    });
-  }
-  if (amount < minTopup || netAmount < minTopup) {
+  if (amount < minTopup) {
     return res.status(400).json({
       success: false,
       message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่าขั้นต่ำ ${formatMoney(minTopup)} บาท`
     });
   }
 
+  const { fee, feeType, feeValue } = calcChannelFee(amount, channel, cfg);
+  const netAmount = exactNum(amount - fee);
+  if (!(netAmount > 0)) {
+    return res.status(400).json({
+      success: false,
+      message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่าค่าธรรมเนียม/ค่าตรวจสอบสลิป ${formatMoney(fee)} บาท`
+    });
+  }
+
   const refId = getSlipRef(data);
   if (!refId) return res.status(400).json({ success: false, message: 'ไม่พบหมายเลขอ้างอิงสลิป' });
 
-  const claimed = await db('SET', 'slip_ref:' + refId, JSON.stringify({ u, channel, amount, netAmount, fee: slipFee, at: Date.now() }), 'NX', 'EX', 86400 * 30);
+  const claimed = await db('SET', 'slip_ref:' + refId, JSON.stringify({ u, channel, amount, netAmount, fee, feeType, feeValue, at: Date.now() }), 'NX', 'EX', 86400 * 30);
   if (!claimed) return res.status(409).json({ success: false, reason: 'duplicate', message: 'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถเติมซ้ำได้' });
 
   const balance = await atomicAddBalance(u, netAmount);
-  const unlocked = await markVerifiedIfQualified(u, netAmount, cfg.minTopup);
+  const unlocked = await markVerifiedIfQualified(u, netAmount, minTopup);
 
   const t = {
     id: crypto.randomUUID(),
@@ -1631,7 +1649,9 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
     channel,
     amount: netAmount,
     grossAmount: amount,
-    fee: slipFee,
+    fee,
+    feeType,
+    feeValue,
     ref: `slip2go:${channel === 'truemoney' ? 'tmn:' : ''}${refId}`,
     status: 'approved',
     at: Date.now()
@@ -1640,7 +1660,7 @@ app.post('/api/topup/slip', auth, h(async (req, res) => {
   await db('LPUSH', 'tl:' + u, t.id);
   await db('LPUSH', 'tl:all', t.id);
 
-  return res.json({ success: true, channel, amount: netAmount, grossAmount: amount, fee: slipFee, refId, balance, unlocked, minTopup });
+  return res.json({ success: true, channel, amount: netAmount, grossAmount: amount, fee, feeType, feeValue, refId, balance, unlocked, minTopup });
 }));
 
 app.get('/api/topups', auth, h(async (req, res) => {
@@ -1932,10 +1952,12 @@ app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
       adminNote: cfg.adminNote,
       minTopup: cfg.minTopup,
       bankMinTopup: cfg.bankMinTopup,
-      bankFee: cfg.bankFee,
-      bankCheckDuplicate: cfg.bankCheckDuplicate,
+      bankSlipFee: cfg.bankSlipFee,
+      bankNote: cfg.bankNote,
       trueMoneyMinTopup: cfg.trueMoneyMinTopup,
-      trueMoneyFee: cfg.trueMoneyFee,
+      trueMoneyFeeType: cfg.trueMoneyFeeType,
+      trueMoneyFeeValue: cfg.trueMoneyFeeValue,
+      trueMoneyNote: cfg.trueMoneyNote,
       normalMarginType: cfg.normalMarginType,
       normalMargin: cfg.normalMargin,
       resellerMarginType: cfg.normalMarginType,
@@ -1979,39 +2001,45 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
   if (b.bankMinTopup !== undefined) {
     const n = Number(b.bankMinTopup);
     if (!Number.isFinite(n) || n < 0 || n > 100000) {
-      return res.status(400).json({ success: false, message: 'ขั้นต่ำบัญชีธนาคารต้องอยู่ระหว่าง 0 ถึง 100,000 บาท' });
+      return res.status(400).json({ success: false, message: 'ยอดเติมขั้นต่ำธนาคารต้องอยู่ระหว่าง 0 ถึง 100,000 บาท' });
     }
     nextBankMinTopup = exactNum(n);
   }
 
-  let nextBankFee = current.bankFee;
-  if (b.bankFee !== undefined) {
-    const n = Number(b.bankFee);
-    if (!Number.isFinite(n) || n < 0 || n > 10000) {
-      return res.status(400).json({ success: false, message: 'ค่าธรรมเนียมบัญชีธนาคารต้องอยู่ระหว่าง 0 ถึง 10,000 บาท' });
+  let nextBankSlipFee = current.bankSlipFee;
+  if (b.bankSlipFee !== undefined) {
+    const n = Number(b.bankSlipFee);
+    if (!Number.isFinite(n) || n < 0 || n > 100000) {
+      return res.status(400).json({ success: false, message: 'ค่าตรวจสอบสลิปธนาคารไม่ถูกต้อง' });
     }
-    nextBankFee = exactNum(n);
+    nextBankSlipFee = exactNum(n);
   }
 
-  const nextBankCheckDuplicate = b.bankCheckDuplicate !== undefined ? Boolean(b.bankCheckDuplicate) : current.bankCheckDuplicate;
+  const nextBankNote = b.bankNote !== undefined ? String(b.bankNote).trim().slice(0, 500) : current.bankNote;
 
-  let nextTrueMoneyMinTopup = current.trueMoneyMinTopup;
+  let nextTmMinTopup = current.trueMoneyMinTopup;
   if (b.trueMoneyMinTopup !== undefined) {
     const n = Number(b.trueMoneyMinTopup);
     if (!Number.isFinite(n) || n < 0 || n > 100000) {
-      return res.status(400).json({ success: false, message: 'ขั้นต่ำ TrueMoney Wallet ต้องอยู่ระหว่าง 0 ถึง 100,000 บาท' });
+      return res.status(400).json({ success: false, message: 'ยอดเติมขั้นต่ำ TrueMoney ต้องอยู่ระหว่าง 0 ถึง 100,000 บาท' });
     }
-    nextTrueMoneyMinTopup = exactNum(n);
+    nextTmMinTopup = exactNum(n);
   }
 
-  let nextTrueMoneyFee = current.trueMoneyFee;
-  if (b.trueMoneyFee !== undefined) {
-    const n = Number(b.trueMoneyFee);
-    if (!Number.isFinite(n) || n < 0 || n > 10000) {
-      return res.status(400).json({ success: false, message: 'ค่าธรรมเนียม TrueMoney Wallet ต้องอยู่ระหว่าง 0 ถึง 10,000 บาท' });
+  const nextTmFeeType = b.trueMoneyFeeType !== undefined
+    ? (String(b.trueMoneyFeeType).toLowerCase() === 'percent' ? 'percent' : 'amount')
+    : current.trueMoneyFeeType;
+
+  let nextTmFeeValue = current.trueMoneyFeeValue;
+  if (b.trueMoneyFeeValue !== undefined) {
+    const n = Number(b.trueMoneyFeeValue);
+    if (!Number.isFinite(n) || n < 0 || n > 100000) {
+      return res.status(400).json({ success: false, message: 'ค่าธรรมเนียม TrueMoney ไม่ถูกต้อง' });
     }
-    nextTrueMoneyFee = exactNum(n);
+    nextTmFeeValue = exactNum(n);
   }
+
+  const nextTmNote = b.trueMoneyNote !== undefined ? String(b.trueMoneyNote).trim().slice(0, 500) : current.trueMoneyNote;
 
   const rawNormalType = b.resellerMarginType ?? b.normalMarginType ?? b.shopMarginType;
   const nextNormalType = rawNormalType !== undefined
@@ -2097,10 +2125,12 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
     adminNote: nextAdminNote,
     minTopup: nextMinTopup,
     bankMinTopup: nextBankMinTopup,
-    bankFee: nextBankFee,
-    bankCheckDuplicate: nextBankCheckDuplicate,
-    trueMoneyMinTopup: nextTrueMoneyMinTopup,
-    trueMoneyFee: nextTrueMoneyFee,
+    bankSlipFee: nextBankSlipFee,
+    bankNote: nextBankNote,
+    trueMoneyMinTopup: nextTmMinTopup,
+    trueMoneyFeeType: nextTmFeeType,
+    trueMoneyFeeValue: nextTmFeeValue,
+    trueMoneyNote: nextTmNote,
     normalMarginType: nextNormalType,
     normalMargin: nextNormalMargin,
     resellerMarginType: nextNormalType,
@@ -2133,10 +2163,12 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       adminNote: payload.adminNote,
       minTopup: payload.minTopup,
       bankMinTopup: payload.bankMinTopup,
-      bankFee: payload.bankFee,
-      bankCheckDuplicate: payload.bankCheckDuplicate,
+      bankSlipFee: payload.bankSlipFee,
+      bankNote: payload.bankNote,
       trueMoneyMinTopup: payload.trueMoneyMinTopup,
-      trueMoneyFee: payload.trueMoneyFee,
+      trueMoneyFeeType: payload.trueMoneyFeeType,
+      trueMoneyFeeValue: payload.trueMoneyFeeValue,
+      trueMoneyNote: payload.trueMoneyNote,
       normalMarginType: payload.normalMarginType,
       normalMargin: payload.normalMargin,
       resellerMarginType: payload.resellerMarginType,
