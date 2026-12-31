@@ -5,6 +5,10 @@ const path = require('path');
 
 const app = express();
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  next();
+});
 app.use(express.json({ limit: '4.5mb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
@@ -1237,7 +1241,7 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
 
       const split = splitDurationFromName(rawName);
       const baseName = mapped?.name || groupField || split.baseName;
-      const pkgLabelFromItem = mapped?.label || String(i.duration || i.time || i.period || i.package_label || i.label || split.pkgLabel || `#${rawId}`).trim();
+      const pkgLabelFromItem = mapped?.label || String(i.duration || i.time || i.period || i.package_label || i.label || split.pkgLabel || '').trim();
 
       const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? i.available ?? 99);
       const rawCostNum = pickFirstNumber(i, [
@@ -1265,6 +1269,8 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
       const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
       const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
         ? rawPkgs.map((pkg, pIdx) => {
+            const pkgRawId = pkg.id ?? pkg.code ?? null;
+            const pkgMapped = lookupMappedProduct(sup, pkgRawId);
             const pkgCostNum = pickFirstNumber(pkg, [
               'cost_price',
               'costPrice',
@@ -1277,17 +1283,17 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
               'rate'
             ]);
             return {
-              id: activeSuppliers.length > 1 ? `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}` : (pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`),
-              rawId: pkg.id ?? null,
+              id: activeSuppliers.length > 1 ? `${sup.id}:${pkgRawId ?? `${rawId}-pkg-${pIdx}`}` : (pkgRawId ?? `${rawId}-pkg-${pIdx}`),
+              rawId: pkgRawId,
               rawCode: pkg.code ?? null,
               supplierId: sup.id,
               supplierName: sup.name,
-              label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
+              label: pkgMapped?.label || pkg.name || pkg.label || pkg.duration || pkg.title || '',
               stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
               costPrice: exactNum((pkgCostNum ?? rawCostNum ?? 0) * rate)
             };
-          })
-        : [{
+          }).filter(pk => Boolean(pk.label))
+        : (pkgLabelFromItem ? [{
             id: scopedId,
             rawId: i.id ?? i.product_id ?? i.service_id ?? null,
             rawCode: i.code ?? null,
@@ -1296,7 +1302,9 @@ async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
             label: pkgLabelFromItem,
             stock: baseStock,
             costPrice: rawCost
-          }];
+          }] : []);
+
+      if (!pkgs.length) return;
 
       if (!groupedMap.has(groupKey)) {
         groupedMap.set(groupKey, {
@@ -1581,6 +1589,12 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     return { status: 400, body: { success: false, message: 'จำนวนสินค้าต้องอยู่ระหว่าง 1 ถึง 50 รายการ' } };
   }
 
+  const cleanProdId = typeof productId === 'string' || typeof productId === 'number' ? String(productId).trim() : '';
+  const cleanPkgId = typeof packageId === 'string' || typeof packageId === 'number' ? String(packageId).trim() : '';
+  if (!cleanProdId && !cleanPkgId) {
+    return { status: 400, body: { success: false, message: 'กรุณาระบุรายการสินค้าและแพ็กเกจ' } };
+  }
+
   const lockKey = 'buylock:' + u;
   const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 60);
   if (!acquired) {
@@ -1595,8 +1609,8 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     const tier = userTier || (await getUserTier(u));
     const rawProds = await getProducts(false, cfg, tier, true);
     const p = rawProds.find(x =>
-      String(x.id) === String(productId) ||
-      (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === String(productId)))
+      String(x.id) === cleanProdId ||
+      (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === cleanProdId))
     );
     if (!p) return { status: 404, body: { success: false, message: 'ไม่พบรายการสินค้าที่เลือก' } };
     if (p.disabled || p.listedForSale === false) {
@@ -1604,8 +1618,8 @@ async function executePurchase({ u, productId, packageId, quantity, sourceLabel 
     }
 
     const pkg =
-      p.packages.find(x => String(x.id) === String(packageId) && x.enabled !== false) ||
-      p.packages.find(x => String(x.id) === String(productId) && x.enabled !== false) ||
+      p.packages.find(x => String(x.id) === cleanPkgId && x.enabled !== false) ||
+      p.packages.find(x => String(x.id) === cleanProdId && x.enabled !== false) ||
       p.packages.find(x => x.enabled !== false);
     if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจที่เลือก' } };
     if (exactNum(pkg.stock) < qty) {
@@ -2627,6 +2641,8 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       normalMargin: payload.normalMargin,
       resellerMarginType: payload.normalMarginType,
       resellerMargin: payload.normalMargin,
+      shopMarginType: payload.normalMarginType,
+      shopMargin: payload.normalMargin,
       vipMarginType: payload.vipMarginType,
       vipMargin: payload.vipMargin,
       disabledProductIds: payload.disabledProductIds,
