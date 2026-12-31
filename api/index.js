@@ -1376,6 +1376,7 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
           rawCode: pk.rawCode,
           supplierId: pk.supplierId || g.supplierId,
           supplierName: pk.supplierName || g.supplierName,
+          originalLabel: pk.label,
           label: pkOv.label || pk.label,
           stock: (isDisabled || !enabledPkg) ? 0 : exactNum(pk.stock ?? 0),
           costPrice: cost,
@@ -1411,6 +1412,7 @@ async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'nor
               rawCode: att.rawCode ?? null,
               supplierId: att.supplierId || g.supplierId,
               supplierName: att.supplierName || g.supplierName,
+              originalLabel: att.label || `แพ็กเกจแนบ #${att.sourcePkgId}`,
               label: att.label || `แพ็กเกจแนบ #${att.sourcePkgId}`,
               stock: (isDisabled || att.enabled === false) ? 0 : exactNum(att.stock ?? 99),
               costPrice: cost,
@@ -1505,7 +1507,7 @@ async function callSupplierOrder(product, pkg, quantity, cfg) {
     variant_id: pkgIdValue,
     package_id: pkgIdValue,
     product_id: pkgIdValue || rawProdId,
-    package_label: pkg.label,
+    package_label: pkg.originalLabel || pkg.label,
     quantity
   };
   if (pkg.rawCode) basePayload.package_code = pkg.rawCode;
@@ -2627,6 +2629,8 @@ app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
       normalMargin: payload.normalMargin,
       resellerMarginType: payload.normalMarginType,
       resellerMargin: payload.normalMargin,
+      shopMarginType: payload.normalMarginType,
+      shopMargin: payload.normalMargin,
       vipMarginType: payload.vipMarginType,
       vipMargin: payload.vipMargin,
       disabledProductIds: payload.disabledProductIds,
@@ -2732,6 +2736,7 @@ app.get('/api/admin/products', auth, admin, h(async (req, res) => {
           return {
             ...pk,
             enabled: pk.attached ? (pk.enabled !== false) : (pkOv.enabled !== false),
+            customLabel: pkOv.label || '',
             customNormalPrice: parseOptionalPrice(pkOv.normalPrice),
             customVipPrice: parseOptionalPrice(pkOv.vipPrice)
           };
