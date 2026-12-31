@@ -130,9 +130,17 @@ function extractArrayFromPayload(payload) {
   if (Array.isArray(payload)) return payload;
   if (!payload || typeof payload !== 'object') return [];
   const candidates = [
-    payload.data, payload.products, payload.items, payload.list, payload.result,
-    payload.data?.data, payload.data?.products, payload.data?.items, payload.data?.list,
-    payload.result?.data, payload.result?.items
+    payload.data,
+    payload.products,
+    payload.items,
+    payload.list,
+    payload.result,
+    payload.data?.data,
+    payload.data?.products,
+    payload.data?.items,
+    payload.data?.list,
+    payload.result?.data,
+    payload.result?.items
   ];
   for (const c of candidates) {
     if (Array.isArray(c)) return c;
@@ -143,10 +151,34 @@ function extractArrayFromPayload(payload) {
 function extractBalanceFromPayload(payload) {
   if (!payload || typeof payload !== 'object') return null;
   const objs = [
-    payload, payload.data, payload.user, payload.member, payload.account, payload.wallet,
-    payload.data?.data, payload.data?.user, payload.data?.member, payload.data?.account, payload.data?.wallet
+    payload,
+    payload.data,
+    payload.user,
+    payload.member,
+    payload.account,
+    payload.wallet,
+    payload.data?.data,
+    payload.data?.user,
+    payload.data?.member,
+    payload.data?.account,
+    payload.data?.wallet
   ].filter(o => o && typeof o === 'object');
-  const keys = ['balance', 'credit', 'credits', 'amount', 'money', 'wallet', 'wallet_balance', 'remain', 'remaining', 'balance_thb', 'point', 'points'];
+
+  const keys = [
+    'balance',
+    'credit',
+    'credits',
+    'amount',
+    'money',
+    'wallet',
+    'wallet_balance',
+    'remain',
+    'remaining',
+    'balance_thb',
+    'point',
+    'points'
+  ];
+
   for (const obj of objs) {
     const found = pickFirstNumber(obj, keys);
     if (found !== null) return found;
@@ -160,70 +192,118 @@ function formatMoney(v) {
   return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
 }
 
-function cleanUser(v) { return String(v || '').toLowerCase().trim(); }
-function normalizePhone(raw) { return String(raw || '').replace(/[^0-9]/g, ''); }
+function cleanUser(v) {
+  return String(v || '').toLowerCase().trim();
+}
+
+function normalizePhone(raw) {
+  return String(raw || '').replace(/[^0-9]/g, '');
+}
+
 function normalizeIp(raw) {
   const s = String(raw || '').trim();
   if (!s) return '';
-  return s.split(',')[0].trim().replace(/^::ffff:/i, '').trim();
+  const first = s.split(',')[0].trim();
+  return first.replace(/^::ffff:/i, '').trim();
 }
+
 function getClientIp(req) {
-  return normalizeIp(req.headers['x-vercel-forwarded-for'])
-    || normalizeIp(req.headers['x-real-ip'])
-    || normalizeIp(req.headers['x-forwarded-for'])
-    || normalizeIp(req.socket?.remoteAddress || '');
+  const vercelForwarded = normalizeIp(req.headers['x-vercel-forwarded-for']);
+  if (vercelForwarded) return vercelForwarded;
+
+  const vercelRealIp = normalizeIp(req.headers['x-real-ip']);
+  if (vercelRealIp) return vercelRealIp;
+
+  const xff = normalizeIp(req.headers['x-forwarded-for']);
+  if (xff) return xff;
+
+  return normalizeIp(req.socket?.remoteAddress || '');
 }
+
 function parseIpList(raw) {
-  return String(raw || '').split(/[\s,;\n]+/).map(s => normalizeIp(s)).filter(Boolean);
+  return String(raw || '')
+    .split(/[\s,;\n]+/)
+    .map(s => normalizeIp(s))
+    .filter(Boolean);
 }
+
 function hashApiKey(rawKey) {
-  if (!SECRET) throw new Error('missing SECRET for API key hashing');
-  return crypto.createHmac('sha256', SECRET).update(String(rawKey || '').trim()).digest('hex');
+  if (!SECRET) {
+    throw new Error('missing SECRET for API key hashing');
+  }
+  return crypto
+    .createHmac('sha256', SECRET)
+    .update(String(rawKey || '').trim())
+    .digest('hex');
 }
+
 function maskApiKeyValue(k) {
   const s = String(k || '').trim();
   if (!s) return 'nxs_••••••••';
   if (s.length <= 12) return s.slice(0, 4) + '••••';
   return s.slice(0, 8) + '••••••••' + s.slice(-4);
 }
+
 async function checkRateLimit(bucketKey, maxHits, windowSec = 60) {
   const n = await db('INCR', bucketKey);
   if (n === 1) await db('EXPIRE', bucketKey, windowSec);
   return { count: Number(n) || 1, limited: (Number(n) || 1) > maxHits };
 }
+
 function calcPriceWithMargin(costPrice, type = 'amount', value = 0) {
   const cost = Math.max(0, exactNum(costPrice));
   const val = exactNum(value);
-  if (type === 'percent') return Math.max(0, exactNum(cost * (1 + val / 100)));
+  if (type === 'percent') {
+    return Math.max(0, exactNum(cost * (1 + val / 100)));
+  }
   return Math.max(0, exactNum(cost + val));
 }
 
 async function atomicAddBalance(u, delta) {
   const clean = cleanUser(u);
   const d = exactNum(delta);
-  if (!clean || !Number.isFinite(d)) throw new Error('invalid atomicAddBalance arguments');
-  if (d === 0) return exactNum(await db('GET', 'bal:' + clean));
+  if (!clean || !Number.isFinite(d)) {
+    throw new Error('invalid atomicAddBalance arguments');
+  }
+  if (d === 0) {
+    return exactNum(await db('GET', 'bal:' + clean));
+  }
   const rawRes = await db('INCRBYFLOAT', 'bal:' + clean, String(d));
   const normalized = exactNum(rawRes);
-  if (normalized < 0) { await db('SET', 'bal:' + clean, '0'); return 0; }
-  if (String(rawRes) !== String(normalized)) await db('SET', 'bal:' + clean, String(normalized));
+  if (normalized < 0) {
+    await db('SET', 'bal:' + clean, '0');
+    return 0;
+  }
+  if (String(rawRes) !== String(normalized)) {
+    await db('SET', 'bal:' + clean, String(normalized));
+  }
   return normalized;
 }
 
 async function atomicDeductIfSufficient(u, amount) {
   const clean = cleanUser(u);
   const cost = exactNum(amount);
-  if (!clean || !(cost >= 0)) return { ok: false, balance: exactNum(await db('GET', 'bal:' + clean)) };
-  if (cost === 0) return { ok: true, balance: exactNum(await db('GET', 'bal:' + clean)), deducted: 0 };
+  if (!clean || !(cost >= 0)) {
+    return { ok: false, balance: exactNum(await db('GET', 'bal:' + clean)) };
+  }
+  if (cost === 0) {
+    const bal = exactNum(await db('GET', 'bal:' + clean));
+    return { ok: true, balance: bal, deducted: 0 };
+  }
+
   const afterDeductRaw = await db('INCRBYFLOAT', 'bal:' + clean, String(-cost));
   const afterDeduct = exactNum(afterDeductRaw);
   if (afterDeduct < 0) {
     const restoredRaw = await db('INCRBYFLOAT', 'bal:' + clean, String(cost));
     const restored = exactNum(restoredRaw);
-    if (String(restoredRaw) !== String(restored)) await db('SET', 'bal:' + clean, String(restored));
+    if (String(restoredRaw) !== String(restored)) {
+      await db('SET', 'bal:' + clean, String(restored));
+    }
     return { ok: false, balance: restored };
   }
-  if (String(afterDeductRaw) !== String(afterDeduct)) await db('SET', 'bal:' + clean, String(afterDeduct));
+  if (String(afterDeductRaw) !== String(afterDeduct)) {
+    await db('SET', 'bal:' + clean, String(afterDeduct));
+  }
   return { ok: true, balance: afterDeduct, deducted: cost };
 }
 
@@ -235,6 +315,7 @@ function hashPwAsync(pw, salt) {
     });
   });
 }
+
 async function verifyPwAsync(pw, salt, storedHash) {
   if (!salt || !storedHash) return false;
   const computedHex = await hashPwAsync(String(pw), salt);
@@ -258,7 +339,11 @@ async function getUserRecord(u) {
   try {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
-      return { salt: String(parsed.salt || ''), hash: String(parsed.hash || ''), pwVersion: Number(parsed.pwVersion) || 0 };
+      return {
+        salt: String(parsed.salt || ''),
+        hash: String(parsed.hash || ''),
+        pwVersion: Number(parsed.pwVersion) || 0
+      };
     }
   } catch {}
   return null;
@@ -272,15 +357,21 @@ const auth = async (req, res, next) => {
     const [p, s] = authHeader.slice(7).trim().split('.');
     if (!SECRET || !p || !s) throw 0;
     const expSig = sign(p);
-    const a = Buffer.from(s), b = Buffer.from(expSig);
+    const a = Buffer.from(s);
+    const b = Buffer.from(expSig);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) throw 0;
     const d = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
     if (!d?.u || typeof d.exp !== 'number' || d.exp < Date.now()) throw 0;
-    const cleanU = cleanUser(d.u);
+    const cleanU = String(d.u).toLowerCase().trim();
     const userRec = await getUserRecord(cleanU);
     if (!userRec) throw 0;
-    if ((Number(d.v) || 0) !== userRec.pwVersion) {
-      return res.status(401).json({ success: false, needAuth: true, message: 'รหัสผ่านถูกเปลี่ยนแปลงแล้ว กรุณาเข้าสู่ระบบใหม่อีกครั้ง' });
+    const tokenVer = Number(d.v) || 0;
+    if (tokenVer !== userRec.pwVersion) {
+      return res.status(401).json({
+        success: false,
+        needAuth: true,
+        message: 'รหัสผ่านถูกเปลี่ยนแปลงแล้ว กรุณาเข้าสู่ระบบใหม่อีกครั้ง'
+      });
     }
     req.user = cleanU;
     req.userRec = userRec;
@@ -291,15 +382,20 @@ const auth = async (req, res, next) => {
 };
 
 const admin = (req, res, next) =>
-  ADMIN && req.user === ADMIN ? next() : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
+  ADMIN && req.user === ADMIN
+    ? next()
+    : res.status(403).json({ success: false, message: 'บัญชีนี้ไม่มีสิทธิ์เข้าถึงส่วนผู้ดูแลระบบ' });
 
 async function getUserTier(u) {
   const clean = cleanUser(u);
   if (!clean) return 'normal';
   if (ADMIN && clean === ADMIN) return 'vip';
   try {
-    return String((await db('GET', 'tier:' + clean)) || '').toLowerCase().trim() === 'vip' ? 'vip' : 'normal';
-  } catch { return 'normal'; }
+    const t = await db('GET', 'tier:' + clean);
+    return String(t || '').toLowerCase().trim() === 'vip' ? 'vip' : 'normal';
+  } catch {
+    return 'normal';
+  }
 }
 
 const DEFAULT_BANK_NAME = 'ธนาคารเกียรตินาคินภัทร';
@@ -307,7 +403,7 @@ const DEFAULT_BANK_ACCOUNT = '2810783018';
 const DEFAULT_ACCOUNT_NAME = 'กฤษณะ แก้วกันรัตน์';
 const DEFAULT_TRUEMONEY_NUMBER = '0652212687';
 const DEFAULT_TRUEMONEY_NAME = 'กฤษณะ แก้วกันรัตน์';
-const DEFAULT_PAY_INFO = 'เติมขั้นต่ำ 20 บาท และหักค่าตรวจสอบสลิป 50 สตางค์ทุกยอด';
+const DEFAULT_PAY_INFO = 'เติมขั้นต่ำ 10 บาทเท่านั้น กรุณานำสลิปมาใส่ภายใน 60 นาทีหลังจากโอนเงิน';
 const DEFAULT_BANK_NOTE = 'เติมขั้นต่ำ 20 บาท และหักค่าตรวจสอบสลิป 50 สตางค์ทุกยอด';
 const DEFAULT_TRUEMONEY_NOTE = 'เติมขั้นต่ำ 20 บาท และหักค่าตรวจสอบสลิป 50 สตางค์ทุกยอด (โอนผ่าน TrueMoney Wallet ด้วยกัน)';
 
@@ -319,7 +415,9 @@ function normalizeSuppliers(rawSuppliers) {
       name: String(s?.name || `ซัพพลายเออร์ ${idx + 1}`).trim().slice(0, 80),
       baseUrl: String(s?.baseUrl || '').trim().replace(/\/+$/, '').slice(0, 300),
       token: String(s?.token || '').trim().slice(0, 400),
-      authMode: ['bearer', 'x-api-key', 'x-api-token', 'custom'].includes(String(s?.authMode || '').toLowerCase()) ? String(s.authMode).toLowerCase() : 'bearer',
+      authMode: ['bearer', 'x-api-key', 'x-api-token', 'custom'].includes(String(s?.authMode || '').toLowerCase())
+        ? String(s.authMode).toLowerCase()
+        : 'bearer',
       authHeader: String(s?.authHeader || 'X-API-Token').trim().slice(0, 60),
       currency: String(s?.currency || 'THB').trim().toUpperCase().slice(0, 10),
       exchangeRate: exactNum(s?.exchangeRate || 1) > 0 ? exactNum(s.exchangeRate) : 1,
@@ -343,20 +441,22 @@ function normalizeProductOverrides(rawOverrides) {
     const vipPrice = parseOptionalPrice(val.vipPrice);
     const attachedPackages = Array.isArray(val.attachedPackages)
       ? val.attachedPackages
-          .map(ap => ({
-            id: String(ap?.id || '').trim().slice(0, 120),
-            rawId: ap?.rawId ?? null,
-            rawCode: ap?.rawCode ?? null,
-            supplierId: String(ap?.supplierId || '').trim().slice(0, 60),
-            supplierName: String(ap?.supplierName || '').trim().slice(0, 80),
-            label: String(ap?.label || '').trim().slice(0, 120),
-            costPrice: exactNum(ap?.costPrice ?? 0),
-            normalPrice: parseOptionalPrice(ap?.normalPrice),
-            vipPrice: parseOptionalPrice(ap?.vipPrice),
-            enabled: ap?.enabled !== false
+          .filter(att => att && typeof att === 'object' && att.id)
+          .map(att => ({
+            id: String(att.id).trim().slice(0, 120),
+            rawId: att.rawId ?? null,
+            rawCode: att.rawCode ?? null,
+            supplierId: String(att.supplierId || '').trim().slice(0, 60),
+            supplierName: String(att.supplierName || '').trim().slice(0, 80),
+            sourceProductId: String(att.sourceProductId || '').trim().slice(0, 80),
+            sourceProductName: String(att.sourceProductName || '').trim().slice(0, 120),
+            label: String(att.label || 'แพ็กเกจแนบ').trim().slice(0, 100),
+            stock: Math.max(0, exactNum(att.stock ?? 99)),
+            costPrice: Math.max(0, exactNum(att.costPrice ?? 0)),
+            normalPrice: parseOptionalPrice(att.normalPrice) ?? 0,
+            vipPrice: parseOptionalPrice(att.vipPrice) ?? 0,
+            enabled: att.enabled !== false
           }))
-          .filter(ap => ap.id && ap.label)
-          .slice(0, 30)
       : undefined;
 
     out[k] = {
@@ -400,35 +500,68 @@ async function getStoreSettings() {
 
   const rawBankFee = Number(saved.bankSlipFee);
   const bankSlipFee = Number.isFinite(rawBankFee) && rawBankFee >= 0 && rawBankFee <= 100000 ? exactNum(rawBankFee) : DEFAULT_SLIP_VERIFY_FEE;
+
   const bankNote = String(saved.bankNote || DEFAULT_BANK_NOTE).trim().slice(0, 500);
 
   const rawTmMin = Number(saved.trueMoneyMinTopup);
   const trueMoneyMinTopup = Number.isFinite(rawTmMin) && rawTmMin >= 0 && rawTmMin <= 100000 ? exactNum(rawTmMin) : 20;
+
   const trueMoneyFeeType = String(saved.trueMoneyFeeType || 'amount').toLowerCase() === 'percent' ? 'percent' : 'amount';
   const rawTmFeeVal = Number(saved.trueMoneyFeeValue);
   const trueMoneyFeeValue = Number.isFinite(rawTmFeeVal) && rawTmFeeVal >= 0 && rawTmFeeVal <= 100000 ? exactNum(rawTmFeeVal) : DEFAULT_SLIP_VERIFY_FEE;
+
   const trueMoneyNote = String(saved.trueMoneyNote || DEFAULT_TRUEMONEY_NOTE).trim().slice(0, 500);
 
-  const normalMarginType = saved.resellerMarginType === 'percent' || saved.shopMarginType === 'percent' ? 'percent' : 'amount';
-  const normalMargin = Number.isFinite(Number(saved.resellerMargin)) ? exactNum(saved.resellerMargin) : (Number.isFinite(Number(saved.shopMargin)) ? exactNum(saved.shopMargin) : DEFAULT_NORMAL_MARGIN);
-  const vipMarginType = saved.vipMarginType === 'percent' ? 'percent' : 'amount';
-  const vipMargin = Number.isFinite(Number(saved.vipMargin)) ? exactNum(saved.vipMargin) : DEFAULT_VIP_MARGIN;
+  const normalMarginType = saved.resellerMarginType === 'percent'
+    ? 'percent'
+    : (saved.shopMarginType === 'percent' ? 'percent' : 'amount');
+  const normalMargin = Number.isFinite(Number(saved.resellerMargin))
+    ? exactNum(saved.resellerMargin)
+    : (Number.isFinite(Number(saved.shopMargin)) ? exactNum(saved.shopMargin) : DEFAULT_NORMAL_MARGIN);
 
-  const disabledProductIds = Array.isArray(saved.disabledProductIds) ? saved.disabledProductIds.map(String) : [];
+  const vipMarginType = saved.vipMarginType === 'percent' ? 'percent' : 'amount';
+  const vipMargin = Number.isFinite(Number(saved.vipMargin))
+    ? exactNum(saved.vipMargin)
+    : DEFAULT_VIP_MARGIN;
+
+  const disabledProductIds = Array.isArray(saved.disabledProductIds)
+    ? saved.disabledProductIds.map(String)
+    : [];
+
   const announcement = String(saved.announcement ?? '').trim().slice(0, 240);
   const suppliers = normalizeSuppliers(saved.suppliers);
   const productOverrides = normalizeProductOverrides(saved.productOverrides);
 
   return {
-    slip2goApiUrl, slip2goSecretKey, hasSlip2goSecret: Boolean(slip2goSecretKey),
-    bankName, bankAccount, accountName, trueMoneyNumber, trueMoneyName, adminNote,
-    minTopup, bankMinTopup, bankSlipFee, bankNote,
-    trueMoneyMinTopup, trueMoneyFeeType, trueMoneyFeeValue, trueMoneyNote,
-    normalMarginType, normalMargin,
-    resellerMarginType: normalMarginType, resellerMargin: normalMargin,
-    shopMarginType: normalMarginType, shopMargin: normalMargin,
-    vipMarginType, vipMargin,
-    disabledProductIds, announcement, suppliers, productOverrides,
+    slip2goApiUrl,
+    slip2goSecretKey,
+    hasSlip2goSecret: Boolean(slip2goSecretKey),
+    bankName,
+    bankAccount,
+    accountName,
+    trueMoneyNumber,
+    trueMoneyName,
+    adminNote,
+    minTopup,
+    bankMinTopup,
+    bankSlipFee,
+    bankNote,
+    trueMoneyMinTopup,
+    trueMoneyFeeType,
+    trueMoneyFeeValue,
+    trueMoneyNote,
+    normalMarginType,
+    normalMargin,
+    resellerMarginType: normalMarginType,
+    resellerMargin: normalMargin,
+    shopMarginType: normalMarginType,
+    shopMargin: normalMargin,
+    vipMarginType,
+    vipMargin,
+    disabledProductIds,
+    announcement,
+    suppliers,
+    productOverrides,
     slipEnabled: Boolean(slip2goSecretKey),
     updatedAt: saved.updatedAt || null,
     updatedBy: saved.updatedBy || null
@@ -440,10 +573,19 @@ function getActiveSuppliers(cfg) {
   if (enabled.length) return enabled;
   if ((E.SUPPLIER_API_URL || '').trim() && TOKEN) {
     return [{
-      id: 'ENV_DEFAULT', name: 'ซัพพลายเออร์หลัก (ENV)',
-      baseUrl: String(E.SUPPLIER_API_URL || '').trim().replace(/\/+$/, ''), token: TOKEN,
-      authMode: 'bearer', authHeader: 'Authorization', currency: 'THB', exchangeRate: 1, balanceDivisor: 1,
-      productsPath: P_PRODUCTS, balancePath: '/me', orderPath: P_ORDER, enabled: true
+      id: 'ENV_DEFAULT',
+      name: 'ซัพพลายเออร์หลัก (ENV)',
+      baseUrl: String(E.SUPPLIER_API_URL || '').trim().replace(/\/+$/, ''),
+      token: TOKEN,
+      authMode: 'bearer',
+      authHeader: 'Authorization',
+      currency: 'THB',
+      exchangeRate: 1,
+      balanceDivisor: 1,
+      productsPath: P_PRODUCTS,
+      balancePath: '/me',
+      orderPath: P_ORDER,
+      enabled: true
     }];
   }
   return [];
@@ -451,10 +593,14 @@ function getActiveSuppliers(cfg) {
 
 async function getUserAccess(u, minTopupOverride) {
   const clean = cleanUser(u);
-  const minTopup = Number.isFinite(Number(minTopupOverride)) ? exactNum(minTopupOverride) : (await getStoreSettings()).minTopup;
+  const minTopup = Number.isFinite(Number(minTopupOverride))
+    ? exactNum(minTopupOverride)
+    : (await getStoreSettings()).minTopup;
   const balance = exactNum(await db('GET', 'bal:' + clean));
   const tier = await getUserTier(clean);
-  if (ADMIN && clean === ADMIN) return { balance, tier, unlocked: true, needsVerify: false, minTopup };
+  if (ADMIN && clean === ADMIN) {
+    return { balance, tier, unlocked: true, needsVerify: false, minTopup };
+  }
   const verifyState = await db('GET', 'reg_verify:' + clean);
   if (verifyState === 'pending') {
     const hasTopup = Number(await db('LLEN', 'tl:' + clean)) > 0;
@@ -471,11 +617,17 @@ const requireShopAccess = async (req, res, next) => {
   try {
     const cfg = await getStoreSettings();
     const access = await getUserAccess(req.user, cfg.minTopup);
-    req.balance = access.balance; req.tier = access.tier; req.minTopup = access.minTopup;
+    req.balance = access.balance;
+    req.tier = access.tier;
+    req.minTopup = access.minTopup;
     if (access.unlocked) return next();
     return res.status(403).json({
-      success: false, needTopup: true, needsVerify: access.needsVerify,
-      balance: access.balance, tier: access.tier, minTopup: access.minTopup,
+      success: false,
+      needTopup: true,
+      needsVerify: access.needsVerify,
+      balance: access.balance,
+      tier: access.tier,
+      minTopup: access.minTopup,
       message: `บัญชีนี้ต้องเติมเงินขั้นต่ำ ${formatMoney(access.minTopup)} บาทก่อนเข้าใช้งานหน้าสั่งซื้อ`
     });
   } catch (e) {
@@ -487,9 +639,11 @@ const requireShopAccess = async (req, res, next) => {
 app.get('/api/public-info', h(async (req, res) => {
   const cfg = await getStoreSettings();
   res.json({
-    success: true, registrationOpen: false,
+    success: true,
+    registrationOpen: false,
     contactMessage: 'ระบบแผงตัวแทนจำหน่าย ปิดรับสมัครอัตโนมัติ กรุณาติดต่อผู้ดูแลระบบเพื่อเปิดยูส / เปิดแผง',
-    announcement: cfg.announcement, minTopup: cfg.minTopup
+    announcement: cfg.announcement,
+    minTopup: cfg.minTopup
   });
 }));
 
@@ -497,15 +651,26 @@ app.post('/api/login', h(async (req, res) => {
   const u = cleanUser(req.body.username);
   const pw = String(req.body.password || '');
   const ip = getClientIp(req) || 'unknown';
+
   const ipRl = await checkRateLimit('rl:login:ip:' + ip, 25, 60);
   const userRl = u ? await checkRateLimit('rl:login:u:' + u, 10, 60) : { limited: false };
-  if (ipRl.limited || userRl.limited) return res.status(429).json({ success: false, message: 'พยายามเข้าสู่ระบบบ่อยเกินกำหนด กรุณารอ 1 นาทีแล้วลองใหม่อีกครั้ง' });
+  if (ipRl.limited || userRl.limited) {
+    return res.status(429).json({
+      success: false,
+      message: 'พยายามเข้าสู่ระบบบ่อยเกินกำหนด กรุณารอ 1 นาทีแล้วลองใหม่อีกครั้ง'
+    });
+  }
+
   const bad = () => res.status(401).json({ success: false, message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
   if (!u || !pw) return bad();
+
   const userRec = await getUserRecord(u);
   if (!userRec) return bad();
+
   await db('SADD', 'users:all', u).catch(() => {});
-  if (!(await verifyPwAsync(pw, userRec.salt, userRec.hash))) return bad();
+  const ok = await verifyPwAsync(pw, userRec.salt, userRec.hash);
+  if (!ok) return bad();
+
   const access = await getUserAccess(u);
   res.json({ success: true, token: makeToken(u, userRec.pwVersion), ...access });
 }));
@@ -515,19 +680,45 @@ app.post('/api/change-password', auth, h(async (req, res) => {
   const currentPw = String(req.body.currentPassword || '');
   const newPw = String(req.body.newPassword || '');
   const confirmPw = String(req.body.confirmPassword ?? newPw);
+
   const rl = await checkRateLimit('rl:pw:' + u, 8, 60);
-  if (rl.limited) return res.status(429).json({ success: false, message: 'เปลี่ยนรหัสผ่านบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
-  if (!currentPw || newPw.length < 6 || newPw.length > 128) return res.status(400).json({ success: false, message: 'กรุณากรอกรหัสผ่านเดิม และรหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร' });
-  if (newPw !== confirmPw) return res.status(400).json({ success: false, message: 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน' });
-  if (currentPw === newPw) return res.status(400).json({ success: false, message: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม' });
+  if (rl.limited) {
+    return res.status(429).json({ success: false, message: 'เปลี่ยนรหัสผ่านบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
+  }
+
+  if (!currentPw || newPw.length < 6 || newPw.length > 128) {
+    return res.status(400).json({ success: false, message: 'กรุณากรอกรหัสผ่านเดิม และรหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร' });
+  }
+  if (newPw !== confirmPw) {
+    return res.status(400).json({ success: false, message: 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน' });
+  }
+  if (currentPw === newPw) {
+    return res.status(400).json({ success: false, message: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม' });
+  }
+
   const userRec = req.userRec || (await getUserRecord(u));
   if (!userRec) return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้' });
-  if (!(await verifyPwAsync(currentPw, userRec.salt, userRec.hash))) return res.status(400).json({ success: false, message: 'รหัสผ่านเดิมไม่ถูกต้อง' });
+
+  const validCurrent = await verifyPwAsync(currentPw, userRec.salt, userRec.hash);
+  if (!validCurrent) {
+    return res.status(400).json({ success: false, message: 'รหัสผ่านเดิมไม่ถูกต้อง' });
+  }
+
   const nextSalt = crypto.randomBytes(16).toString('hex');
   const nextHash = await hashPwAsync(newPw, nextSalt);
   const nextVersion = (Number(userRec.pwVersion) || 0) + 1;
-  await db('SET', 'user:' + u, JSON.stringify({ salt: nextSalt, hash: nextHash, pwVersion: nextVersion }));
-  res.json({ success: true, token: makeToken(u, nextVersion), message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว และยกเลิก Session เก่าทั้งหมดแล้ว' });
+
+  await db('SET', 'user:' + u, JSON.stringify({
+    salt: nextSalt,
+    hash: nextHash,
+    pwVersion: nextVersion
+  }));
+
+  res.json({
+    success: true,
+    token: makeToken(u, nextVersion),
+    message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว และยกเลิก Session เก่าทั้งหมดแล้ว'
+  });
 }));
 
 app.get('/api/me', auth, h(async (req, res) => {
@@ -535,990 +726,1332 @@ app.get('/api/me', auth, h(async (req, res) => {
   const cfg = await getStoreSettings();
   const access = await getUserAccess(req.user, cfg.minTopup);
   res.json({
-    success: true, username: req.user, ...access, admin: req.user === ADMIN,
-    slipEnabled: cfg.slipEnabled, bankName: cfg.bankName, bankAccount: cfg.bankAccount, accountName: cfg.accountName,
-    trueMoneyNumber: cfg.trueMoneyNumber, trueMoneyName: cfg.trueMoneyName,
-    bankMinTopup: cfg.bankMinTopup, bankSlipFee: cfg.bankSlipFee, bankNote: cfg.bankNote,
-    trueMoneyMinTopup: cfg.trueMoneyMinTopup, trueMoneyFeeType: cfg.trueMoneyFeeType,
-    trueMoneyFeeValue: cfg.trueMoneyFeeValue, trueMoneyNote: cfg.trueMoneyNote,
-    payInfo: cfg.adminNote, announcement: cfg.announcement
+    success: true,
+    username: req.user,
+    ...access,
+    admin: req.user === ADMIN,
+    slipEnabled: cfg.slipEnabled,
+    bankName: cfg.bankName,
+    bankAccount: cfg.bankAccount,
+    accountName: cfg.accountName,
+    trueMoneyNumber: cfg.trueMoneyNumber,
+    trueMoneyName: cfg.trueMoneyName,
+    bankMinTopup: cfg.bankMinTopup,
+    bankSlipFee: cfg.bankSlipFee,
+    bankNote: cfg.bankNote,
+    trueMoneyMinTopup: cfg.trueMoneyMinTopup,
+    trueMoneyFeeType: cfg.trueMoneyFeeType,
+    trueMoneyFeeValue: cfg.trueMoneyFeeValue,
+    trueMoneyNote: cfg.trueMoneyNote,
+    payInfo: cfg.adminNote,
+    announcement: cfg.announcement
   });
 }));
 
 const SUPPLIER_ID_MAP = {
   garenaupdate: {
-    '12': { name: 'ABCD MODAPK', label: '12 Hours' }, '13': { name: 'ABCD MODAPK', label: '1 Day' }, '14': { name: 'ABCD MODAPK', label: '3 Days' }, '15': { name: 'ABCD MODAPK', label: '7 Days' },
-    '386': { name: 'Aimbot exe Pro', label: '7 Days' }, '387': { name: 'Aimbot exe Pro', label: '30 Days' },
-    '489': { name: 'Aimcore ios', label: '1 Day' }, '490': { name: 'Aimcore ios', label: '3 Days' }, '491': { name: 'Aimcore ios', label: '7 Days' }, '492': { name: 'Aimcore ios', label: '15 Days' }, '493': { name: 'Aimcore ios', label: '30 Days' },
-    '30': { name: 'AlphaRegedit iOS', label: '1 Day' }, '31': { name: 'AlphaRegedit iOS', label: '3 Days' }, '32': { name: 'AlphaRegedit iOS', label: '7 Days' }, '33': { name: 'AlphaRegedit iOS', label: '30 Days' },
-    '34': { name: 'Angry mod root', label: '1 Day' }, '35': { name: 'Angry mod root', label: '7 Days' }, '36': { name: 'Angry mod root', label: '15 Days' }, '37': { name: 'Angry mod root', label: '30 Days' },
-    '52': { name: 'Br Android ApkMod', label: '1 Day' }, '53': { name: 'Br Android ApkMod', label: '10 Days' }, '54': { name: 'Br Android ApkMod', label: '30 Days' },
-    '55': { name: 'BR MODS PC SILENT', label: '1 Day' }, '56': { name: 'BR MODS PC SILENT', label: '10 Days' }, '57': { name: 'BR MODS PC SILENT', label: '30 Days' },
-    '58': { name: 'BR MODS ROOT', label: '1 Day' }, '59': { name: 'BR MODS ROOT', label: '7 Days' }, '60': { name: 'BR MODS ROOT', label: '15 Days' }, '61': { name: 'BR MODS ROOT', label: '30 Days' },
-    '403': { name: 'Cloud CODM IOS', label: '1 Day' }, '62': { name: 'Cloud CODM IOS', label: '7 Days' }, '63': { name: 'Cloud CODM IOS', label: '30 Days' },
-    '64': { name: 'DELTA MOD ROOT', label: '1 Day' }, '65': { name: 'DELTA MOD ROOT', label: '7 Days' }, '66': { name: 'DELTA MOD ROOT', label: '15 Days' }, '67': { name: 'DELTA MOD ROOT', label: '30 Days' },
-    '68': { name: 'DELTA PROXY IOS', label: '1 Day' }, '69': { name: 'DELTA PROXY IOS', label: '7 Days' }, '70': { name: 'DELTA PROXY IOS', label: '30 Days' },
-    '354': { name: 'Dolphin plus', label: '7 Days' }, '355': { name: 'Dolphin plus', label: '15 Days' }, '356': { name: 'Dolphin plus', label: '31 Days' },
-    '359': { name: 'DOLPHIN Root', label: '7 Days' }, '360': { name: 'DOLPHIN Root', label: '15 Days' }, '361': { name: 'DOLPHIN Root', label: '31D' },
-    '71': { name: 'DRIP 8BP EZTEAM', label: '1 Day' }, '72': { name: 'DRIP 8BP EZTEAM', label: '7 Days' }, '73': { name: 'DRIP 8BP EZTEAM', label: '30 Days' },
-    '440': { name: 'DRIP APKMOD', label: '3 Hours' }, '441': { name: 'DRIP APKMOD', label: '6 Hours' }, '78': { name: 'DRIP APKMOD', label: '1 Day' }, '79': { name: 'DRIP APKMOD', label: '3 Days' }, '80': { name: 'DRIP APKMOD', label: '7 Days' }, '81': { name: 'DRIP APKMOD', label: '15 Days' }, '82': { name: 'DRIP APKMOD', label: '30 Days' },
-    '87': { name: 'DRIP ROOT APK', label: '1 Day' }, '88': { name: 'DRIP ROOT APK', label: '7 Days' }, '89': { name: 'DRIP ROOT APK', label: '30 Days' },
-    '90': { name: 'DRIP WIRE ANDROID + IOS', label: '3 Hours' }, '91': { name: 'DRIP WIRE ANDROID + IOS', label: '6 Hours' }, '92': { name: 'DRIP WIRE ANDROID + IOS', label: '12 Hours' }, '93': { name: 'DRIP WIRE ANDROID + IOS', label: '24 Hours' }, '94': { name: 'DRIP WIRE ANDROID + IOS', label: '168 Hours' }, '95': { name: 'DRIP WIRE ANDROID + IOS', label: '720 Hours' },
-    '404': { name: 'Easy Victory 8BP', label: '7 Days' }, '405': { name: 'Easy Victory 8BP', label: '30 Days' },
-    '351': { name: 'Elite HaxX Root', label: '3 Days' }, '352': { name: 'Elite HaxX Root', label: '5 Days' }, '353': { name: 'Elite HaxX Root', label: '7 Days' },
+    '12': { name: 'ABCD MODAPK', label: '12 Hours' },
+    '13': { name: 'ABCD MODAPK', label: '1 Day' },
+    '14': { name: 'ABCD MODAPK', label: '3 Days' },
+    '15': { name: 'ABCD MODAPK', label: '7 Days' },
+    '386': { name: 'Aimbot exe Pro', label: '7 Days' },
+    '387': { name: 'Aimbot exe Pro', label: '30 Days' },
+    '489': { name: 'Aimcore ios', label: '1 Day' },
+    '490': { name: 'Aimcore ios', label: '3 Days' },
+    '491': { name: 'Aimcore ios', label: '7 Days' },
+    '492': { name: 'Aimcore ios', label: '15 Days' },
+    '493': { name: 'Aimcore ios', label: '30 Days' },
+    '30': { name: 'AlphaRegedit iOS', label: '1 Day' },
+    '31': { name: 'AlphaRegedit iOS', label: '3 Days' },
+    '32': { name: 'AlphaRegedit iOS', label: '7 Days' },
+    '33': { name: 'AlphaRegedit iOS', label: '30 Days' },
+    '34': { name: 'Angry mod root', label: '1 Day' },
+    '35': { name: 'Angry mod root', label: '7 Days' },
+    '36': { name: 'Angry mod root', label: '15 Days' },
+    '37': { name: 'Angry mod root', label: '30 Days' },
+    '52': { name: 'Br Android ApkMod', label: '1 Day' },
+    '53': { name: 'Br Android ApkMod', label: '10 Days' },
+    '54': { name: 'Br Android ApkMod', label: '30 Days' },
+    '55': { name: 'BR MODS PC SILENT', label: '1 Day' },
+    '56': { name: 'BR MODS PC SILENT', label: '10 Days' },
+    '57': { name: 'BR MODS PC SILENT', label: '30 Days' },
+    '58': { name: 'BR MODS ROOT', label: '1 Day' },
+    '59': { name: 'BR MODS ROOT', label: '7 Days' },
+    '60': { name: 'BR MODS ROOT', label: '15 Days' },
+    '61': { name: 'BR MODS ROOT', label: '30 Days' },
+    '403': { name: 'Cloud CODM IOS', label: '1 Day' },
+    '62': { name: 'Cloud CODM IOS', label: '7 Days' },
+    '63': { name: 'Cloud CODM IOS', label: '30 Days' },
+    '64': { name: 'DELTA MOD ROOT', label: '1 Day' },
+    '65': { name: 'DELTA MOD ROOT', label: '7 Days' },
+    '66': { name: 'DELTA MOD ROOT', label: '15 Days' },
+    '67': { name: 'DELTA MOD ROOT', label: '30 Days' },
+    '68': { name: 'DELTA PROXY IOS', label: '1 Day' },
+    '69': { name: 'DELTA PROXY IOS', label: '7 Days' },
+    '70': { name: 'DELTA PROXY IOS', label: '30 Days' },
+    '354': { name: 'Dolphin plus', label: '7 Days' },
+    '355': { name: 'Dolphin plus', label: '15 Days' },
+    '356': { name: 'Dolphin plus', label: '31 Days' },
+    '359': { name: 'DOLPHIN Root', label: '7 Days' },
+    '360': { name: 'DOLPHIN Root', label: '15 Days' },
+    '361': { name: 'DOLPHIN Root', label: '31D' },
+    '71': { name: 'DRIP 8BP EZTEAM', label: '1 Day' },
+    '72': { name: 'DRIP 8BP EZTEAM', label: '7 Days' },
+    '73': { name: 'DRIP 8BP EZTEAM', label: '30 Days' },
+    '440': { name: 'DRIP APKMOD', label: '3 Hours' },
+    '441': { name: 'DRIP APKMOD', label: '6 Hours' },
+    '78': { name: 'DRIP APKMOD', label: '1 Day' },
+    '79': { name: 'DRIP APKMOD', label: '3 Days' },
+    '80': { name: 'DRIP APKMOD', label: '7 Days' },
+    '81': { name: 'DRIP APKMOD', label: '15 Days' },
+    '82': { name: 'DRIP APKMOD', label: '30 Days' },
+    '87': { name: 'DRIP ROOT APK', label: '1 Day' },
+    '88': { name: 'DRIP ROOT APK', label: '7 Days' },
+    '89': { name: 'DRIP ROOT APK', label: '30 Days' },
+    '90': { name: 'DRIP WIRE ANDROID + IOS', label: '3 Hours' },
+    '91': { name: 'DRIP WIRE ANDROID + IOS', label: '6 Hours' },
+    '92': { name: 'DRIP WIRE ANDROID + IOS', label: '12 Hours' },
+    '93': { name: 'DRIP WIRE ANDROID + IOS', label: '24 Hours' },
+    '94': { name: 'DRIP WIRE ANDROID + IOS', label: '168 Hours' },
+    '95': { name: 'DRIP WIRE ANDROID + IOS', label: '720 Hours' },
+    '404': { name: 'Easy Victory 8BP', label: '7 Days' },
+    '405': { name: 'Easy Victory 8BP', label: '30 Days' },
+    '351': { name: 'Elite HaxX Root', label: '3 Days' },
+    '352': { name: 'Elite HaxX Root', label: '5 Days' },
+    '353': { name: 'Elite HaxX Root', label: '7 Days' },
     '335': { name: 'FF Glory (Guild Bot)', label: '1 Day' },
-    '336': { name: 'FF Glory Pro (All countries)', label: '1 Day' }, '337': { name: 'FF Glory Pro (All countries)', label: '2 Days' }, '338': { name: 'FF Glory Pro (All countries)', label: '3 Days' }, '339': { name: 'FF Glory Pro (All countries)', label: '4 Days' }, '340': { name: 'FF Glory Pro (All countries)', label: '5 Days' }, '341': { name: 'FF Glory Pro (All countries)', label: '6 Days' }, '342': { name: 'FF Glory Pro (All countries)', label: '7 Days' }, '343': { name: 'FF Glory Pro (All countries)', label: '8 Days' }, '344': { name: 'FF Glory Pro (All countries)', label: '12 Days' }, '345': { name: 'FF Glory Pro (All countries)', label: '14 Days' }, '346': { name: 'FF Glory Pro (All countries)', label: '15 Days' },
-    '461': { name: 'FLASH IOS', label: '1 Day' }, '462': { name: 'FLASH IOS', label: '7 Days' }, '474': { name: 'FLASH IOS', label: '31 Days' },
-    '96': { name: 'Fluorite 8BP IOS', label: '1 Day' }, '97': { name: 'Fluorite 8BP IOS', label: '7 Days' }, '98': { name: 'Fluorite 8BP IOS', label: '30 Days' },
-    '464': { name: 'Fluorite License', label: '1 Day' }, '465': { name: 'Fluorite License', label: '7 Days' }, '466': { name: 'Fluorite License', label: '30 Days' },
-    '485': { name: 'Fov Chest Root', label: '1 Day' }, '486': { name: 'Fov Chest Root', label: '7 Days' }, '487': { name: 'Fov Chest Root', label: '15 Days' }, '488': { name: 'Fov Chest Root', label: '30 Days' },
-    '105': { name: 'Gbox Esign Cert', label: '30 Days' }, '106': { name: 'Gbox Esign Cert', label: '60 Days' },
-    '107': { name: 'GPT STREAMING PANEL', label: '1 Day' }, '108': { name: 'GPT STREAMING PANEL', label: '3 Days' }, '109': { name: 'GPT STREAMING PANEL', label: '7 Days' }, '110': { name: 'GPT STREAMING PANEL', label: '15 Days' }, '111': { name: 'GPT STREAMING PANEL', label: '30 Days' },
+    '336': { name: 'FF Glory Pro (All countries)', label: '1 Day' },
+    '337': { name: 'FF Glory Pro (All countries)', label: '2 Days' },
+    '338': { name: 'FF Glory Pro (All countries)', label: '3 Days' },
+    '339': { name: 'FF Glory Pro (All countries)', label: '4 Days' },
+    '340': { name: 'FF Glory Pro (All countries)', label: '5 Days' },
+    '341': { name: 'FF Glory Pro (All countries)', label: '6 Days' },
+    '342': { name: 'FF Glory Pro (All countries)', label: '7 Days' },
+    '343': { name: 'FF Glory Pro (All countries)', label: '8 Days' },
+    '344': { name: 'FF Glory Pro (All countries)', label: '12 Days' },
+    '345': { name: 'FF Glory Pro (All countries)', label: '14 Days' },
+    '346': { name: 'FF Glory Pro (All countries)', label: '15 Days' },
+    '461': { name: 'FLASH IOS', label: '1 Day' },
+    '462': { name: 'FLASH IOS', label: '7 Days' },
+    '474': { name: 'FLASH IOS', label: '31 Days' },
+    '96': { name: 'Fluorite 8BP IOS', label: '1 Day' },
+    '97': { name: 'Fluorite 8BP IOS', label: '7 Days' },
+    '98': { name: 'Fluorite 8BP IOS', label: '30 Days' },
+    '464': { name: 'Fluorite License', label: '1 Day' },
+    '465': { name: 'Fluorite License', label: '7 Days' },
+    '466': { name: 'Fluorite License', label: '30 Days' },
+    '485': { name: 'Fov Chest Root', label: '1 Day' },
+    '486': { name: 'Fov Chest Root', label: '7 Days' },
+    '487': { name: 'Fov Chest Root', label: '15 Days' },
+    '488': { name: 'Fov Chest Root', label: '30 Days' },
+    '105': { name: 'Gbox Esign Cert', label: '30 Days' },
+    '106': { name: 'Gbox Esign Cert', label: '60 Days' },
+    '107': { name: 'GPT STREAMING PANEL', label: '1 Day' },
+    '108': { name: 'GPT STREAMING PANEL', label: '3 Days' },
+    '109': { name: 'GPT STREAMING PANEL', label: '7 Days' },
+    '110': { name: 'GPT STREAMING PANEL', label: '15 Days' },
+    '111': { name: 'GPT STREAMING PANEL', label: '30 Days' },
     '380': { name: 'Guild Bot All Server', label: '1 Day' },
-    '112': { name: 'GUILD GLORY BOT', label: '1 Day' }, '113': { name: 'GUILD GLORY BOT', label: '2 Days' },
-    '114': { name: 'Haxxcker Pro Root', label: '3 Days' }, '115': { name: 'Haxxcker Pro Root', label: '5 Days' }, '116': { name: 'Haxxcker Pro Root', label: '10 Days' }, '117': { name: 'Haxxcker Pro Root', label: '20 Days' }, '118': { name: 'Haxxcker Pro Root', label: '30 Days' },
-    '119': { name: 'HEX BLADES ROOT', label: '1 Day' }, '120': { name: 'HEX BLADES ROOT', label: '3 Days' }, '121': { name: 'HEX BLADES ROOT', label: '7 Days' }, '122': { name: 'HEX BLADES ROOT', label: '15 Days' }, '123': { name: 'HEX BLADES ROOT', label: '30 Days' },
-    '124': { name: 'HG CHEATS Apk Mod', label: '1 Day' }, '125': { name: 'HG CHEATS Apk Mod', label: '7 Days' }, '126': { name: 'HG CHEATS Apk Mod', label: '10 Days' }, '127': { name: 'HG CHEATS Apk Mod', label: '30 Days' },
-    '410': { name: 'HIJI DIDI ROOT APK', label: '1 Day' }, '411': { name: 'HIJI DIDI ROOT APK', label: '7 Days' }, '475': { name: 'HIJI DIDI ROOT APK', label: '30 Days' },
-    '467': { name: 'HYDRONIX CORE ROOT', label: '1 Hour' }, '468': { name: 'HYDRONIX CORE ROOT', label: '5 Hours' }, '469': { name: 'HYDRONIX CORE ROOT', label: '1 Day' }, '470': { name: 'HYDRONIX CORE ROOT', label: '3 Days' }, '471': { name: 'HYDRONIX CORE ROOT', label: '7 Days' }, '472': { name: 'HYDRONIX CORE ROOT', label: '14 Days' }, '473': { name: 'HYDRONIX CORE ROOT', label: '30 Days' },
-    '427': { name: 'IMMO BLOODY PRO', label: '1 Hour' }, '428': { name: 'IMMO BLOODY PRO', label: '3 Hours' }, '429': { name: 'IMMO BLOODY PRO', label: '6 Hours' }, '430': { name: 'IMMO BLOODY PRO', label: '12 Hours' }, '431': { name: 'IMMO BLOODY PRO', label: '1 Day' }, '432': { name: 'IMMO BLOODY PRO', label: '3 Days' }, '433': { name: 'IMMO BLOODY PRO', label: '7 Days' },
-    '408': { name: 'JAAT MODS Non Root', label: '3 Days' }, '409': { name: 'JAAT MODS Non Root', label: '7 Days' },
-    '479': { name: 'KYROX ROOT', label: '5 Hours' }, '480': { name: 'KYROX ROOT', label: '12 Hours' }, '481': { name: 'KYROX ROOT', label: '24 Hours' }, '482': { name: 'KYROX ROOT', label: '168 Hours' }, '484': { name: 'KYROX ROOT', label: '336 Hours' }, '483': { name: 'KYROX ROOT', label: '720 Hours' },
-    '128': { name: 'Lk team Root+Pc', label: '1 Day' }, '129': { name: 'Lk team Root+Pc', label: '5 Days' }, '130': { name: 'Lk team Root+Pc', label: '10 Days' }, '131': { name: 'Lk team Root+Pc', label: '30 Days' },
-    '132': { name: 'MIGUL BASIC IOS FF', label: '1 Day' }, '133': { name: 'MIGUL BASIC IOS FF', label: '7 Days' }, '134': { name: 'MIGUL BASIC IOS FF', label: '30 Days' },
-    '476': { name: 'MIGUL KING IOS', label: '1 Day' }, '477': { name: 'MIGUL KING IOS', label: '7 Days' }, '478': { name: 'MIGUL KING IOS', label: '30 Days' },
-    '135': { name: 'MIGUL PRO IOS FF', label: '1 Day' }, '136': { name: 'MIGUL PRO IOS FF', label: '7 Days' }, '137': { name: 'MIGUL PRO IOS FF', label: '31 Days' },
-    '138': { name: 'MIGUL PRO IOS FF INDIA', label: '1 Day' }, '139': { name: 'MIGUL PRO IOS FF INDIA', label: '7 Days' }, '140': { name: 'MIGUL PRO IOS FF INDIA', label: '30 Days' },
-    '142': { name: 'Myth Android + IOS', label: '3 Hours' }, '143': { name: 'Myth Android + IOS', label: '6 Hours' }, '144': { name: 'Myth Android + IOS', label: '12 Hours' }, '145': { name: 'Myth Android + IOS', label: '1 Day' }, '146': { name: 'Myth Android + IOS', label: '3 Days' }, '147': { name: 'Myth Android + IOS', label: '7 Days' }, '148': { name: 'Myth Android + IOS', label: '14 Days' }, '149': { name: 'Myth Android + IOS', label: '28 Days' },
-    '388': { name: 'On fire ios', label: '1 Hour' }, '389': { name: 'On fire ios', label: '1 Day' }, '390': { name: 'On fire ios', label: '3 Days' }, '391': { name: 'On fire ios', label: '7 Days' }, '392': { name: 'On fire ios', label: '15 Days' }, '393': { name: 'On fire ios', label: '30 Days' },
-    '150': { name: 'PATO BLUE APKMOD', label: '3 Days' }, '151': { name: 'PATO BLUE APKMOD', label: '7 Days' }, '152': { name: 'PATO BLUE APKMOD', label: '15 Days' }, '153': { name: 'PATO BLUE APKMOD', label: '30 Days' },
-    '154': { name: 'PATO ORANGE APKMOD', label: '3 Days' }, '155': { name: 'PATO ORANGE APKMOD', label: '7 Days' }, '156': { name: 'PATO ORANGE APKMOD', label: '15 Days' }, '157': { name: 'PATO ORANGE APKMOD', label: '30 Days' },
-    '158': { name: 'PATO REGEDIT PROXY', label: '3 Days' }, '159': { name: 'PATO REGEDIT PROXY', label: '7 Days' }, '160': { name: 'PATO REGEDIT PROXY', label: '15 Days' }, '161': { name: 'PATO REGEDIT PROXY', label: '30 Days' },
-    '317': { name: 'Phanthom Android + IOS', label: '1 Hour' }, '318': { name: 'Phanthom Android + IOS', label: '3 Hours' }, '319': { name: 'Phanthom Android + IOS', label: '6 Hours' }, '320': { name: 'Phanthom Android + IOS', label: '12 Hours' }, '321': { name: 'Phanthom Android + IOS', label: '1 Day' }, '322': { name: 'Phanthom Android + IOS', label: '3 Days' }, '323': { name: 'Phanthom Android + IOS', label: '7 Days' }, '324': { name: 'Phanthom Android + IOS', label: '30 Days' },
-    '170': { name: 'PRIME APKMOD', label: '1 Day' }, '171': { name: 'PRIME APKMOD', label: '3 Days' }, '172': { name: 'PRIME APKMOD', label: '7 Days' },
-    '173': { name: 'Pubg Zolo Android', label: '1 Day' }, '174': { name: 'Pubg Zolo Android', label: '7 Days' }, '175': { name: 'Pubg Zolo Android', label: '30 Days' },
-    '176': { name: 'Rapid Core Root', label: '1 Day' }, '177': { name: 'Rapid Core Root', label: '7 Days' }, '178': { name: 'Rapid Core Root', label: '14 Days' }, '179': { name: 'Rapid Core Root', label: '30 Days' },
-    '180': { name: 'Reaper X Pro Root', label: '10 Days' }, '181': { name: 'Reaper X Pro Root', label: '30 Days' },
-    '182': { name: 'REZZX MOD ANDROID IOS', label: '1 Hour' }, '183': { name: 'REZZX MOD ANDROID IOS', label: '2 Hours' }, '184': { name: 'REZZX MOD ANDROID IOS', label: '3 Hours' }, '185': { name: 'REZZX MOD ANDROID IOS', label: '6 Hours' }, '186': { name: 'REZZX MOD ANDROID IOS', label: '12 Hours' }, '187': { name: 'REZZX MOD ANDROID IOS', label: '1 Day' }, '188': { name: 'REZZX MOD ANDROID IOS', label: '3 Days' }, '189': { name: 'REZZX MOD ANDROID IOS', label: '7 Days' }, '190': { name: 'REZZX MOD ANDROID IOS', label: '10 Days' },
-    '460': { name: 'ROX MODS all ROOT', label: '1 Day' }, '381': { name: 'ROX MODS all ROOT', label: '7 Days' },
-    '394': { name: 'Royal x external ios', label: '1 Day' }, '395': { name: 'Royal x external ios', label: '7 Days' }, '396': { name: 'Royal x external ios', label: '30 Days' },
-    '191': { name: 'Scorpion Mods Lite Root', label: '7 Days' }, '192': { name: 'Scorpion Mods Lite Root', label: '15 Days' }, '193': { name: 'Scorpion Mods Lite Root', label: '30 Days' },
-    '434': { name: 'SHERU COME BACK', label: '1 Hour' }, '435': { name: 'SHERU COME BACK', label: '5 Hours' }, '436': { name: 'SHERU COME BACK', label: '12 Hours' }, '437': { name: 'SHERU COME BACK', label: '1 Day' }, '438': { name: 'SHERU COME BACK', label: '3 Days' }, '439': { name: 'SHERU COME BACK', label: '7 Days' },
-    '362': { name: 'SILENT AIM PC', label: '1 Day' }, '363': { name: 'SILENT AIM PC', label: '7 Days' }, '364': { name: 'SILENT AIM PC', label: '30 Days' },
-    '199': { name: 'Silent Cheats ModApk', label: '1 Day' }, '200': { name: 'Silent Cheats ModApk', label: '3 Days' }, '201': { name: 'Silent Cheats ModApk', label: '7 Days' }, '202': { name: 'Silent Cheats ModApk', label: '14 Days' }, '203': { name: 'Silent Cheats ModApk', label: '28 Days' },
-    '445': { name: 'Silent Cheats Rooted Brutal', label: '1 Day' }, '446': { name: 'Silent Cheats Rooted Brutal', label: '3 Days' }, '447': { name: 'Silent Cheats Rooted Brutal', label: '7 Days' }, '448': { name: 'Silent Cheats Rooted Brutal', label: '14 Days' }, '449': { name: 'Silent Cheats Rooted Brutal', label: '28 Days' },
-    '450': { name: 'Silent Cheats Rooted Safe', label: '1 Day' }, '451': { name: 'Silent Cheats Rooted Safe', label: '3 Days' }, '452': { name: 'Silent Cheats Rooted Safe', label: '7 Days' }, '453': { name: 'Silent Cheats Rooted Safe', label: '14 Days' }, '454': { name: 'Silent Cheats Rooted Safe', label: '28 Days' },
-    '204': { name: 'SilentX Android + IOS', label: '1 Hour' }, '205': { name: 'SilentX Android + IOS', label: '3 Hours' },
-    '206': { name: 'SLIENT CHEATS PROXY', label: '1 Hour' }, '207': { name: 'SLIENT CHEATS PROXY', label: '3 Hours' }, '208': { name: 'SLIENT CHEATS PROXY', label: '6 Hours' }, '209': { name: 'SLIENT CHEATS PROXY', label: '12 Hours' }, '210': { name: 'SLIENT CHEATS PROXY', label: '24 Hours' }, '211': { name: 'SLIENT CHEATS PROXY', label: '72 Hours' }, '212': { name: 'SLIENT CHEATS PROXY', label: '168 Days' },
-    '382': { name: 'Spider root', label: '1 Day' }, '383': { name: 'Spider root', label: '7 Days' }, '384': { name: 'Spider root', label: '15 Days' }, '385': { name: 'Spider root', label: '30 Days' },
-    '214': { name: 'ST MOD ROOT', label: '3 Days' }, '215': { name: 'ST MOD ROOT', label: '7 Days' }, '216': { name: 'ST MOD ROOT', label: '15 Days' }, '217': { name: 'ST MOD ROOT', label: '30 Days' },
-    '218': { name: 'TITAN MOD ROOT', label: '1 Day' }, '219': { name: 'TITAN MOD ROOT', label: '7 Days' }, '220': { name: 'TITAN MOD ROOT', label: '15 Days' }, '221': { name: 'TITAN MOD ROOT', label: '30 Days' },
-    '222': { name: 'VEXNEX IOS IPA', label: '1 Hour' }, '223': { name: 'VEXNEX IOS IPA', label: '30 Days' },
-    '332': { name: 'VOID ABSTRAL Pc', label: '1 Day' }, '365': { name: 'VOID ABSTRAL Pc', label: '1 Day (ID #365)' }, '333': { name: 'VOID ABSTRAL Pc', label: '7 Days' }, '366': { name: 'VOID ABSTRAL Pc', label: '7 Days (ID #366)' }, '334': { name: 'VOID ABSTRAL Pc', label: '30 Days' }, '367': { name: 'VOID ABSTRAL Pc', label: '30 Days (ID #367)' },
-    '455': { name: 'VORTEX STREAMER ROOT', label: '3 Days' }, '456': { name: 'VORTEX STREAMER ROOT', label: '7 Days' }, '457': { name: 'VORTEX STREAMER ROOT', label: '14 Days' }, '458': { name: 'VORTEX STREAMER ROOT', label: '30 Days' },
-    '288': { name: 'Vyrtx Android + IOS', label: '1 Hour' }, '289': { name: 'Vyrtx Android + IOS', label: '3 Hours' }, '290': { name: 'Vyrtx Android + IOS', label: '6 Hours' }, '291': { name: 'Vyrtx Android + IOS', label: '12 Hours' }, '292': { name: 'Vyrtx Android + IOS', label: '1 Day' }, '293': { name: 'Vyrtx Android + IOS', label: '3 Days' }, '294': { name: 'Vyrtx Android + IOS', label: '7 Days' }, '295': { name: 'Vyrtx Android + IOS', label: '30 Days' },
-    '399': { name: 'X Cheats non root', label: '1 Day' }, '400': { name: 'X Cheats non root', label: '3 Days' }, '401': { name: 'X Cheats non root', label: '7 Days' }, '402': { name: 'X Cheats non root', label: '15 Days' },
-    '347': { name: 'X ONE MODS NON ROOT', label: '1 Day' }, '348': { name: 'X ONE MODS NON ROOT', label: '3 Days' }, '349': { name: 'X ONE MODS NON ROOT', label: '7 Days' }, '350': { name: 'X ONE MODS NON ROOT', label: '30 Days' },
-    '229': { name: 'Xreg Android + IOS', label: '1 Hour' }, '230': { name: 'Xreg Android + IOS', label: '3 Hours' }, '231': { name: 'Xreg Android + IOS', label: '6 Hours' }, '232': { name: 'Xreg Android + IOS', label: '12 Hours' }, '233': { name: 'Xreg Android + IOS', label: '1 Day' }, '234': { name: 'Xreg Android + IOS', label: '3 Days' },
-    '235': { name: 'ZenReg External IOS', label: '1 Day' }, '236': { name: 'ZenReg External IOS', label: '2 Days' }, '237': { name: 'ZenReg External IOS', label: '3 Days' }, '238': { name: 'ZenReg External IOS', label: '7 Days' }, '239': { name: 'ZenReg External IOS', label: '30 Days' },
-    '296': { name: 'ZRAX PANEL NONROOT', label: '1 Day' }, '297': { name: 'ZRAX PANEL NONROOT', label: '3 Days' }, '298': { name: 'ZRAX PANEL NONROOT', label: '7 Days' },
-    '299': { name: 'ZYRO PANEL', label: '1 Hour' }, '300': { name: 'ZYRO PANEL', label: '3 Hours' }, '301': { name: 'ZYRO PANEL', label: '6 Hours' }, '302': { name: 'ZYRO PANEL', label: '24 Hours' }, '303': { name: 'ZYRO PANEL', label: '168 Hours' },
-    '304': { name: 'ZYTRON PRO', label: '1 Day' }, '305': { name: 'ZYTRON PRO', label: '7 Days' }, '306': { name: 'ZYTRON PRO', label: '15 Days' }, '307': { name: 'ZYTRON PRO', label: '30 Days' }
+    '112': { name: 'GUILD GLORY BOT', label: '1 Day' },
+    '113': { name: 'GUILD GLORY BOT', label: '2 Days' },
+    '114': { name: 'Haxxcker Pro Root', label: '3 Days' },
+    '115': { name: 'Haxxcker Pro Root', label: '5 Days' },
+    '116': { name: 'Haxxcker Pro Root', label: '10 Days' },
+    '117': { name: 'Haxxcker Pro Root', label: '20 Days' },
+    '118': { name: 'Haxxcker Pro Root', label: '30 Days' },
+    '119': { name: 'HEX BLADES ROOT', label: '1 Day' },
+    '120': { name: 'HEX BLADES ROOT', label: '3 Days' },
+    '121': { name: 'HEX BLADES ROOT', label: '7 Days' },
+    '122': { name: 'HEX BLADES ROOT', label: '15 Days' },
+    '123': { name: 'HEX BLADES ROOT', label: '30 Days' },
+    '124': { name: 'HG CHEATS Apk Mod', label: '1 Day' },
+    '125': { name: 'HG CHEATS Apk Mod', label: '7 Days' },
+    '126': { name: 'HG CHEATS Apk Mod', label: '10 Days' },
+    '127': { name: 'HG CHEATS Apk Mod', label: '30 Days' },
+    '410': { name: 'HIJI DIDI ROOT APK', label: '1 Day' },
+    '411': { name: 'HIJI DIDI ROOT APK', label: '7 Days' },
+    '475': { name: 'HIJI DIDI ROOT APK', label: '30 Days' },
+    '467': { name: 'HYDRONIX CORE ROOT', label: '1 Hour' },
+    '468': { name: 'HYDRONIX CORE ROOT', label: '5 Hours' },
+    '469': { name: 'HYDRONIX CORE ROOT', label: '1 Day' },
+    '470': { name: 'HYDRONIX CORE ROOT', label: '3 Days' },
+    '471': { name: 'HYDRONIX CORE ROOT', label: '7 Days' },
+    '472': { name: 'HYDRONIX CORE ROOT', label: '14 Days' },
+    '473': { name: 'HYDRONIX CORE ROOT', label: '30 Days' },
+    '427': { name: 'IMMO BLOODY PRO', label: '1 Hour' },
+    '428': { name: 'IMMO BLOODY PRO', label: '3 Hours' },
+    '429': { name: 'IMMO BLOODY PRO', label: '6 Hours' },
+    '430': { name: 'IMMO BLOODY PRO', label: '12 Hours' },
+    '431': { name: 'IMMO BLOODY PRO', label: '1 Day' },
+    '432': { name: 'IMMO BLOODY PRO', label: '3 Days' },
+    '433': { name: 'IMMO BLOODY PRO', label: '7 Days' },
+    '408': { name: 'JAAT MODS Non Root', label: '3 Days' },
+    '409': { name: 'JAAT MODS Non Root', label: '7 Days' },
+    '479': { name: 'KYROX ROOT', label: '5 Hours' },
+    '480': { name: 'KYROX ROOT', label: '12 Hours' },
+    '481': { name: 'KYROX ROOT', label: '24 Hours' },
+    '482': { name: 'KYROX ROOT', label: '168 Hours' },
+    '484': { name: 'KYROX ROOT', label: '336 Hours' },
+    '483': { name: 'KYROX ROOT', label: '720 Hours' },
+    '128': { name: 'Lk team Root+Pc', label: '1 Day' },
+    '129': { name: 'Lk team Root+Pc', label: '5 Days' },
+    '130': { name: 'Lk team Root+Pc', label: '10 Days' },
+    '131': { name: 'Lk team Root+Pc', label: '30 Days' },
+    '132': { name: 'MIGUL BASIC IOS FF', label: '1 Day' },
+    '133': { name: 'MIGUL BASIC IOS FF', label: '7 Days' },
+    '134': { name: 'MIGUL BASIC IOS FF', label: '30 Days' },
+    '476': { name: 'MIGUL KING IOS', label: '1 Day' },
+    '477': { name: 'MIGUL KING IOS', label: '7 Days' },
+    '478': { name: 'MIGUL KING IOS', label: '30 Days' },
+    '135': { name: 'MIGUL PRO IOS FF', label: '1 Day' },
+    '136': { name: 'MIGUL PRO IOS FF', label: '7 Days' },
+    '137': { name: 'MIGUL PRO IOS FF', label: '31 Days' },
+    '138': { name: 'MIGUL PRO IOS FF INDIA', label: '1 Day' },
+    '139': { name: 'MIGUL PRO IOS FF INDIA', label: '7 Days' },
+    '140': { name: 'MIGUL PRO IOS FF INDIA', label: '30 Days' },
+    '142': { name: 'Myth Android + IOS', label: '3 Hours' },
+    '143': { name: 'Myth Android + IOS', label: '6 Hours' },
+    '144': { name: 'Myth Android + IOS', label: '12 Hours' },
+    '145': { name: 'Myth Android + IOS', label: '1 Day' },
+    '146': { name: 'Myth Android + IOS', label: '3 Days' },
+    '147': { name: 'Myth Android + IOS', label: '7 Days' },
+    '148': { name: 'Myth Android + IOS', label: '14 Days' },
+    '149': { name: 'Myth Android + IOS', label: '28 Days' },
+    '388': { name: 'On fire ios', label: '1 Hour' },
+    '389': { name: 'On fire ios', label: '1 Day' },
+    '390': { name: 'On fire ios', label: '3 Days' },
+    '391': { name: 'On fire ios', label: '7 Days' },
+    '392': { name: 'On fire ios', label: '15 Days' },
+    '393': { name: 'On fire ios', label: '30 Days' },
+    '150': { name: 'PATO BLUE APKMOD', label: '3 Days' },
+    '151': { name: 'PATO BLUE APKMOD', label: '7 Days' },
+    '152': { name: 'PATO BLUE APKMOD', label: '15 Days' },
+    '153': { name: 'PATO BLUE APKMOD', label: '30 Days' },
+    '154': { name: 'PATO ORANGE APKMOD', label: '3 Days' },
+    '155': { name: 'PATO ORANGE APKMOD', label: '7 Days' },
+    '156': { name: 'PATO ORANGE APKMOD', label: '15 Days' },
+    '157': { name: 'PATO ORANGE APKMOD', label: '30 Days' },
+    '158': { name: 'PATO REGEDIT PROXY', label: '3 Days' },
+    '159': { name: 'PATO REGEDIT PROXY', label: '7 Days' },
+    '160': { name: 'PATO REGEDIT PROXY', label: '15 Days' },
+    '161': { name: 'PATO REGEDIT PROXY', label: '30 Days' },
+    '317': { name: 'Phanthom Android + IOS', label: '1 Hour' },
+    '318': { name: 'Phanthom Android + IOS', label: '3 Hours' },
+    '319': { name: 'Phanthom Android + IOS', label: '6 Hours' },
+    '320': { name: 'Phanthom Android + IOS', label: '12 Hours' },
+    '321': { name: 'Phanthom Android + IOS', label: '1 Day' },
+    '322': { name: 'Phanthom Android + IOS', label: '3 Days' },
+    '323': { name: 'Phanthom Android + IOS', label: '7 Days' },
+    '324': { name: 'Phanthom Android + IOS', label: '30 Days' },
+    '170': { name: 'PRIME APKMOD', label: '1 Day' },
+    '171': { name: 'PRIME APKMOD', label: '3 Days' },
+    '172': { name: 'PRIME APKMOD', label: '7 Days' },
+    '173': { name: 'Pubg Zolo Android', label: '1 Day' },
+    '174': { name: 'Pubg Zolo Android', label: '7 Days' },
+    '175': { name: 'Pubg Zolo Android', label: '30 Days' },
+    '176': { name: 'Rapid Core Root', label: '1 Day' },
+    '177': { name: 'Rapid Core Root', label: '7 Days' },
+    '178': { name: 'Rapid Core Root', label: '14 Days' },
+    '179': { name: 'Rapid Core Root', label: '30 Days' },
+    '180': { name: 'Reaper X Pro Root', label: '10 Days' },
+    '181': { name: 'Reaper X Pro Root', label: '30 Days' },
+    '182': { name: 'REZZX MOD ANDROID IOS', label: '1 Hour' },
+    '183': { name: 'REZZX MOD ANDROID IOS', label: '2 Hours' },
+    '184': { name: 'REZZX MOD ANDROID IOS', label: '3 Hours' },
+    '185': { name: 'REZZX MOD ANDROID IOS', label: '6 Hours' },
+    '186': { name: 'REZZX MOD ANDROID IOS', label: '12 Hours' },
+    '187': { name: 'REZZX MOD ANDROID IOS', label: '1 Day' },
+    '188': { name: 'REZZX MOD ANDROID IOS', label: '3 Days' },
+    '189': { name: 'REZZX MOD ANDROID IOS', label: '7 Days' },
+    '190': { name: 'REZZX MOD ANDROID IOS', label: '10 Days' },
+    '460': { name: 'ROX MODS all ROOT', label: '1 Day' },
+    '381': { name: 'ROX MODS all ROOT', label: '7 Days' },
+    '394': { name: 'Royal x external ios', label: '1 Day' },
+    '395': { name: 'Royal x external ios', label: '7 Days' },
+    '396': { name: 'Royal x external ios', label: '30 Days' },
+    '191': { name: 'Scorpion Mods Lite Root', label: '7 Days' },
+    '192': { name: 'Scorpion Mods Lite Root', label: '15 Days' },
+    '193': { name: 'Scorpion Mods Lite Root', label: '30 Days' },
+    '194': { name: 'SHARK APKMOD', label: '1 Day' },
+    '195': { name: 'SHARK APKMOD', label: '7 Days' },
+    '196': { name: 'SHARK APKMOD', label: '15 Days' },
+    '197': { name: 'SHARK APKMOD', label: '30 Days' },
+    '434': { name: 'SHIELD MOD APK', label: '1 Day' },
+    '435': { name: 'SHIELD MOD APK', label: '3 Days' },
+    '436': { name: 'SHIELD MOD APK', label: '7 Days' },
+    '437': { name: 'SHIELD MOD APK', label: '15 Days' },
+    '438': { name: 'SHIELD MOD APK', label: '30 Days' },
+    '198': { name: 'SILENT APKMOD', label: '1 Day' },
+    '199': { name: 'SILENT APKMOD', label: '7 Days' },
+    '200': { name: 'SILENT APKMOD', label: '15 Days' },
+    '201': { name: 'SILENT APKMOD', label: '30 Days' },
+    '425': { name: 'SKYFALL PROXY IOS', label: '1 Day' },
+    '426': { name: 'SKYFALL PROXY IOS', label: '7 Days' },
+    '330': { name: 'SKYFALL PROXY IOS', label: '30 Days' },
+    '202': { name: 'Sniper ff Root', label: '3 Days' },
+    '203': { name: 'Sniper ff Root', label: '7 Days' },
+    '204': { name: 'Sniper ff Root', label: '15 Days' },
+    '205': { name: 'Sniper ff Root', label: '30 Days' },
+    '206': { name: 'SOLO PRO IOS', label: '1 Day' },
+    '207': { name: 'SOLO PRO IOS', label: '7 Days' },
+    '208': { name: 'SOLO PRO IOS', label: '15 Days' },
+    '209': { name: 'SOLO PRO IOS', label: '30 Days' },
+    '210': { name: 'SOLO X APKMOD', label: '1 Day' },
+    '211': { name: 'SOLO X APKMOD', label: '7 Days' },
+    '212': { name: 'SOLO X APKMOD', label: '15 Days' },
+    '213': { name: 'SOLO X APKMOD', label: '30 Days' },
+    '446': { name: 'SPARKLE IOS', label: '1 Day' },
+    '447': { name: 'SPARKLE IOS', label: '7 Days' },
+    '448': { name: 'SPARKLE IOS', label: '30 Days' },
+    '214': { name: 'TEAM LK APKMOD', label: '1 Day' },
+    '215': { name: 'TEAM LK APKMOD', label: '7 Days' },
+    '216': { name: 'TEAM LK APKMOD', label: '15 Days' },
+    '217': { name: 'TEAM LK APKMOD', label: '30 Days' },
+    '494': { name: 'TEAM LK PROXY IOS', label: '1 Day' },
+    '495': { name: 'TEAM LK PROXY IOS', label: '7 Days' },
+    '496': { name: 'TEAM LK PROXY IOS', label: '30 Days' },
+    '218': { name: 'TEAM LK ROOT', label: '1 Day' },
+    '219': { name: 'TEAM LK ROOT', label: '7 Days' },
+    '220': { name: 'TEAM LK ROOT', label: '15 Days' },
+    '221': { name: 'TEAM LK ROOT', label: '30 Days' },
+    '222': { name: 'TEAM LK VIP IOS', label: '1 Day' },
+    '223': { name: 'TEAM LK VIP IOS', label: '7 Days' },
+    '224': { name: 'TEAM LK VIP IOS', label: '30 Days' },
+    '412': { name: 'TERAX MODS ROOT', label: '1 Hour' },
+    '413': { name: 'TERAX MODS ROOT', label: '3 Hours' },
+    '414': { name: 'TERAX MODS ROOT', label: '6 Hours' },
+    '415': { name: 'TERAX MODS ROOT', label: '12 Hours' },
+    '416': { name: 'TERAX MODS ROOT', label: '1 Day' },
+    '417': { name: 'TERAX MODS ROOT', label: '3 Days' },
+    '418': { name: 'TERAX MODS ROOT', label: '7 Days' },
+    '419': { name: 'TERAX MODS ROOT', label: '15 Days' },
+    '420': { name: 'TERAX MODS ROOT', label: '30 Days' },
+    '225': { name: 'ULTRA MOD APK', label: '1 Day' },
+    '226': { name: 'ULTRA MOD APK', label: '7 Days' },
+    '227': { name: 'ULTRA MOD APK', label: '15 Days' },
+    '228': { name: 'ULTRA MOD APK', label: '30 Days' },
+    '229': { name: 'VANGUARD APKMOD', label: '1 Day' },
+    '230': { name: 'VANGUARD APKMOD', label: '7 Days' },
+    '231': { name: 'VANGUARD APKMOD', label: '15 Days' },
+    '232': { name: 'VANGUARD APKMOD', label: '30 Days' },
+    '233': { name: 'VENOM APKMOD', label: '1 Day' },
+    '234': { name: 'VENOM APKMOD', label: '7 Days' },
+    '235': { name: 'VENOM APKMOD', label: '15 Days' },
+    '236': { name: 'VENOM APKMOD', label: '30 Days' },
+    '237': { name: 'VENOM PROXY IOS', label: '1 Day' },
+    '238': { name: 'VENOM PROXY IOS', label: '7 Days' },
+    '239': { name: 'VENOM PROXY IOS', label: '15 Days' },
+    '240': { name: 'VENOM PROXY IOS', label: '30 Days' },
+    '241': { name: 'VENOM ROOT', label: '1 Day' },
+    '242': { name: 'VENOM ROOT', label: '7 Days' },
+    '243': { name: 'VENOM ROOT', label: '15 Days' },
+    '244': { name: 'VENOM ROOT', label: '30 Days' },
+    '245': { name: 'VENOM X IOS', label: '1 Day' },
+    '246': { name: 'VENOM X IOS', label: '7 Days' },
+    '247': { name: 'VENOM X IOS', label: '15 Days' },
+    '248': { name: 'VENOM X IOS', label: '30 Days' },
+    '249': { name: 'VIPER APKMOD', label: '1 Day' },
+    '250': { name: 'VIPER APKMOD', label: '7 Days' },
+    '251': { name: 'VIPER APKMOD', label: '15 Days' },
+    '252': { name: 'VIPER APKMOD', label: '30 Days' },
+    '253': { name: 'VIPER IOS', label: '1 Day' },
+    '254': { name: 'VIPER IOS', label: '7 Days' },
+    '255': { name: 'VIPER IOS', label: '15 Days' },
+    '256': { name: 'VIPER IOS', label: '30 Days' },
+    '373': { name: 'Vortex Root', label: '1 Day' },
+    '374': { name: 'Vortex Root', label: '7 Days' },
+    '375': { name: 'Vortex Root', label: '15 Days' },
+    '376': { name: 'Vortex Root', label: '30 Days' },
+    '257': { name: 'WARU AIMBOT ROOT', label: '1 Day' },
+    '258': { name: 'WARU AIMBOT ROOT', label: '7 Days' },
+    '259': { name: 'WARU AIMBOT ROOT', label: '15 Days' },
+    '260': { name: 'WARU AIMBOT ROOT', label: '30 Days' },
+    '421': { name: 'WARU APKMOD', label: '1 Day' },
+    '422': { name: 'WARU APKMOD', label: '7 Days' },
+    '423': { name: 'WARU APKMOD', label: '15 Days' },
+    '424': { name: 'WARU APKMOD', label: '30 Days' },
+    '261': { name: 'WARU CHEATS ROOT', label: '1 Day' },
+    '262': { name: 'WARU CHEATS ROOT', label: '7 Days' },
+    '263': { name: 'WARU CHEATS ROOT', label: '15 Days' },
+    '264': { name: 'WARU CHEATS ROOT', label: '30 Days' },
+    '265': { name: 'WARU EXTERNAL', label: '1 Day' },
+    '266': { name: 'WARU EXTERNAL', label: '7 Days' },
+    '267': { name: 'WARU EXTERNAL', label: '15 Days' },
+    '268': { name: 'WARU EXTERNAL', label: '30 Days' },
+    '439': { name: 'WARU FFH4X IOS', label: '1 Day' },
+    '442': { name: 'WARU FFH4X IOS', label: '7 Days' },
+    '443': { name: 'WARU FFH4X IOS', label: '30 Days' },
+    '269': { name: 'WARU IPHONE', label: '1 Day' },
+    '270': { name: 'WARU IPHONE', label: '7 Days' },
+    '271': { name: 'WARU IPHONE', label: '15 Days' },
+    '272': { name: 'WARU IPHONE', label: '30 Days' },
+    '273': { name: 'WARU PC', label: '1 Day' },
+    '274': { name: 'WARU PC', label: '7 Days' },
+    '275': { name: 'WARU PC', label: '15 Days' },
+    '276': { name: 'WARU PC', label: '30 Days' },
+    '277': { name: 'WARU PROXY IOS', label: '1 Day' },
+    '278': { name: 'WARU PROXY IOS', label: '7 Days' },
+    '279': { name: 'WARU PROXY IOS', label: '15 Days' },
+    '280': { name: 'WARU PROXY IOS', label: '30 Days' },
+    '281': { name: 'WARU ROOT', label: '1 Day' },
+    '282': { name: 'WARU ROOT', label: '7 Days' },
+    '283': { name: 'WARU ROOT', label: '15 Days' },
+    '284': { name: 'WARU ROOT', label: '30 Days' },
+    '285': { name: 'WOLF APKMOD', label: '1 Day' },
+    '286': { name: 'WOLF APKMOD', label: '7 Days' },
+    '287': { name: 'WOLF APKMOD', label: '15 Days' },
+    '288': { name: 'WOLF APKMOD', label: '30 Days' },
+    '289': { name: 'WOLF ROOT', label: '1 Day' },
+    '290': { name: 'WOLF ROOT', label: '7 Days' },
+    '291': { name: 'WOLF ROOT', label: '15 Days' },
+    '292': { name: 'WOLF ROOT', label: '30 Days' },
+    '293': { name: 'XMOD APKMOD', label: '1 Day' },
+    '294': { name: 'XMOD APKMOD', label: '7 Days' },
+    '295': { name: 'XMOD APKMOD', label: '15 Days' },
+    '296': { name: 'XMOD APKMOD', label: '30 Days' },
+    '297': { name: 'XMOD ROOT', label: '1 Day' },
+    '298': { name: 'XMOD ROOT', label: '7 Days' },
+    '299': { name: 'XMOD ROOT', label: '15 Days' },
+    '300': { name: 'XMOD ROOT', label: '30 Days' },
+    '301': { name: 'ZOLO APKMOD', label: '1 Day' },
+    '302': { name: 'ZOLO APKMOD', label: '7 Days' },
+    '303': { name: 'ZOLO APKMOD', label: '15 Days' },
+    '304': { name: 'ZOLO APKMOD', label: '30 Days' }
   }
 };
 
-function lookupMappedProduct(sup, rawId) {
-  const key = String(rawId ?? '').trim();
-  if (!key) return null;
-  const candidates = [String(sup?.id || '').toLowerCase(), String(sup?.name || '').toLowerCase()];
-  for (const k of candidates) {
-    if (!k) continue;
-    const table = SUPPLIER_ID_MAP[k] || Object.entries(SUPPLIER_ID_MAP).find(([alias]) => k.includes(alias))?.[1];
-    if (table && table[key]) return table[key];
-  }
-  return SUPPLIER_ID_MAP.garenaupdate?.[key] || null;
+function resolveSupplierMeta(rawId) {
+  const key = String(rawId || '').trim();
+  const mapped = SUPPLIER_ID_MAP.garenaupdate[key];
+  if (mapped) return mapped;
+  return null;
 }
 
-function splitDurationFromName(rawName) {
-  const name = String(rawName || '').trim();
-  if (!name) return { baseName: 'สินค้าไม่มีชื่อ', pkgLabel: '' };
-  let m = name.match(/^(.*?)\s*[-–—|:/(]\s*(\d+\s*(?:ชม\.?|ชั่วโมง|hr|hrs|hour|hours|วัน|day|days|เดือน|month|months|ปี|year|years))\s*\)?$/i);
-  if (m && m[1] && m[2]) return { baseName: m[1].trim(), pkgLabel: m[2].trim() };
-  m = name.match(/^(.*?)\s+(\d+\s*(?:ชม\.?|ชั่วโมง|hr|hrs|hour|hours|วัน|day|days|เดือน|month|months|ปี|year|years))$/i);
-  if (m && m[1] && m[2]) return { baseName: m[1].trim(), pkgLabel: m[2].trim() };
-  return { baseName: name, pkgLabel: '' };
+function normalizeProductList(rawList, sup = null) {
+  const supId = String(sup?.id || 'ENV_DEFAULT');
+  const supName = String(sup?.name || 'ซัพพลายเออร์');
+  const rate = exactNum(sup?.exchangeRate || 1) > 0 ? exactNum(sup.exchangeRate) : 1;
+  const currency = String(sup?.currency || 'THB').toUpperCase();
+
+  return rawList.map((p, i) => {
+    const rawId = p.id ?? p.product_id ?? p.slug ?? i;
+    const namespacedProdId = `${supId}:${rawId}`;
+    const rawVars = Array.isArray(p.variants) ? p.variants : (Array.isArray(p.packages) ? p.packages : []);
+
+    const mappedVars = rawVars.length
+      ? rawVars.map((v, j) => {
+          const vRawId = v.id ?? v.variant_id ?? v.package_id ?? v.code ?? v.slug ?? `${rawId}_${j}`;
+          const rawCost = pickFirstNumber(v, ['cost_price', 'cost', 'price', 'reseller_price', 'amount', 'price_thb']) ?? 0;
+          const costPrice = exactNum(rawCost * rate);
+          const stock = exactNum(v.stock ?? v.available ?? v.quantity ?? v.qty ?? p.stock ?? 0);
+          return {
+            id: `${supId}:${vRawId}`,
+            rawId: vRawId,
+            rawCode: v.code ?? null,
+            supplierId: supId,
+            supplierName: supName,
+            label: String(v.name || v.label || v.duration || v.title || `แพ็กเกจ ${j + 1}`).trim(),
+            costPrice,
+            stock
+          };
+        })
+      : [{
+          id: `${supId}:${rawId}`,
+          rawId,
+          rawCode: p.code ?? null,
+          supplierId: supId,
+          supplierName: supName,
+          label: String(p.package_label || p.duration || 'มาตรฐาน').trim(),
+          costPrice: exactNum((pickFirstNumber(p, ['cost_price', 'cost', 'price', 'reseller_price', 'amount', 'price_thb']) ?? 0) * rate),
+          stock: exactNum(p.stock ?? p.available ?? p.quantity ?? 0)
+        }];
+
+    const meta = resolveSupplierMeta(rawId);
+    const totalStock = mappedVars.reduce((sum, v) => sum + exactNum(v.stock), 0);
+    const rawName = String(p.name || p.title || meta?.name || `สินค้า ${i + 1}`).trim();
+    const rawImage = String(p.image || p.thumbnail || p.cover || p.icon || '').trim();
+
+    return {
+      id: namespacedProdId,
+      rawId,
+      supplierId: supId,
+      supplierName: supName,
+      supplierCurrency: currency,
+      name: rawName,
+      category: String(p.category || p.cat || p.group || '').trim(),
+      description: String(p.description || p.desc || p.detail || '').trim(),
+      image: rawImage,
+      badge: String(p.badge || p.tag || '').trim(),
+      popular: Boolean(p.popular || p.is_popular || p.featured),
+      stock: totalStock,
+      packages: mappedVars
+    };
+  });
 }
 
-function buildProductSummary(baseId, name, meta, pkgList, disabled = false) {
-  const totalStock = disabled ? 0 : pkgList.reduce((sum, pk) => sum + Math.max(0, exactNum(pk.stock)), 0);
-  const prices = pkgList.map(pk => exactNum(pk.price)).filter(n => Number.isFinite(n));
-  const minPrice = prices.length ? Math.min(...prices) : 0;
-  return {
-    id: baseId, supplierId: meta.supplierId || '', supplierName: meta.supplierName || '',
-    name, description: meta.description || '', image: meta.image || '', badge: meta.badge || '',
-    category: meta.category || 'ทั่วไป', popular: Boolean(meta.popular),
-    disabled, stock: totalStock, startPrice: minPrice,
-    packages: disabled ? pkgList.map(pk => ({ ...pk, stock: 0 })) : pkgList
-  };
-}
-
-function isProductListedForSale(ov, pkgList) {
-  if (!ov || typeof ov !== 'object') return false;
-  const hasProductPrice = (typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice)) || (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice));
-  const hasPkgPrice = Array.isArray(pkgList) && pkgList.some(pk => pk.enabled !== false && ((typeof pk.customNormalPrice === 'number' && Number.isFinite(pk.customNormalPrice)) || (typeof pk.customVipPrice === 'number' && Number.isFinite(pk.customVipPrice))));
-  return hasProductPrice || hasPkgPrice;
-}
-
-async function fetchSupplierProductsWithFallback(sup) {
+async function fetchSupplierRawProducts(sup) {
   const client = createSupplierClient(sup);
-  const primaryUrl = resolveSupplierUrl(sup, sup.productsPath, P_PRODUCTS);
-  const r = await client.get(primaryUrl, { timeout: 6000, validateStatus: () => true });
-  if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status} (${primaryUrl})`);
-  return { list: extractArrayFromPayload(r.data), url: primaryUrl, status: r.status };
+  const url = resolveSupplierUrl(sup, sup.productsPath, P_PRODUCTS);
+  const { data } = await client.get(url);
+  const list = extractArrayFromPayload(data);
+  return normalizeProductList(list, sup);
 }
 
-async function fetchSupplierBalanceWithFallback(sup) {
-  const client = createSupplierClient(sup);
-  const primaryUrl = resolveSupplierUrl(sup, sup.balancePath, '/me');
-  const fallbackPaths = [primaryUrl, '/me', '/balance', '/user', '/profile', '/api/balance', '/api/me'];
-  const tried = new Set();
-  const div = exactNum(sup.balanceDivisor || 1) > 0 ? exactNum(sup.balanceDivisor) : 1;
-  for (const rawPath of fallbackPaths) {
-    const url = resolveSupplierUrl(sup, rawPath, '/me');
-    if (!url || tried.has(url)) continue;
-    tried.add(url);
-    try {
-      const r = await client.get(url, { timeout: 6000, validateStatus: () => true });
-      if (r.status >= 200 && r.status < 300) {
-        const rawBal = extractBalanceFromPayload(r.data);
-        if (rawBal !== null) return { balance: exactNum(rawBal / div), url, status: r.status };
-      }
-    } catch {}
-  }
-  return { balance: null, url: primaryUrl, status: null };
-}
-
-async function getRawSupplierGrouped(forceRefresh = false, cfgOverride = null) {
+async function getRawProducts(forceRefresh = false) {
   const now = Date.now();
-  if (!forceRefresh && Array.isArray(productCache.items) && productCache.expiresAt > now) return productCache.items;
-
-  const cfg = cfgOverride || (await getStoreSettings());
+  if (!forceRefresh && Array.isArray(productCache.items) && productCache.expiresAt > now) {
+    return productCache.items;
+  }
+  const cfg = await getStoreSettings();
   const activeSuppliers = getActiveSuppliers(cfg);
-  const groupedMap = new Map();
-  const groupOrder = [];
-
-  const fetchedResults = await Promise.all(
-    activeSuppliers.map(async sup => {
-      try {
-        const res = await fetchSupplierProductsWithFallback(sup);
-        return { sup, raw: res.list };
-      } catch (e) {
-        console.error(`supplier(${sup.id}) products error:`, e.message);
-        return { sup, raw: [] };
-      }
-    })
-  );
-
-  for (const { sup, raw } of fetchedResults) {
-    const rate = exactNum(sup.exchangeRate || 1) > 0 ? exactNum(sup.exchangeRate) : 1;
-    raw.forEach((i, idx) => {
-      if (!i || typeof i !== 'object') return;
-      const rawId = i.id ?? i.product_id ?? i.service_id ?? i.uuid ?? idx;
-      const scopedId = activeSuppliers.length > 1 ? `${sup.id}:${rawId}` : String(rawId);
-      const mapped = lookupMappedProduct(sup, rawId);
-      const groupField = String(i.group_name || i.parent_name || i.product_group || i.app || i.game || '').trim();
-      const rawName = String(i.name || i.title || i.product_name || i.product_title || i.service || i.service_name || i.item_name || i.package_name || (groupField ? `${groupField} ${i.duration || i.time || i.period || ''}`.trim() : '') || '').trim() || `สินค้า #${rawId}`;
-      const split = splitDurationFromName(rawName);
-      const baseName = mapped?.name || groupField || split.baseName;
-      const pkgLabelFromItem = mapped?.label || String(i.duration || i.time || i.period || i.package_label || i.label || split.pkgLabel || `#${rawId}`).trim();
-      const baseStock = exactNum(i.stock ?? i.quantity ?? i.qty ?? i.available ?? 99);
-      const rawCostNum = pickFirstNumber(i, ['cost_price', 'costPrice', 'cost', 'price', 'min_price', 'unit_price', 'reseller_price', 'agent_price', 'base_price', 'rate']);
-      const rawCost = exactNum((rawCostNum ?? 0) * rate);
-      const explicitGroup = i.group_id ?? i.parent_id ?? null;
-      const isUnknownName = /^สินค้า #\d+$/i.test(baseName) || baseName === 'สินค้าไม่มีชื่อ';
-      const groupKey = explicitGroup ? `grp:${sup.id}:${explicitGroup}` : (isUnknownName ? `id:${sup.id}:${rawId}` : `name:${sup.id}:${baseName.toLowerCase()}`);
-
-      const rawPkgs = i.packages || i.variants || i.options || i.plans || i.durations || i.tiers || i.skus;
-      const pkgs = Array.isArray(rawPkgs) && rawPkgs.length
-        ? rawPkgs.map((pkg, pIdx) => {
-            const pkgCostNum = pickFirstNumber(pkg, ['cost_price', 'costPrice', 'cost', 'price', 'unit_price', 'reseller_price', 'agent_price', 'base_price', 'rate']);
-            return {
-              id: activeSuppliers.length > 1 ? `${sup.id}:${pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`}` : (pkg.id ?? pkg.code ?? `${rawId}-pkg-${pIdx}`),
-              rawId: pkg.id ?? null, rawCode: pkg.code ?? null, supplierId: sup.id, supplierName: sup.name,
-              label: pkg.name || pkg.label || pkg.duration || pkg.title || `แพ็กเกจ ${pIdx + 1}`,
-              stock: exactNum(pkg.stock ?? pkg.qty ?? pkg.quantity ?? baseStock ?? 99),
-              costPrice: exactNum((pkgCostNum ?? rawCostNum ?? 0) * rate)
-            };
-          })
-        : [{
-            id: scopedId, rawId: i.id ?? i.product_id ?? i.service_id ?? null, rawCode: i.code ?? null,
-            supplierId: sup.id, supplierName: sup.name, label: pkgLabelFromItem, stock: baseStock, costPrice: rawCost
-          }];
-
-      if (!groupedMap.has(groupKey)) {
-        groupedMap.set(groupKey, {
-          id: explicitGroup ? (activeSuppliers.length > 1 ? `${sup.id}:${explicitGroup}` : explicitGroup) : scopedId,
-          rawProductId: explicitGroup || rawId, supplierId: sup.id, supplierName: sup.name, name: baseName,
-          description: i.description || i.detail || i.subtitle || '',
-          image: i.image || i.thumbnail || i.cover || i.img || i.icon || '',
-          badge: i.badge || i.tag || (i.popular || i.is_popular ? 'ยอดนิยม' : ''),
-          category: i.category || i.platform || i.game || 'ทั่วไป',
-          popular: Boolean(i.popular || i.is_popular || i.featured),
-          rawPackages: []
-        });
-        groupOrder.push(groupKey);
-      }
-
-      const entry = groupedMap.get(groupKey);
-      if (!entry.image && (i.image || i.thumbnail || i.cover || i.img || i.icon)) entry.image = i.image || i.thumbnail || i.cover || i.img || i.icon;
-      for (const pk of pkgs) {
-        if (!entry.rawPackages.some(existing => String(existing.id) === String(pk.id))) entry.rawPackages.push(pk);
-      }
-    });
+  if (!activeSuppliers.length) {
+    productCache = { items: [], expiresAt: now + 5000 };
+    return [];
   }
 
-  const list = groupOrder.map(key => groupedMap.get(key));
-  if (list.length || !Array.isArray(productCache.items)) productCache = { items: list, expiresAt: now + PRODUCT_CACHE_TTL_MS };
-  return list;
-}
-
-async function getProducts(forceRefresh = false, cfgOverride = null, tier = 'normal', includeDisabled = false) {
-  const cfg = cfgOverride || (await getStoreSettings());
-  const grouped = await getRawSupplierGrouped(forceRefresh, cfg);
-  const disabledSet = new Set((cfg.disabledProductIds || []).map(x => String(x).trim()));
-  const overrides = cfg.productOverrides || {};
-
-  // ดัชนีแพ็กเกจทั้งหมดสำหรับฟีเจอร์นำแพ็กเกจข้ามสินค้า
-  const allPkgCatalog = new Map();
-  for (const g of grouped) {
-    for (const pk of g.rawPackages || []) {
-      const k = String(pk.id);
-      if (!allPkgCatalog.has(k)) {
-        allPkgCatalog.set(k, { ...pk, sourceProductName: g.name, sourceProductId: g.id });
-      }
+  const results = await Promise.allSettled(activeSuppliers.map(sup => fetchSupplierRawProducts(sup)));
+  const merged = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled' && Array.isArray(r.value)) {
+      merged.push(...r.value);
     }
   }
 
-  const mapped = grouped.map(g => {
-    const idKey = String(g.id).trim();
-    const ov = overrides[idKey] || {};
-    const isDisabled = disabledSet.has(idKey);
-    const displayName = ov.name || g.name;
-    const displayCategory = ov.category || g.category || 'ทั่วไป';
-    const displayImage = ov.image || g.image || '';
-    const pkgOverrides = ov.packages && typeof ov.packages === 'object' ? ov.packages : {};
-    const hasExplicitPkgConfig = Object.keys(pkgOverrides).length > 0;
+  productCache = {
+    items: merged,
+    expiresAt: now + PRODUCT_CACHE_TTL_MS
+  };
+  return merged;
+}
 
-    const basePkgList = g.rawPackages.map(pk => {
-      const pkOv = pkgOverrides[String(pk.id)] || {};
-      const enabled = hasExplicitPkgConfig ? Boolean(pkOv.enabled) : true;
-      const customNormalPrice = parseOptionalPrice(pkOv.normalPrice);
-      const customVipPrice = parseOptionalPrice(pkOv.vipPrice);
-      const cost = exactNum(pk.costPrice || 0);
-      const normalPrice = customNormalPrice !== null ? customNormalPrice : (typeof ov.normalPrice === 'number' && Number.isFinite(ov.normalPrice) ? ov.normalPrice : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin));
-      const vipPrice = customVipPrice !== null ? customVipPrice : (typeof ov.vipPrice === 'number' && Number.isFinite(ov.vipPrice) ? ov.vipPrice : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin));
-      const activePrice = tier === 'vip' ? vipPrice : normalPrice;
+function getOverrideForProduct(overrides, p) {
+  if (!overrides || typeof overrides !== 'object') return null;
+  return overrides[String(p.id)] || overrides[String(p.rawId)] || null;
+}
+
+function buildCatalogProducts(rawList, cfg, tier = 'normal', includeUnlisted = false) {
+  const overrides = cfg.productOverrides || {};
+  const disabledSet = new Set((cfg.disabledProductIds || []).map(String));
+  const isVip = String(tier || '').toLowerCase() === 'vip';
+  const marginType = isVip ? cfg.vipMarginType : cfg.normalMarginType;
+  const marginVal = isVip ? cfg.vipMargin : cfg.normalMargin;
+
+  const out = [];
+  for (const p of rawList) {
+    const ov = getOverrideForProduct(overrides, p);
+    const listedForSale = Boolean(ov);
+    if (!includeUnlisted && !listedForSale) continue;
+
+    const disabled = disabledSet.has(String(p.id)) || disabledSet.has(String(p.rawId));
+    const pkgOverrides = ov?.packages && typeof ov.packages === 'object' ? ov.packages : {};
+    const hasAnyExplicitPkgFlag = Object.values(pkgOverrides).some(
+      po => po && (po.enabled === true || po.enabled === false)
+    );
+
+    const basePackages = (p.packages || []).map(pk => {
+      const po = pkgOverrides[String(pk.id)] || pkgOverrides[String(pk.rawId)] || null;
+      const customNormal = parseOptionalPrice(po?.normalPrice);
+      const customVip = parseOptionalPrice(po?.vipPrice);
+      const autoPrice = calcPriceWithMargin(pk.costPrice, marginType, marginVal);
+      const normalPrice = customNormal !== null ? customNormal : calcPriceWithMargin(pk.costPrice, cfg.normalMarginType, cfg.normalMargin);
+      const vipPrice = customVip !== null ? customVip : calcPriceWithMargin(pk.costPrice, cfg.vipMarginType, cfg.vipMargin);
+      const price = isVip ? (customVip !== null ? customVip : autoPrice) : (customNormal !== null ? customNormal : autoPrice);
+      const enabled = po && typeof po.enabled === 'boolean' ? po.enabled : (hasAnyExplicitPkgFlag ? true : true);
+
       return {
-        id: pk.id, rawId: pk.rawId, rawCode: pk.rawCode,
-        supplierId: pk.supplierId || g.supplierId, supplierName: pk.supplierName || g.supplierName,
-        label: pkOv.label || pk.label,
-        stock: isDisabled || !enabled ? 0 : exactNum(pk.stock ?? 0),
-        costPrice: cost, normalPrice, vipPrice, customNormalPrice, customVipPrice,
-        tierPrice: activePrice, price: activePrice,
-        enabled, attached: false, sourceProductName: g.name
+        ...pk,
+        label: String(po?.label || pk.label).trim(),
+        costPrice: pk.costPrice,
+        normalPrice,
+        vipPrice,
+        customNormalPrice: customNormal,
+        customVipPrice: customVip,
+        customEnabled: po && typeof po.enabled === 'boolean' ? po.enabled : null,
+        enabled,
+        price
       };
     });
 
-    const attachedList = (Array.isArray(ov.attachedPackages) ? ov.attachedPackages : [])
-      .map(ap => {
-        const src = allPkgCatalog.get(String(ap.id));
-        if (!src) return null;
-        const enabled = ap.enabled !== false;
-        const cost = exactNum(src.costPrice ?? ap.costPrice ?? 0);
-        const customNormalPrice = parseOptionalPrice(ap.normalPrice);
-        const customVipPrice = parseOptionalPrice(ap.vipPrice);
-        const normalPrice = customNormalPrice !== null ? customNormalPrice : calcPriceWithMargin(cost, cfg.normalMarginType, cfg.normalMargin);
-        const vipPrice = customVipPrice !== null ? customVipPrice : calcPriceWithMargin(cost, cfg.vipMarginType, cfg.vipMargin);
-        const activePrice = tier === 'vip' ? vipPrice : normalPrice;
-        return {
-          id: src.id, rawId: src.rawId, rawCode: src.rawCode,
-          supplierId: src.supplierId || ap.supplierId || g.supplierId,
-          supplierName: src.supplierName || ap.supplierName || g.supplierName,
-          label: ap.label || src.label,
-          stock: isDisabled || !enabled ? 0 : exactNum(src.stock ?? 0),
-          costPrice: cost, normalPrice, vipPrice, customNormalPrice, customVipPrice,
-          tierPrice: activePrice, price: activePrice,
-          enabled, attached: true, sourceProductName: src.sourceProductName
-        };
-      })
-      .filter(Boolean);
+    const attachedList = Array.isArray(ov?.attachedPackages) ? ov.attachedPackages : [];
+    const mappedAttached = attachedList.map(att => {
+      const customNormal = parseOptionalPrice(att.normalPrice);
+      const customVip = parseOptionalPrice(att.vipPrice);
+      const autoPrice = calcPriceWithMargin(att.costPrice ?? 0, marginType, marginVal);
+      const normalPrice = customNormal !== null ? customNormal : autoPrice;
+      const vipPrice = customVip !== null ? customVip : normalPrice;
+      const price = isVip ? (customVip !== null ? customVip : autoPrice) : (customNormal !== null ? customNormal : autoPrice);
+      return {
+        id: String(att.id),
+        rawId: att.rawId ?? att.id,
+        rawCode: att.rawCode ?? null,
+        supplierId: String(att.supplierId || p.supplierId || ''),
+        supplierName: String(att.supplierName || p.supplierName || ''),
+        sourceProductId: String(att.sourceProductId || ''),
+        sourceProductName: String(att.sourceProductName || ''),
+        label: String(att.label || 'แพ็กเกจแนบ').trim(),
+        costPrice: exactNum(att.costPrice ?? 0),
+        stock: exactNum(att.stock ?? 99),
+        normalPrice,
+        vipPrice,
+        customNormalPrice: customNormal,
+        customVipPrice: customVip,
+        customEnabled: att.enabled !== false,
+        enabled: att.enabled !== false,
+        isAttached: true,
+        price
+      };
+    });
 
-    const combinedPkgs = [...basePkgList, ...attachedList];
-    const activePkgsForSale = combinedPkgs.filter(pk => pk.enabled !== false);
-    const isListedForSale = isProductListedForSale(ov, combinedPkgs) && activePkgsForSale.length > 0;
-    const effectiveDisabled = isDisabled || !isListedForSale;
+    const visiblePackages = includeUnlisted
+      ? [...basePackages, ...mappedAttached]
+      : [...basePackages.filter(pk => pk.enabled !== false), ...mappedAttached.filter(pk => pk.enabled !== false)];
 
-    return {
-      ...buildProductSummary(g.id, displayName, { ...g, category: displayCategory, image: displayImage }, includeDisabled ? combinedPkgs : activePkgsForSale, effectiveDisabled),
-      listedForSale: isListedForSale,
-      hasExplicitPkgConfig
-    };
-  });
+    if (!includeUnlisted && disabled) continue;
+    if (!includeUnlisted && !visiblePackages.length) continue;
 
-  return includeDisabled ? mapped : mapped.filter(p => !p.disabled);
-}
+    const totalStock = visiblePackages.reduce((sum, pk) => sum + exactNum(pk.stock), 0);
+    const prices = visiblePackages.map(pk => exactNum(pk.price));
+    const startPrice = prices.length ? Math.min(...prices) : 0;
 
-function extractKeysFromOrderResponse(payload) {
-  if (!payload || typeof payload !== 'object') return [];
-  const d = payload?.data && typeof payload.data === 'object' ? payload.data : payload;
-  const ord = d?.order && typeof d.order === 'object' ? d.order : null;
-  const sources = [ord, d, payload].filter(Boolean);
-  for (const src of sources) {
-    if (Array.isArray(src.keys) && src.keys.length) return src.keys.map(x => (typeof x === 'object' ? (x.key || x.code || x.value || JSON.stringify(x)) : String(x))).filter(Boolean);
-    if (Array.isArray(src.items) && src.items.length) return src.items.map(x => (typeof x === 'object' ? (x.key || x.code || x.serial || '') : String(x))).filter(Boolean);
+    out.push({
+      ...p,
+      name: String(ov?.name || p.name).trim(),
+      category: String(ov?.category || p.category).trim(),
+      image: String(ov?.image || p.image).trim(),
+      customName: ov?.name || '',
+      customCategory: ov?.category || '',
+      customImage: ov?.image || '',
+      attachedPackages: mappedAttached,
+      listedForSale,
+      disabled,
+      stock: totalStock,
+      startPrice,
+      packages: visiblePackages
+    });
   }
-  for (const src of sources) {
-    const single = src.key || src.code || src.serial || src.license || src.token || src.account;
-    if (single) return [String(single)];
-  }
-  return [];
-}
-
-function formatSupplierErrorDetail(body) {
-  if (body === null || body === undefined) return 'empty response';
-  if (typeof body === 'string') return body.slice(0, 300);
-  if (typeof body !== 'object') return String(body);
-  const parts = [];
-  if (body.message !== undefined) parts.push(typeof body.message === 'string' ? body.message : JSON.stringify(body.message));
-  if (body.error !== undefined && body.error !== body.message) parts.push(typeof body.error === 'string' ? body.error : JSON.stringify(body.error));
-  if (body.errors !== undefined) parts.push(typeof body.errors === 'string' ? body.errors : JSON.stringify(body.errors));
-  if (!parts.length) { try { parts.push(JSON.stringify(body).slice(0, 300)); } catch { parts.push('unserializable error object'); } }
-  return parts.join(' | ').slice(0, 350);
-}
-
-async function callSupplierOrder(product, pkg, quantity, cfg) {
-  const pkgIdValue = pkg.rawId ?? (String(pkg.id).includes(':') ? String(pkg.id).split(':').slice(1).join(':') : pkg.id);
-  const rawProdId = String(product.id).includes(':') ? String(product.id).split(':').slice(1).join(':') : product.id;
-  const makeRef = () => `nxs_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-  const basePayload = {
-    ref: makeRef(), variant_id: pkgIdValue, package_id: pkgIdValue,
-    product_id: pkgIdValue || rawProdId, package_label: pkg.label, quantity
-  };
-  if (pkg.rawCode) basePayload.package_code = pkg.rawCode;
-  const targetSup = (cfg?.suppliers || []).find(s => s.id === (pkg.supplierId || product.supplierId) && s.enabled !== false);
-  const client = targetSup ? createSupplierClient(targetSup) : supplier;
-  const orderUrl = targetSup ? resolveSupplierUrl(targetSup, targetSup.orderPath, P_ORDER) : P_ORDER;
-  const payloads = [basePayload, { ...basePayload, ref: makeRef(), id: pkgIdValue, item_id: pkgIdValue, amount: quantity }];
-  let lastErr = null;
-  for (let i = 0; i < payloads.length; i++) {
-    const res = await client.post(orderUrl, payloads[i], { validateStatus: () => true });
-    const body = res.data || {};
-    const isHttpOk = res.status >= 200 && res.status < 300;
-    const isExplicitFail = body.ok === false || body.success === false || ['error', 'failed'].includes(String(body.status || '').toLowerCase()) || String(body.data?.order?.status || '').toLowerCase() === 'failed';
-    if (isHttpOk && !isExplicitFail) return body;
-    lastErr = new Error(`supplier(${res.status}): ${formatSupplierErrorDetail(body.error || body)}`);
-    if (res.status !== 400 && res.status !== 422) throw lastErr;
-  }
-  throw lastErr;
-}
-
-async function executePurchase({ u, productId, packageId, quantity, sourceLabel = '', apiKeyMeta = null, userTier = null }) {
-  const qty = Math.floor(Number(quantity ?? 1));
-  if (!(qty >= 1 && qty <= 50)) return { status: 400, body: { success: false, message: 'จำนวนสินค้าต้องอยู่ระหว่าง 1 ถึง 50 รายการ' } };
-  const lockKey = 'buylock:' + u;
-  const acquired = await db('SET', lockKey, '1', 'NX', 'EX', 60);
-  if (!acquired) return { status: 429, body: { success: false, message: 'กำลังดำเนินการสั่งซื้อ กรุณารอสักครู่' } };
-
-  let deductedAmount = 0;
-  let balanceAfterDeduct = 0;
-  try {
-    const cfg = await getStoreSettings();
-    const tier = userTier || (await getUserTier(u));
-    const rawProds = await getProducts(false, cfg, tier, true);
-    const p = rawProds.find(x => String(x.id) === String(productId) || (Array.isArray(x.packages) && x.packages.some(pk => String(pk.id) === String(productId))));
-    if (!p) return { status: 404, body: { success: false, message: 'ไม่พบรายการสินค้าที่เลือก' } };
-    if (p.disabled || p.listedForSale === false) return { status: 400, body: { success: false, message: 'สินค้ารายการนี้ปิดขายชั่วคราว' } };
-
-    const pkg = p.packages.find(x => String(x.id) === String(packageId) && x.enabled !== false) || p.packages.find(x => x.enabled !== false) || null;
-    if (!pkg) return { status: 404, body: { success: false, message: 'ไม่พบแพ็กเกจที่เปิดขาย' } };
-    if (exactNum(pkg.stock) < qty) return { status: 400, body: { success: false, message: 'จำนวนสินค้าคงเหลือไม่เพียงพอ กรุณาลองใหม่อีกครั้ง' } };
-
-    const unitPrice = exactNum(pkg.price ?? pkg.tierPrice ?? 0);
-    const totalPrice = exactNum(unitPrice * qty);
-    const deductRes = await atomicDeductIfSufficient(u, totalPrice);
-    if (!deductRes.ok) return { status: 402, body: { success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' } };
-    deductedAmount = deductRes.deducted;
-    balanceAfterDeduct = deductRes.balance;
-
-    const keys = [];
-    let supplierErr = null;
-    for (let i = 0; i < qty; i++) {
-      try {
-        const orderBody = await callSupplierOrder(p, pkg, 1, cfg);
-        const foundKeys = extractKeysFromOrderResponse(orderBody);
-        if (!foundKeys.length) throw new Error('missing key in supplier response');
-        keys.push(...foundKeys);
-        if (keys.length >= qty) break;
-      } catch (e) { supplierErr = e; break; }
-    }
-
-    const finalKeys = keys.slice(0, qty);
-    const deliveredCount = finalKeys.length;
-    if (deliveredCount === 0) {
-      const refundedBal = await atomicAddBalance(u, deductedAmount);
-      deductedAmount = 0;
-      console.error('supplier order failed (0 keys, refunded):', supplierErr?.message || 'unknown');
-      return { status: 502, body: { success: false, balance: refundedBal, message: 'ซื้อสินค้าไม่สำเร็จเนื่องจากเกิดปัญหาระหว่างเซิร์ฟเวอร์ ระบบคืนยอดเงินให้ครบถ้วนแล้ว' } };
-    }
-
-    const actualCharge = exactNum(unitPrice * deliveredCount);
-    const refundAmount = exactNum(Math.max(0, deductedAmount - actualCharge));
-    let finalBalance = balanceAfterDeduct;
-    if (refundAmount > 0) finalBalance = await atomicAddBalance(u, refundAmount);
-    deductedAmount = 0;
-
-    const tierTag = tier === 'vip' ? 'VIP' : 'ปกติ';
-    const order = {
-      id: crypto.randomUUID(), user: u, tier, source: sourceLabel === 'API' ? 'API' : 'WEB',
-      name: `${p.name} (${pkg.label}) [${tierTag}${sourceLabel ? ` · ${sourceLabel}` : ''}${apiKeyMeta?.name ? `: ${apiKeyMeta.name}` : ''}]`,
-      qty: deliveredCount, requestedQty: qty, price: actualCharge, refunded: refundAmount,
-      key: finalKeys.join('\n'), keys: finalKeys, at: Date.now()
-    };
-    await db('LPUSH', 'orders:' + u, JSON.stringify(order));
-    await db('LPUSH', 'orders:all', JSON.stringify(order));
-
-    return {
-      status: 200,
-      body: {
-        success: true, partial: deliveredCount < qty, order, order_id: order.id,
-        product: p.name, package: pkg.label, quantity: deliveredCount, requested_quantity: qty,
-        price: actualCharge, refunded: refundAmount, balance: finalBalance, keys: finalKeys
-      }
-    };
-  } catch (err) {
-    if (deductedAmount > 0) await atomicAddBalance(u, deductedAmount).catch(() => {});
-    throw err;
-  } finally {
-    await db('DEL', lockKey).catch(() => {});
-  }
+  return out;
 }
 
 app.get('/api/products', auth, requireShopAccess, h(async (req, res) => {
-  try {
-    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-    res.json({ success: true, tier: req.tier, products: await getProducts(forceRefresh, null, req.tier, false) });
-  } catch (e) {
-    console.error('supplier error:', e.message);
-    res.json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง', products: [] });
-  }
+  const forceRefresh = String(req.query.refresh || '') === '1';
+  const cfg = await getStoreSettings();
+  const raw = await getRawProducts(forceRefresh);
+  const catalog = buildCatalogProducts(raw, cfg, req.tier, false);
+  res.json({
+    success: true,
+    tier: req.tier,
+    products: catalog
+  });
 }));
 
-app.post('/api/buy', auth, requireShopAccess, h(async (req, res) => {
-  const result = await executePurchase({
-    u: req.user, productId: req.body.productId ?? req.body.product_id,
-    packageId: req.body.packageId ?? req.body.package_id ?? req.body.variant_id,
-    quantity: req.body.quantity ?? req.body.qty, sourceLabel: '', userTier: req.tier
+async function findSupplierForOrder(cfg, pkg, prod) {
+  const active = getActiveSuppliers(cfg);
+  const targetSupId = String(pkg?.supplierId || prod?.supplierId || '').trim();
+  if (targetSupId) {
+    const found = active.find(s => String(s.id) === targetSupId);
+    if (found) return found;
+  }
+  return active[0] || null;
+}
+
+async function callSupplierOrder(cfg, prod, pkg, quantity) {
+  const sup = await findSupplierForOrder(cfg, pkg, prod);
+  const qty = Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
+  const rawPackageId = pkg?.rawId ?? pkg?.id;
+  const rawProductId = prod?.rawId ?? prod?.id;
+
+  if (sup) {
+    const client = createSupplierClient(sup);
+    const url = resolveSupplierUrl(sup, sup.orderPath, P_ORDER);
+    const payload = {
+      product_id: rawProductId,
+      package_id: rawPackageId,
+      variant_id: rawPackageId,
+      quantity: qty
+    };
+    const { data } = await client.post(url, payload);
+    return data;
+  }
+
+  const { data } = await supplier.post(P_ORDER, {
+    product_id: rawProductId,
+    package_id: rawPackageId,
+    quantity: qty
   });
-  res.status(result.status).json(result.body);
+  return data;
+}
+
+function extractKeysFromSupplierResponse(data) {
+  const keys = [];
+  if (!data) return keys;
+  if (Array.isArray(data.keys)) keys.push(...data.keys);
+  if (Array.isArray(data.data?.keys)) keys.push(...data.data.keys);
+  if (data.key) keys.push(data.key);
+  if (data.data?.key) keys.push(data.data.key);
+  if (data.code) keys.push(data.code);
+  if (data.data?.code) keys.push(data.data.code);
+  return keys.map(k => String(k || '').trim()).filter(Boolean);
+}
+
+async function executePurchase({ username, tier, productId, packageId, quantity, source = 'WEB' }) {
+  const qty = Math.max(1, Math.min(50, Math.floor(Number(quantity) || 1)));
+  const cfg = await getStoreSettings();
+  const raw = await getRawProducts(false);
+  const catalog = buildCatalogProducts(raw, cfg, tier, false);
+
+  const prod = catalog.find(p => String(p.id) === String(productId) || String(p.rawId) === String(productId));
+  if (!prod) {
+    return { status: 404, success: false, message: 'ไม่พบสินค้าที่ต้องการสั่งซื้อ' };
+  }
+  const pkg = (prod.packages || []).find(pk => String(pk.id) === String(packageId) || String(pk.rawId) === String(packageId));
+  if (!pkg) {
+    return { status: 404, success: false, message: 'ไม่พบแพ็กเกจที่ต้องการสั่งซื้อ' };
+  }
+  if (exactNum(pkg.stock ?? 0) < qty) {
+    return { status: 400, success: false, message: 'สินค้าในแพ็กเกจนี้ไม่เพียงพอ' };
+  }
+
+  const unitPrice = exactNum(pkg.price ?? 0);
+  const totalPrice = exactNum(unitPrice * qty);
+
+  const deduct = await atomicDeductIfSufficient(username, totalPrice);
+  if (!deduct.ok) {
+    return { status: 400, success: false, message: 'ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ' };
+  }
+
+  let supData;
+  try {
+    supData = await callSupplierOrder(cfg, prod, pkg, qty);
+  } catch (err) {
+    await atomicAddBalance(username, totalPrice);
+    const msg = err?.response?.data?.message || err?.message || 'ไม่สามารถสั่งซื้อจากค่ายต้นทางได้';
+    return { status: 502, success: false, message: msg };
+  }
+
+  const okFlag = supData?.success !== false && !supData?.error;
+  const keys = extractKeysFromSupplierResponse(supData);
+  if (!okFlag && !keys.length) {
+    await atomicAddBalance(username, totalPrice);
+    return {
+      status: 400,
+      success: false,
+      message: supData?.message || supData?.error || 'ค่ายต้นทางปฏิเสธคำสั่งซื้อ'
+    };
+  }
+
+  const finalKeys = keys.length ? keys : [`ORDER#${Date.now().toString(36).toUpperCase()}`];
+  const orderId = 'ORD_' + Date.now().toString(36) + '_' + crypto.randomBytes(2).toString('hex');
+  const orderRecord = {
+    id: orderId,
+    user: username,
+    name: `${prod.name} · ${pkg.label}${source === 'API' ? ' · API' : ''}`,
+    productId: prod.id,
+    packageId: pkg.id,
+    qty,
+    price: totalPrice,
+    key: finalKeys.join('\n'),
+    keys: finalKeys,
+    source,
+    at: Date.now()
+  };
+
+  await db('LPUSH', 'ol:' + username, JSON.stringify(orderRecord));
+  await db('LPUSH', 'orders:all', JSON.stringify(orderRecord));
+  await db('LTRIM', 'orders:all', 0, 499);
+  productCache.expiresAt = 0;
+
+  return {
+    status: 200,
+    success: true,
+    order: orderRecord,
+    balance: deduct.balance
+  };
+}
+
+app.post('/api/buy', auth, requireShopAccess, h(async (req, res) => {
+  const { productId, packageId, quantity } = req.body || {};
+  if (!productId || !packageId) {
+    return res.status(400).json({ success: false, message: 'กรุณาเลือกสินค้าและแพ็กเกจ' });
+  }
+  const result = await executePurchase({
+    username: req.user,
+    tier: req.tier,
+    productId,
+    packageId,
+    quantity: quantity || 1,
+    source: 'WEB'
+  });
+  res.status(result.status || 200).json(result);
 }));
 
 app.get('/api/orders', auth, h(async (req, res) => {
-  const rows = await db('LRANGE', 'orders:' + req.user, 0, 49);
-  res.json({ success: true, orders: rows.map(JSON.parse) });
-}));
-
-const listTopups = async key => {
-  const ids = await db('LRANGE', key, 0, 29);
-  if (!ids.length) return [];
-  const rows = await db('MGET', ...ids.map(i => 'topup:' + i));
-  return rows.filter(Boolean).map(JSON.parse);
-};
-
-async function markVerifiedIfQualified(u, netAmount, minTopup) {
-  if (exactNum(netAmount) > 0 || exactNum(minTopup) <= 0) {
-    await db('SET', 'reg_verify:' + u, 'verified');
-    return true;
-  }
-  return (await db('GET', 'reg_verify:' + u)) !== 'pending';
-}
-
-function getSlipData(payload) {
-  if (!payload || typeof payload !== 'object') return {};
-  return payload.data && typeof payload.data === 'object' ? payload.data : payload;
-}
-function getSlipAmount(payload) {
-  const d = getSlipData(payload);
-  const raw = d.amount ?? d.transferAmount ?? payload.amount ?? payload.transferAmount;
-  const n = Number(String(raw ?? '').replace(/,/g, '').trim());
-  return Number.isFinite(n) && n > 0 ? exactNum(n) : 0;
-}
-function getSlipRef(payload) {
-  const d = getSlipData(payload);
-  return String(d.transRef || d.transactionId || d.refId || d.slipId || d.rqUid || payload.transRef || payload.refId || '').trim();
-}
-function parseBase64Image(raw) {
-  const s = String(raw || '').trim();
-  if (!s) return null;
-  let mime = 'image/jpeg', body = s;
-  const m = s.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
-  if (m) { mime = m[1].toLowerCase(); body = m[2]; } else if (s.includes(',')) body = s.split(',')[1];
-  const cleaned = body.replace(/\s+/g, '');
-  if (!cleaned || cleaned.length < 32 || cleaned.length > 5_500_000 || !/^[A-Za-z0-9+/=]+$/.test(cleaned)) return null;
-  const buf = Buffer.from(cleaned, 'base64');
-  if (!buf.length || buf.length > 4_000_000) return null;
-  if (buf[0] === 0x89 && buf[1] === 0x50) mime = 'image/png';
-  else if (buf[0] === 0xff && buf[1] === 0xd8) mime = 'image/jpeg';
-  else if (buf[0] === 0x52 && buf[1] === 0x49) mime = 'image/webp';
-  const ext = mime.includes('png') ? 'png' : (mime.includes('webp') ? 'webp' : 'jpg');
-  return { buf, mime, ext, cleaned };
-}
-function buildMultipartFileBody(fieldName, filename, mime, buf, extraFields = {}) {
-  const boundary = '----SlipBoundary' + crypto.randomBytes(12).toString('hex');
-  const chunks = [];
-  for (const [k, v] of Object.entries(extraFields)) {
-    if (v === undefined || v === null || v === '') continue;
-    chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${String(v)}\r\n`));
-  }
-  chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${fieldName}"; filename="${filename}"\r\nContent-Type: ${mime}\r\n\r\n`));
-  chunks.push(buf);
-  chunks.push(Buffer.from(`\r\n--${boundary}--\r\n`));
-  return { body: Buffer.concat(chunks), contentType: `multipart/form-data; boundary=${boundary}` };
-}
-function isSlip2GoPassed(resp, data) {
-  if (!resp || !data || typeof data !== 'object') return false;
-  const code = String(data.code ?? '').trim();
-  const status = String(data.status || '').toLowerCase();
-  return resp.status >= 200 && resp.status < 300 && data.success !== false && (['200000', '200001', '200200'].includes(code) || ['success', 'ok'].includes(status) || data.success === true);
-}
-function calcChannelFee(amount, channel, cfg) {
-  const gross = exactNum(amount);
-  if (channel === 'truemoney') {
-    const feeType = cfg.trueMoneyFeeType === 'percent' ? 'percent' : 'amount';
-    const feeVal = Math.max(0, exactNum(cfg.trueMoneyFeeValue ?? DEFAULT_SLIP_VERIFY_FEE));
-    return { fee: feeType === 'percent' ? exactNum((gross * feeVal) / 100) : feeVal, feeType, feeValue: feeVal };
-  }
-  const fee = Math.max(0, exactNum(cfg.bankSlipFee ?? DEFAULT_SLIP_VERIFY_FEE));
-  return { fee, feeType: 'amount', feeValue: fee };
-}
-
-app.post('/api/topup/slip', auth, h(async (req, res) => {
-  const u = req.user;
-  const cfg = await getStoreSettings();
-  const channel = String(req.body.channel || 'bank').toLowerCase().trim() === 'truemoney' ? 'truemoney' : 'bank';
-  const minTopup = channel === 'truemoney' ? cfg.trueMoneyMinTopup : cfg.bankMinTopup;
-
-  if (!cfg.slip2goSecretKey) return res.status(400).json({ success: false, message: 'ยังไม่ได้ตั้งค่า SLIP2GO_SECRET บน Vercel' });
-  const imageBase64 = String(req.body.imageBase64 || '').trim();
-  const qrText = String(req.body.qrText || req.body.qrCode || '').trim();
-  if (!imageBase64 && !qrText) return res.status(400).json({ success: false, message: 'กรุณาแนบรูปสลิปหรือ QR Code' });
-
-  const rl = await checkRateLimit('rl:slip:' + u, 8, 60);
-  if (rl.limited) return res.status(429).json({ success: false, message: 'ทำรายการถี่เกินไป กรุณารอสักครู่' });
-
-  const parsedImg = imageBase64 ? parseBase64Image(imageBase64) : null;
-  if (imageBase64 && !parsedImg && !qrText) return res.status(400).json({ success: false, code: '400002', message: 'ไฟล์รูปสลิปไม่ถูกต้องหรือเสียหาย' });
-
-  const authHeaders = { Authorization: `Bearer ${cfg.slip2goSecretKey}`, Accept: 'application/json' };
-  const targetTmPhone = normalizePhone(cfg.trueMoneyNumber || DEFAULT_TRUEMONEY_NUMBER);
-  let resp = null, data = null;
-
-  if (channel === 'truemoney') {
-    const checkCondition = { checkDuplicate: true, ...(targetTmPhone ? { checkReceiver: [{ mobileNumber: targetTmPhone }] } : {}) };
-    if (parsedImg) {
-      let mp = buildMultipartFileBody('file', `slip.${parsedImg.ext}`, parsedImg.mime, parsedImg.buf, { payload: JSON.stringify({ checkCondition }) });
-      resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/truemoney/image`, mp.body, { headers: { ...authHeaders, 'Content-Type': mp.contentType }, timeout: 15000, validateStatus: () => true });
-      data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-      if (!isSlip2GoPassed(resp, data)) {
-        mp = buildMultipartFileBody('file', `slip.${parsedImg.ext}`, parsedImg.mime, parsedImg.buf);
-        resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/truemoney/image`, mp.body, { headers: { ...authHeaders, 'Content-Type': mp.contentType }, timeout: 15000, validateStatus: () => true });
-        data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-      }
-    }
-  } else if (parsedImg) {
-    let mp = buildMultipartFileBody('file', `slip.${parsedImg.ext}`, parsedImg.mime, parsedImg.buf);
-    resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, mp.body, { headers: { ...authHeaders, 'Content-Type': mp.contentType }, timeout: 15000, validateStatus: () => true });
-    data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-    if (!isSlip2GoPassed(resp, data) && String(data?.code || '') === '400400') {
-      mp = buildMultipartFileBody('file', `slip.${parsedImg.ext}`, parsedImg.mime, parsedImg.buf, { payload: JSON.stringify({ checkDuplicate: true }) });
-      resp = await axios.post(`${cfg.slip2goApiUrl}/api/verify-slip/qr-image/info`, mp.body, { headers: { ...authHeaders, 'Content-Type': mp.contentType }, timeout: 15000, validateStatus: () => true });
-      data = resp.data && typeof resp.data === 'object' ? resp.data : null;
-    }
-  }
-
-  if (!resp || !data) return res.status(502).json({ success: false, message: 'Slip2Go ตอบกลับไม่ถูกต้อง' });
-  const code = String(data.code ?? '').trim();
-  if (!isSlip2GoPassed(resp, data)) {
-    const rawMsg = String(data.message || data.msg || '');
-    const isDuplicate = /duplicate|used|ซ้ำ|ใช้งานไปแล้ว/i.test(rawMsg) || code === '409001';
-    return res.status(isDuplicate ? 409 : 400).json({ success: false, message: isDuplicate ? 'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถเติมซ้ำได้' : (rawMsg || 'ตรวจสอบสลิปไม่สำเร็จ') });
-  }
-
-  const amount = getSlipAmount(data);
-  if (!(amount > 0 && amount <= 1000000)) return res.status(400).json({ success: false, message: 'ไม่พบยอดเงินที่ถูกต้องบนสลิป' });
-
-  // เช็กยอดขั้นต่ำจากยอดโอนจริงก่อนหักค่าตรวจสอบสลิป (20.00 >= 20 ผ่านแน่นอน)
-  if (amount + 1e-6 < minTopup) {
-    return res.status(400).json({ success: false, message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่าขั้นต่ำ ${formatMoney(minTopup)} บาท` });
-  }
-
-  const { fee, feeType, feeValue } = calcChannelFee(amount, channel, cfg);
-  const netAmount = exactNum(amount - fee);
-  if (!(netAmount > 0)) return res.status(400).json({ success: false, message: `ยอดโอน ${formatMoney(amount)} บาท น้อยกว่าค่าตรวจสอบสลิป ${formatMoney(fee)} บาท` });
-
-  const refId = getSlipRef(data);
-  if (!refId) return res.status(400).json({ success: false, message: 'ไม่พบหมายเลขอ้างอิงสลิป' });
-
-  const claimed = await db('SET', 'slip_ref:' + refId, JSON.stringify({ u, channel, amount, netAmount, fee, feeType, feeValue, at: Date.now() }), 'NX', 'EX', 86400 * 30);
-  if (!claimed) return res.status(409).json({ success: false, reason: 'duplicate', message: 'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถเติมซ้ำได้' });
-
-  const balance = await atomicAddBalance(u, netAmount);
-  const unlocked = await markVerifiedIfQualified(u, netAmount, minTopup);
-
-  const t = {
-    id: crypto.randomUUID(), u, channel, amount: netAmount, grossAmount: amount, fee, feeType, feeValue,
-    ref: `slip2go:${channel === 'truemoney' ? 'tmn:' : ''}${refId}`, status: 'approved', at: Date.now()
-  };
-  await db('SET', 'topup:' + t.id, JSON.stringify(t));
-  await db('LPUSH', 'tl:' + u, t.id);
-  await db('LPUSH', 'tl:all', t.id);
-
-  return res.json({ success: true, channel, amount: netAmount, grossAmount: amount, fee, feeType, feeValue, refId, balance, unlocked, minTopup });
+  const rawList = await db('LRANGE', 'ol:' + req.user, 0, 99);
+  const orders = (Array.isArray(rawList) ? rawList : [])
+    .map(x => { try { return JSON.parse(x); } catch { return null; } })
+    .filter(Boolean);
+  res.json({ success: true, orders });
 }));
 
 app.get('/api/topups', auth, h(async (req, res) => {
-  res.json({ success: true, topups: await listTopups('tl:' + req.user) });
+  const rawList = await db('LRANGE', 'tl:' + req.user, 0, 49);
+  const topups = (Array.isArray(rawList) ? rawList : [])
+    .map(x => { try { return JSON.parse(x); } catch { return null; } })
+    .filter(Boolean);
+  res.json({ success: true, topups });
 }));
 
-function extractApiKey(req) {
-  const hKey = String(req.headers['x-api-key'] || req.headers['x-api-token'] || '').trim();
-  if (hKey) return hKey;
-  const authHeader = String(req.headers.authorization || '').trim();
-  return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+function extractSlipAmount(data) {
+  const slip = data?.data || data;
+  const raw =
+    slip?.amount ??
+    slip?.transferAmount ??
+    slip?.price ??
+    slip?.data?.amount ??
+    0;
+  return exactNum(raw);
 }
-function parseApiKeyRecord(rawVal, fallbackHash = '') {
-  if (!rawVal) return null;
-  try {
-    const obj = JSON.parse(rawVal);
-    if (obj && typeof obj === 'object' && obj.user) {
-      return { keyHash: obj.keyHash || fallbackHash, maskedKey: obj.maskedKey || maskApiKeyValue(obj.key || ''), user: cleanUser(obj.user), name: String(obj.name || 'คีย์ API'), allowedIps: Array.isArray(obj.allowedIps) ? obj.allowedIps : [], createdAt: Number(obj.createdAt) || Date.now(), lastUsedAt: obj.lastUsedAt ? Number(obj.lastUsedAt) : null };
-    }
-  } catch {}
-  return { keyHash: fallbackHash, maskedKey: 'nxs_••••••••', user: cleanUser(rawVal), name: 'คีย์ API', allowedIps: [], createdAt: Date.now(), lastUsedAt: null };
-}
-const apiKeyAuth = async (req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store');
-  try {
-    const key = extractApiKey(req);
-    if (!key) return res.status(401).json({ success: false, message: 'กรุณาระบุ API Key' });
-    const keyHash = hashApiKey(key);
-    const ip = getClientIp(req) || 'unknown';
-    const rl = await checkRateLimit(`rl:apiv1:${keyHash}:${ip}`, 90, 60);
-    if (rl.limited) return res.status(429).json({ success: false, message: 'เรียกใช้งาน API บ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
-    const rawRec = await db('GET', 'apikey_h:' + keyHash);
-    const rec = parseApiKeyRecord(rawRec, keyHash);
-    if (!rec || !rec.user) return res.status(401).json({ success: false, message: 'API Key ไม่ถูกต้องหรือถูกยกเลิกแล้ว' });
-    const clientIp = getClientIp(req);
-    if (Array.isArray(rec.allowedIps) && rec.allowedIps.length > 0 && (!clientIp || !rec.allowedIps.includes(clientIp))) {
-      return res.status(403).json({ success: false, message: `ไม่อนุญาตให้เรียกใช้ API จาก IP นี้ (${clientIp || 'unknown'})` });
-    }
-    const cfg = await getStoreSettings();
-    const access = await getUserAccess(rec.user, cfg.minTopup);
-    if (!access.unlocked) return res.status(403).json({ success: false, message: `บัญชีนี้ต้องเติมเงินขั้นต่ำ ${formatMoney(access.minTopup)} บาทก่อนใช้งาน API` });
-    rec.lastUsedAt = Date.now();
-    await db('SET', 'apikey_h:' + keyHash, JSON.stringify(rec)).catch(() => {});
-    req.user = rec.user; req.tier = access.tier; req.apiKeyHash = keyHash; req.apiKeyMeta = rec; req.balance = access.balance;
-    next();
-  } catch (e) { res.status(500).json({ success: false, message: 'ตรวจสอบ API Key ขัดข้อง กรุณาลองใหม่อีกครั้ง' }); }
-};
 
-function getResellerProducts(rawProducts) {
-  return rawProducts.map(p => {
-    const pkgs = (p.packages || []).map(pk => {
-      const pkgPrice = exactNum(pk.tierPrice ?? pk.price ?? 0);
-      return { id: pk.id, package_id: pk.id, variant_id: pk.id, product_id: p.id, group_id: p.id, parent_id: p.id, label: pk.label, duration: pk.label, name: `${p.name} (${pk.label})`, stock: pk.stock, price: pkgPrice, cost: pkgPrice };
+function extractSlipRef(data) {
+  const slip = data?.data || data;
+  return String(
+    slip?.transRef ||
+    slip?.refId ||
+    slip?.referenceId ||
+    slip?.transactionId ||
+    slip?.data?.transRef ||
+    ''
+  ).trim();
+}
+
+function computeTopupFeeAndNet(amount, channel, cfg) {
+  const gross = exactNum(amount);
+  const isTmn = channel === 'truemoney';
+  if (isTmn) {
+    const feeType = cfg.trueMoneyFeeType === 'percent' ? 'percent' : 'amount';
+    const feeVal = exactNum(cfg.trueMoneyFeeValue ?? 0.5);
+    const fee = feeType === 'percent' ? exactNum(gross * (feeVal / 100)) : feeVal;
+    const net = Math.max(0, exactNum(gross - fee));
+    return { gross, fee, net };
+  }
+  const fee = exactNum(cfg.bankSlipFee ?? 0.5);
+  const net = Math.max(0, exactNum(gross - fee));
+  return { gross, fee, net };
+}
+
+app.post('/api/topup/slip', auth, h(async (req, res) => {
+  const cfg = await getStoreSettings();
+  if (!cfg.slip2goSecretKey) {
+    return res.status(400).json({ success: false, message: 'ยังไม่ได้ตั้งค่า Slip2Go Secret Key' });
+  }
+
+  const imageBase64 = String(req.body?.imageBase64 || '').trim();
+  const channel = req.body?.channel === 'truemoney' ? 'truemoney' : 'bank';
+  if (!imageBase64) {
+    return res.status(400).json({ success: false, message: 'กรุณาอัปโหลดรูปภาพสลิปโอนเงิน' });
+  }
+
+  const cleanedBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+  const verifyUrl = `${cfg.slip2goApiUrl}/api/verify/qr-image-base64`;
+
+  let slipRes;
+  try {
+    const { data } = await axios.post(
+      verifyUrl,
+      { imageBase64: cleanedBase64, checkDuplicate: true },
+      {
+        headers: {
+          Authorization: `Bearer ${cfg.slip2goSecretKey}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 20000
+      }
+    );
+    slipRes = data;
+  } catch (err) {
+    const msg = err?.response?.data?.message || err?.message || 'ตรวจสอบสลิปไม่สำเร็จ';
+    return res.status(400).json({ success: false, message: msg });
+  }
+
+  const grossAmount = extractSlipAmount(slipRes);
+  const refId = extractSlipRef(slipRes);
+
+  if (grossAmount <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: slipRes?.message || 'ไม่สามารถอ่านยอดเงินจากสลิปได้'
     });
-    const minPkgPrice = pkgs.length ? Math.min(...pkgs.map(x => exactNum(x.price))) : exactNum(p.startPrice);
-    return { id: p.id, product_id: p.id, group_id: p.id, name: p.name, title: p.name, description: p.description || '', image: p.image || '', category: p.category, stock: p.stock, price: minPkgPrice, cost: minPkgPrice, packages: pkgs, variants: pkgs, options: pkgs };
+  }
+
+  if (refId) {
+    const usedKey = 'slip:ref:' + refId;
+    const exists = await db('GET', usedKey);
+    if (exists) {
+      return res.status(400).json({ success: false, message: 'สลิปนี้ถูกใช้งานไปแล้ว' });
+    }
+    await db('SET', usedKey, req.user);
+  }
+
+  // แก้บั๊กยอดขั้นต่ำ: เช็กขั้นต่ำจากยอดโอนจริงที่ >= minTopup แล้วหักค่าตรวจสอบสลิปออกเป็น netAmount
+  // สมมุติขั้นต่ำ 20 และหัก 0.5 -> โอน 20.0 จะผ่านและเข้า 19.5 (ไม่เด้ง "น้อยกว่าขั้นต่ำ 20 บาท")
+  const minRequired = channel === 'truemoney'
+    ? exactNum(cfg.trueMoneyMinTopup ?? 20)
+    : exactNum(cfg.bankMinTopup ?? cfg.minTopup ?? 20);
+
+  if (grossAmount < minRequired) {
+    return res.status(400).json({
+      success: false,
+      message: `ยอดโอน ${formatMoney(grossAmount)} บาท น้อยกว่าขั้นต่ำ ${formatMoney(minRequired)} บาท`
+    });
+  }
+
+  const { gross, fee, net } = computeTopupFeeAndNet(grossAmount, channel, cfg);
+  if (net <= 0) {
+    return res.status(400).json({ success: false, message: 'ยอดเงินสุทธิหลังหักค่าตรวจสอบสลิปไม่เพียงพอ' });
+  }
+
+  const newBalance = await atomicAddBalance(req.user, net);
+  await db('SET', 'reg_verify:' + req.user, 'verified');
+
+  const topupRecord = {
+    id: 'TOP_' + Date.now().toString(36),
+    user: req.user,
+    channel,
+    grossAmount: gross,
+    fee,
+    amount: net,
+    ref: refId || '-',
+    status: 'approved',
+    at: Date.now()
+  };
+  await db('LPUSH', 'tl:' + req.user, JSON.stringify(topupRecord));
+
+  res.json({
+    success: true,
+    grossAmount: gross,
+    fee,
+    amount: net,
+    refId,
+    balance: newBalance
   });
+}));
+
+/* ================= RESELLER API KEYS ================= */
+async function listUserApiKeys(username) {
+  const clean = cleanUser(username);
+  const rawIds = await db('SMEMBERS', 'apikeys:user:' + clean).catch(() => []);
+  const ids = Array.isArray(rawIds) ? rawIds : [];
+  const items = [];
+  for (const id of ids) {
+    const raw = await db('GET', 'apikey:meta:' + id);
+    if (!raw) continue;
+    try {
+      const m = JSON.parse(raw);
+      items.push({
+        id,
+        name: m.name || 'คีย์ API',
+        maskedKey: m.maskedKey || 'nxs_••••••••',
+        allowedIps: Array.isArray(m.allowedIps) ? m.allowedIps : [],
+        createdAt: m.createdAt || null,
+        lastUsedAt: m.lastUsedAt || null
+      });
+    } catch {}
+  }
+  return items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 app.get('/api/my-api-key', auth, h(async (req, res) => {
-  const rawHashes = await db('SMEMBERS', 'apikeys_h:' + req.user).catch(() => []);
-  const items = [];
-  for (const hKey of (Array.isArray(rawHashes) ? rawHashes : [])) {
-    const rawRec = await db('GET', 'apikey_h:' + hKey).catch(() => null);
-    if (!rawRec) continue;
-    const rec = parseApiKeyRecord(rawRec, hKey);
-    items.push({ id: hKey, maskedKey: rec.maskedKey, name: rec.name, allowedIps: rec.allowedIps, createdAt: rec.createdAt, lastUsedAt: rec.lastUsedAt });
-  }
-  items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  res.json({ success: true, items, maxKeys: MAX_API_KEYS_PER_USER, clientIp: getClientIp(req) });
+  const items = await listUserApiKeys(req.user);
+  res.json({
+    success: true,
+    items,
+    maxKeys: MAX_API_KEYS_PER_USER,
+    clientIp: getClientIp(req)
+  });
 }));
 
 app.post('/api/my-api-key', auth, h(async (req, res) => {
-  const u = req.user;
-  const password = String(req.body.password || '');
-  const keyName = String(req.body.name || '').trim().slice(0, 40) || 'คีย์ API';
-  const allowedIps = parseIpList(String(req.body.allowedIps || '').slice(0, 400));
-  if (!password) return res.status(400).json({ success: false, message: 'กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันตัวตน' });
-  const userRec = req.userRec || (await getUserRecord(u));
-  if (!userRec || !(await verifyPwAsync(password, userRec.salt, userRec.hash))) return res.status(401).json({ success: false, message: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' });
-  const existingHashes = await db('SMEMBERS', 'apikeys_h:' + u).catch(() => []);
-  if ((Array.isArray(existingHashes) ? existingHashes : []).length >= MAX_API_KEYS_PER_USER) return res.status(400).json({ success: false, message: `สร้างคีย์ API ได้สูงสุด ${MAX_API_KEYS_PER_USER} คีย์ต่อบัญชี` });
-  const newKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
-  const keyHash = hashApiKey(newKey);
-  const maskedKey = maskApiKeyValue(newKey);
-  await db('SET', 'apikey_h:' + keyHash, JSON.stringify({ keyHash, maskedKey, user: u, name: keyName, allowedIps, createdAt: Date.now(), lastUsedAt: null }));
-  await db('SADD', 'apikeys_h:' + u, keyHash);
-  res.json({ success: true, apiKey: newKey, maskedKey, name: keyName, allowedIps });
+  const password = String(req.body?.password || '');
+  const name = String(req.body?.name || '').trim().slice(0, 40) || 'คีย์ API';
+  const allowedIps = parseIpList(req.body?.allowedIps || '');
+
+  const userRec = req.userRec || (await getUserRecord(req.user));
+  if (!userRec || !(await verifyPwAsync(password, userRec.salt, userRec.hash))) {
+    return res.status(400).json({ success: false, message: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' });
+  }
+
+  const existing = await listUserApiKeys(req.user);
+  if (existing.length >= MAX_API_KEYS_PER_USER) {
+    return res.status(400).json({ success: false, message: `สร้างคีย์ API ได้สูงสุด ${MAX_API_KEYS_PER_USER} คีย์` });
+  }
+
+  const rawKey = 'nxs_' + crypto.randomBytes(24).toString('hex');
+  const keyHash = hashApiKey(rawKey);
+  const meta = {
+    username: req.user,
+    name,
+    maskedKey: maskApiKeyValue(rawKey),
+    allowedIps,
+    createdAt: Date.now(),
+    lastUsedAt: null
+  };
+
+  await db('SET', 'apikey:hash:' + keyHash, JSON.stringify({ id: keyHash, username: req.user }));
+  await db('SET', 'apikey:meta:' + keyHash, JSON.stringify(meta));
+  await db('SADD', 'apikeys:user:' + req.user, keyHash);
+
+  res.json({
+    success: true,
+    apiKey: rawKey,
+    id: keyHash,
+    message: 'สร้างคีย์ API เรียบร้อยแล้ว'
+  });
 }));
 
 app.delete('/api/my-api-key', auth, h(async (req, res) => {
-  const target = String(req.body?.apiKey || req.query?.apiKey || '').trim();
-  if (!target) return res.status(400).json({ success: false, message: 'ไม่พบคีย์ API ที่ต้องการลบ' });
-  const targetHash = target.startsWith('nxs_') ? hashApiKey(target) : target;
-  const rawRec = await db('GET', 'apikey_h:' + targetHash).catch(() => null);
-  const rec = parseApiKeyRecord(rawRec, targetHash);
-  if (!rec || rec.user !== req.user) return res.status(404).json({ success: false, message: 'ไม่พบคีย์ API ในบัญชีนี้' });
-  await db('DEL', 'apikey_h:' + targetHash).catch(() => {});
-  await db('SREM', 'apikeys_h:' + req.user, targetHash).catch(() => {});
+  const targetId = String(req.body?.apiKey || req.query?.id || '').trim();
+  if (!targetId) return res.status(400).json({ success: false, message: 'ไม่ระบุคีย์ที่ต้องการลบ' });
+
+  const rawMeta = await db('GET', 'apikey:meta:' + targetId);
+  if (rawMeta) {
+    try {
+      const m = JSON.parse(rawMeta);
+      if (m.username !== req.user && req.user !== ADMIN) {
+        return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ลบคีย์นี้' });
+      }
+    } catch {}
+  }
+
+  await db('DEL', 'apikey:hash:' + targetId);
+  await db('DEL', 'apikey:meta:' + targetId);
+  await db('SREM', 'apikeys:user:' + req.user, targetId);
   res.json({ success: true, message: 'ลบ API Key เรียบร้อยแล้ว' });
 }));
 
-app.get('/api/v1/balance', apiKeyAuth, h(async (req, res) => res.json({ success: true, username: req.user, tier: req.tier, balance: req.balance })));
-app.get('/api/v1/products', apiKeyAuth, h(async (req, res) => {
-  const raw = await getProducts(req.query.refresh === '1', null, req.tier, false);
-  const list = getResellerProducts(raw);
-  res.json({ success: true, tier: req.tier, products: list, data: list });
+async function authApiKey(req, res, next) {
+  try {
+    const headerKey = String(req.headers['x-api-key'] || '').trim();
+    const authHdr = String(req.headers.authorization || '').trim();
+    const bearerKey = authHdr.toLowerCase().startsWith('bearer ') ? authHdr.slice(7).trim() : '';
+    const rawKey = headerKey || bearerKey;
+    if (!rawKey) return res.status(401).json({ success: false, message: 'Missing API key' });
+
+    const keyHash = hashApiKey(rawKey);
+    const rawLink = await db('GET', 'apikey:hash:' + keyHash);
+    if (!rawLink) return res.status(401).json({ success: false, message: 'Invalid API key' });
+
+    const link = JSON.parse(rawLink);
+    const rawMeta = await db('GET', 'apikey:meta:' + keyHash);
+    const meta = rawMeta ? JSON.parse(rawMeta) : {};
+
+    const clientIp = getClientIp(req);
+    const allowedIps = Array.isArray(meta.allowedIps) ? meta.allowedIps : [];
+    if (allowedIps.length && clientIp && !allowedIps.includes(clientIp)) {
+      return res.status(403).json({ success: false, message: 'IP not allowed' });
+    }
+
+    req.apiUser = cleanUser(link.username);
+    req.apiKeyId = keyHash;
+    meta.lastUsedAt = Date.now();
+    await db('SET', 'apikey:meta:' + keyHash, JSON.stringify(meta)).catch(() => {});
+    next();
+  } catch {
+    res.status(401).json({ success: false, message: 'Unauthorized' });
+  }
+}
+
+app.get('/api/v1/balance', authApiKey, h(async (req, res) => {
+  const bal = exactNum(await db('GET', 'bal:' + req.apiUser));
+  const tier = await getUserTier(req.apiUser);
+  res.json({ success: true, username: req.apiUser, tier, balance: bal });
 }));
-app.post('/api/v1/order', apiKeyAuth, h(async (req, res) => {
+
+app.get('/api/v1/products', authApiKey, h(async (req, res) => {
+  const cfg = await getStoreSettings();
+  const tier = await getUserTier(req.apiUser);
+  const raw = await getRawProducts(false);
+  const catalog = buildCatalogProducts(raw, cfg, tier, false);
+  res.json({ success: true, tier, products: catalog });
+}));
+
+app.post('/api/v1/order', authApiKey, h(async (req, res) => {
+  const productId = req.body?.product_id ?? req.body?.productId;
+  const packageId = req.body?.package_id ?? req.body?.packageId;
+  const quantity = req.body?.quantity ?? 1;
+  if (!productId || !packageId) {
+    return res.status(400).json({ success: false, message: 'product_id and package_id are required' });
+  }
+  const tier = await getUserTier(req.apiUser);
   const result = await executePurchase({
-    u: req.user, productId: req.body.product_id ?? req.body.productId ?? req.body.group_id,
-    packageId: req.body.package_id ?? req.body.packageId ?? req.body.variant_id ?? req.body.option_id,
-    quantity: req.body.quantity ?? req.body.qty ?? 1, sourceLabel: 'API', apiKeyMeta: req.apiKeyMeta, userTier: req.tier
+    username: req.apiUser,
+    tier,
+    productId,
+    packageId,
+    quantity,
+    source: 'API'
   });
-  res.status(result.status).json(result.body);
+  res.status(result.status || 200).json(result);
+}));
+
+/* ================= ADMIN ENDPOINTS ================= */
+app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
+  const members = await db('SMEMBERS', 'users:all').catch(() => []);
+  const users = [];
+  let totalBalance = 0;
+  for (const u of Array.isArray(members) ? members : []) {
+    const clean = cleanUser(u);
+    const bal = exactNum(await db('GET', 'bal:' + clean));
+    const tier = await getUserTier(clean);
+    const rec = await getUserRecord(clean);
+    totalBalance = exactNum(totalBalance + bal);
+    users.push({ username: clean, balance: bal, tier, pwVersion: rec?.pwVersion ?? 0 });
+  }
+  const rawOrders = await db('LRANGE', 'orders:all', 0, 99).catch(() => []);
+  const orders = (Array.isArray(rawOrders) ? rawOrders : [])
+    .map(x => { try { return JSON.parse(x); } catch { return null; } })
+    .filter(Boolean);
+  res.json({ success: true, totalBalance, users, orders });
 }));
 
 app.get('/api/admin/settings', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
-  const suppliersSafe = (cfg.suppliers || []).map(s => ({
-    id: s.id, name: s.name, baseUrl: s.baseUrl, hasToken: Boolean(s.token),
-    authMode: s.authMode, authHeader: s.authHeader, currency: s.currency, exchangeRate: s.exchangeRate,
-    balanceDivisor: s.balanceDivisor, productsPath: s.productsPath, balancePath: s.balancePath, orderPath: s.orderPath, enabled: s.enabled !== false
+  const safeSuppliers = (cfg.suppliers || []).map(s => ({
+    ...s,
+    hasToken: Boolean(s.token),
+    token: ''
   }));
   res.json({
     success: true,
     settings: {
-      bankName: cfg.bankName, bankAccount: cfg.bankAccount, accountName: cfg.accountName,
-      trueMoneyNumber: cfg.trueMoneyNumber, trueMoneyName: cfg.trueMoneyName, adminNote: cfg.adminNote,
-      minTopup: cfg.minTopup, bankMinTopup: cfg.bankMinTopup, bankSlipFee: cfg.bankSlipFee, bankNote: cfg.bankNote,
-      trueMoneyMinTopup: cfg.trueMoneyMinTopup, trueMoneyFeeType: cfg.trueMoneyFeeType, trueMoneyFeeValue: cfg.trueMoneyFeeValue, trueMoneyNote: cfg.trueMoneyNote,
-      normalMarginType: cfg.normalMarginType, normalMargin: cfg.normalMargin,
-      resellerMarginType: cfg.normalMarginType, resellerMargin: cfg.normalMargin,
-      vipMarginType: cfg.vipMarginType, vipMargin: cfg.vipMargin,
-      disabledProductIds: cfg.disabledProductIds, announcement: cfg.announcement,
-      suppliers: suppliersSafe, productOverrides: cfg.productOverrides,
-      slip2goApiUrl: cfg.slip2goApiUrl, hasSlip2goSecret: cfg.hasSlip2goSecret, slipEnabled: cfg.slipEnabled,
-      updatedAt: cfg.updatedAt, updatedBy: cfg.updatedBy
+      ...cfg,
+      slip2goSecretKey: '',
+      suppliers: safeSuppliers
     }
   });
 }));
 
 app.post('/api/admin/settings', auth, admin, h(async (req, res) => {
-  const current = await getStoreSettings();
-  const b = req.body || {};
-  let nextSuppliers = current.suppliers;
-  if (Array.isArray(b.suppliers)) {
-    const existingById = new Map((current.suppliers || []).map(s => [String(s.id), s]));
-    nextSuppliers = normalizeSuppliers(b.suppliers.map(s => ({ ...existingById.get(String(s?.id || '')), ...s, token: String(s?.token || '').trim() || existingById.get(String(s?.id || ''))?.token || '' })));
+  const body = req.body || {};
+  let current = {};
+  try {
+    const raw = await db('GET', 'store:settings');
+    if (raw) current = JSON.parse(raw);
+  } catch {}
+
+  const next = { ...current };
+
+  const stringFields = [
+    'bankName', 'bankAccount', 'accountName',
+    'trueMoneyNumber', 'trueMoneyName',
+    'bankNote', 'trueMoneyNote', 'adminNote',
+    'announcement', 'slip2goApiUrl',
+    'resellerMarginType', 'vipMarginType'
+  ];
+  for (const f of stringFields) {
+    if (body[f] !== undefined) next[f] = String(body[f] || '').trim();
   }
-  let nextOverrides = current.productOverrides;
-  if (b.productOverrides && typeof b.productOverrides === 'object') {
-    const normalizedPatch = normalizeProductOverrides(b.productOverrides);
-    nextOverrides = { ...current.productOverrides };
-    for (const [k, v] of Object.entries(normalizedPatch)) {
-      const prev = nextOverrides[k] || {};
-      nextOverrides[k] = {
-        ...prev, ...v,
-        packages: v.packages !== undefined ? { ...(prev.packages || {}), ...v.packages } : prev.packages,
-        attachedPackages: v.attachedPackages !== undefined ? v.attachedPackages : prev.attachedPackages
-      };
+
+  const numFields = [
+    'minTopup', 'bankMinTopup', 'bankSlipFee',
+    'trueMoneyMinTopup', 'trueMoneyFeeValue',
+    'resellerMargin', 'vipMargin'
+  ];
+  for (const f of numFields) {
+    if (body[f] !== undefined && Number.isFinite(Number(body[f]))) {
+      next[f] = exactNum(body[f]);
     }
   }
 
-  const payload = {
-    bankName: b.bankName !== undefined ? String(b.bankName).trim().slice(0, 100) : current.bankName,
-    bankAccount: b.bankAccount !== undefined ? String(b.bankAccount).trim().slice(0, 80) : current.bankAccount,
-    accountName: b.accountName !== undefined ? String(b.accountName).trim().slice(0, 120) : current.accountName,
-    trueMoneyNumber: b.trueMoneyNumber !== undefined ? normalizePhone(b.trueMoneyNumber).slice(0, 15) : current.trueMoneyNumber,
-    trueMoneyName: b.trueMoneyName !== undefined ? String(b.trueMoneyName).trim().slice(0, 120) : current.trueMoneyName,
-    adminNote: b.adminNote !== undefined ? String(b.adminNote).trim().slice(0, 500) : current.adminNote,
-    minTopup: b.minTopup !== undefined ? exactNum(b.minTopup) : current.minTopup,
-    bankMinTopup: b.bankMinTopup !== undefined ? exactNum(b.bankMinTopup) : current.bankMinTopup,
-    bankSlipFee: b.bankSlipFee !== undefined ? exactNum(b.bankSlipFee) : current.bankSlipFee,
-    bankNote: b.bankNote !== undefined ? String(b.bankNote).trim().slice(0, 500) : current.bankNote,
-    trueMoneyMinTopup: b.trueMoneyMinTopup !== undefined ? exactNum(b.trueMoneyMinTopup) : current.trueMoneyMinTopup,
-    trueMoneyFeeType: b.trueMoneyFeeType !== undefined ? (String(b.trueMoneyFeeType).toLowerCase() === 'percent' ? 'percent' : 'amount') : current.trueMoneyFeeType,
-    trueMoneyFeeValue: b.trueMoneyFeeValue !== undefined ? exactNum(b.trueMoneyFeeValue) : current.trueMoneyFeeValue,
-    trueMoneyNote: b.trueMoneyNote !== undefined ? String(b.trueMoneyNote).trim().slice(0, 500) : current.trueMoneyNote,
-    normalMarginType: (b.resellerMarginType ?? b.normalMarginType ?? b.shopMarginType) !== undefined ? (String(b.resellerMarginType ?? b.normalMarginType ?? b.shopMarginType).toLowerCase() === 'percent' ? 'percent' : 'amount') : current.normalMarginType,
-    normalMargin: (b.resellerMargin ?? b.normalMargin ?? b.shopMargin) !== undefined ? exactNum(b.resellerMargin ?? b.normalMargin ?? b.shopMargin) : current.normalMargin,
-    vipMarginType: b.vipMarginType !== undefined ? (String(b.vipMarginType).toLowerCase() === 'percent' ? 'percent' : 'amount') : current.vipMarginType,
-    vipMargin: b.vipMargin !== undefined ? exactNum(b.vipMargin) : current.vipMargin,
-    disabledProductIds: Array.isArray(b.disabledProductIds) ? [...new Set(b.disabledProductIds.map(x => String(x).trim()).filter(Boolean))].slice(0, 500) : current.disabledProductIds,
-    announcement: b.announcement !== undefined ? String(b.announcement).trim().slice(0, 240) : current.announcement,
-    suppliers: nextSuppliers,
-    productOverrides: nextOverrides,
-    slip2goApiUrl: b.slip2goApiUrl !== undefined ? String(b.slip2goApiUrl).trim().replace(/\/+$/, '').slice(0, 300) || 'https://connect.slip2go.com' : current.slip2goApiUrl,
-    slip2goSecretKey: b.slip2goSecretKey !== undefined && String(b.slip2goSecretKey).trim() ? String(b.slip2goSecretKey).trim().slice(0, 400) : (current.slip2goSecretKey || ''),
-    updatedAt: Date.now(), updatedBy: req.user
-  };
-  payload.resellerMarginType = payload.normalMarginType;
-  payload.resellerMargin = payload.normalMargin;
-  payload.shopMarginType = payload.normalMarginType;
-  payload.shopMargin = payload.normalMargin;
+  if (body.trueMoneyFeeType !== undefined) {
+    next.trueMoneyFeeType = String(body.trueMoneyFeeType).toLowerCase() === 'percent' ? 'percent' : 'amount';
+  }
 
-  await db('SET', 'store:settings', JSON.stringify(payload));
-  productCache = { items: null, expiresAt: 0 };
-  res.json({ success: true, settings: { ...payload, hasSlip2goSecret: Boolean(payload.slip2goSecretKey), slipEnabled: Boolean(payload.slip2goSecretKey) } });
+  if (body.slip2goSecretKey) {
+    next.slip2goSecretKey = String(body.slip2goSecretKey).trim();
+  }
+
+  if (Array.isArray(body.disabledProductIds)) {
+    next.disabledProductIds = body.disabledProductIds.map(String);
+  }
+
+  if (Array.isArray(body.suppliers)) {
+    const existingById = new Map((Array.isArray(current.suppliers) ? current.suppliers : []).map(s => [String(s.id), s]));
+    next.suppliers = body.suppliers.map((s, idx) => {
+      const id = String(s?.id || `SUP_${idx + 1}`).trim();
+      const prev = existingById.get(id);
+      const token = String(s?.token || '').trim() || String(prev?.token || '').trim();
+      return { ...s, id, token };
+    });
+  }
+
+  if (body.productOverrides && typeof body.productOverrides === 'object') {
+    const prevOv = current.productOverrides && typeof current.productOverrides === 'object' ? current.productOverrides : {};
+    next.productOverrides = { ...prevOv, ...body.productOverrides };
+  }
+
+  next.updatedAt = Date.now();
+  next.updatedBy = req.user;
+
+  await db('SET', 'store:settings', JSON.stringify(next));
+  productCache.expiresAt = 0;
+
+  const cfg = await getStoreSettings();
+  res.json({
+    success: true,
+    settings: {
+      ...cfg,
+      slip2goSecretKey: '',
+      suppliers: (cfg.suppliers || []).map(s => ({ ...s, hasToken: Boolean(s.token), token: '' }))
+    }
+  });
+}));
+
+app.get('/api/admin/products', auth, admin, h(async (req, res) => {
+  const forceRefresh = String(req.query.refresh || '') === '1';
+  const cfg = await getStoreSettings();
+  const raw = await getRawProducts(forceRefresh);
+  const products = buildCatalogProducts(raw, cfg, 'normal', true);
+  res.json({ success: true, products });
 }));
 
 app.post('/api/admin/supplier-test', auth, admin, h(async (req, res) => {
-  const current = await getStoreSettings();
-  const rawSup = req.body?.supplier || {};
-  const prev = (current.suppliers || []).find(s => String(s.id) === String(rawSup.id || ''));
-  const sup = normalizeSuppliers([{ ...prev, ...rawSup, token: String(rawSup.token || '').trim() || prev?.token || '' }])[0];
-  if (!sup || !sup.baseUrl) return res.status(400).json({ success: false, message: 'กรุณาระบุ Base URL ของค่าย API' });
-  const prodRes = await fetchSupplierProductsWithFallback(sup);
-  let bal = null;
-  try { bal = (await fetchSupplierBalanceWithFallback(sup)).balance; } catch {}
-  res.json({ success: true, supplierId: sup.id, productCount: prodRes.list.length, balance: bal, endpoint: prodRes.url });
+  const supInput = req.body?.supplier || {};
+  const cfg = await getStoreSettings();
+  const existing = (cfg.suppliers || []).find(s => String(s.id) === String(supInput.id));
+  const sup = {
+    ...supInput,
+    token: String(supInput.token || '').trim() || String(existing?.token || '').trim()
+  };
+  if (!sup.baseUrl) return res.status(400).json({ success: false, message: 'กรุณาระบุ Base URL' });
+  const products = await fetchSupplierRawProducts(sup);
+  let balance = null;
+  try {
+    const client = createSupplierClient(sup);
+    const balUrl = resolveSupplierUrl(sup, sup.balancePath, '/me');
+    const { data } = await client.get(balUrl);
+    const rawBal = extractBalanceFromPayload(data);
+    if (rawBal !== null) {
+      const div = exactNum(sup.balanceDivisor || 1) > 0 ? exactNum(sup.balanceDivisor) : 1;
+      balance = exactNum(rawBal / div);
+    }
+  } catch {}
+  res.json({ success: true, productCount: products.length, balance });
 }));
 
 app.get('/api/admin/supplier-balances', auth, admin, h(async (req, res) => {
   const cfg = await getStoreSettings();
+  const active = getActiveSuppliers(cfg);
   const balances = {};
-  await Promise.all(getActiveSuppliers(cfg).map(async sup => {
-    try { balances[sup.id] = (await fetchSupplierBalanceWithFallback(sup)).balance; } catch { balances[sup.id] = null; }
+  await Promise.all(active.map(async sup => {
+    try {
+      const client = createSupplierClient(sup);
+      const balUrl = resolveSupplierUrl(sup, sup.balancePath, '/me');
+      const { data } = await client.get(balUrl);
+      const rawBal = extractBalanceFromPayload(data);
+      if (rawBal !== null) {
+        const div = exactNum(sup.balanceDivisor || 1) > 0 ? exactNum(sup.balanceDivisor) : 1;
+        balances[sup.id] = exactNum(rawBal / div);
+      } else {
+        balances[sup.id] = null;
+      }
+    } catch {
+      balances[sup.id] = null;
+    }
   }));
   res.json({ success: true, balances });
 }));
 
-app.get('/api/admin/products', auth, admin, h(async (req, res) => {
-  try {
-    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-    const cfg = await getStoreSettings();
-    const list = await getProducts(forceRefresh, cfg, 'normal', true);
-    const overrides = cfg.productOverrides || {};
-    const enriched = list.map(p => {
-      const ov = overrides[String(p.id)] || {};
-      const pkgOvMap = ov.packages && typeof ov.packages === 'object' ? ov.packages : {};
-      const hasExplicit = Object.keys(pkgOvMap).length > 0;
-      return {
-        ...p,
-        customName: ov.name || '', customCategory: ov.category || '', customImage: ov.image || '',
-        listedForSale: Boolean(p.listedForSale),
-        packages: (p.packages || []).map(pk => {
-          const pkOv = pkgOvMap[String(pk.id)] || {};
-          return {
-            ...pk,
-            enabled: pk.attached ? pk.enabled !== false : (hasExplicit ? Boolean(pkOv.enabled) : true),
-            customNormalPrice: parseOptionalPrice(pkOv.normalPrice),
-            customVipPrice: parseOptionalPrice(pkOv.vipPrice)
-          };
-        })
-      };
-    });
-    res.json({ success: true, products: enriched, disabledProductIds: cfg.disabledProductIds, normalMarginType: cfg.normalMarginType, normalMargin: cfg.normalMargin, vipMarginType: cfg.vipMarginType, vipMargin: cfg.vipMargin });
-  } catch (e) {
-    res.status(502).json({ success: false, message: 'ไม่สามารถโหลดรายการสินค้าจากซัพพลายเออร์ได้', products: [] });
-  }
-}));
-
-app.get('/api/admin/overview', auth, admin, h(async (req, res) => {
-  const userSet = await db('SMEMBERS', 'users:all').catch(() => []);
-  const users = [...new Set([...(Array.isArray(userSet) ? userSet : []), ADMIN].filter(Boolean))];
-  const userRows = [];
-  let totalBalance = 0;
-  for (const u of users) {
-    const rec = await getUserRecord(u);
-    if (!rec) continue;
-    const bal = exactNum(await db('GET', 'bal:' + u));
-    totalBalance = exactNum(totalBalance + bal);
-    userRows.push({ username: u, balance: bal, tier: await getUserTier(u), pwVersion: rec.pwVersion || 0, verified: (await db('GET', 'reg_verify:' + u)) !== 'pending' });
-  }
-  userRows.sort((a, b) => b.balance - a.balance);
-  const rawOrders = await db('LRANGE', 'orders:all', 0, 99).catch(() => []);
-  const orders = (Array.isArray(rawOrders) ? rawOrders : []).map(r => { try { return JSON.parse(r); } catch { return null; } }).filter(Boolean);
-  res.json({ success: true, totalBalance, users: userRows, orders });
-}));
-
 app.post('/api/admin/create-user', auth, admin, h(async (req, res) => {
-  const u = cleanUser(req.body.username), pw = String(req.body.password || '');
-  const tier = String(req.body.tier || 'normal').toLowerCase().trim() === 'vip' ? 'vip' : 'normal';
-  const initialBalance = exactNum(req.body.initialBalance ?? 0);
-  if (!/^[a-z0-9_]{3,24}$/.test(u)) return res.status(400).json({ success: false, message: 'ชื่อผู้ใช้ต้องเป็น a-z, 0-9, _ ความยาว 3-24 ตัวอักษร' });
-  if (pw.length < 6) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
-  if (await getUserRecord(u)) return res.status(409).json({ success: false, message: 'มีชื่อผู้ใช้นี้อยู่ในระบบแล้ว' });
+  const username = cleanUser(req.body?.username);
+  const password = String(req.body?.password || '');
+  const tier = String(req.body?.tier || 'normal').toLowerCase() === 'vip' ? 'vip' : 'normal';
+  const initialBalance = Math.max(0, exactNum(req.body?.initialBalance || 0));
+  if (!/^[a-z0-9_]{3,32}$/.test(username)) {
+    return res.status(400).json({ success: false, message: 'ชื่อผู้ใช้ต้องเป็น a-z, 0-9, _ ความยาว 3-32 ตัวอักษร' });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
+  }
+  if (await getUserRecord(username)) {
+    return res.status(400).json({ success: false, message: 'มีชื่อผู้ใช้นี้ในระบบแล้ว' });
+  }
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = await hashPwAsync(pw, salt);
-  await db('SET', 'user:' + u, JSON.stringify({ salt, hash, pwVersion: 0 }));
-  await db('SET', 'bal:' + u, String(initialBalance));
-  await db('SET', 'tier:' + u, tier);
-  await db('SET', 'reg_verify:' + u, req.body.unlocked !== false ? 'verified' : 'pending');
-  await db('SADD', 'users:all', u).catch(() => {});
-  res.json({ success: true, username: u, tier, balance: initialBalance });
-}));
-
-app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
-  const u = cleanUser(req.body.username), tier = String(req.body.tier || '').toLowerCase().trim();
-  if (!u || !['normal', 'vip'].includes(tier) || !(await getUserRecord(u))) return res.status(400).json({ success: false, message: 'ข้อมูลไม่ถูกต้อง' });
-  await db('SET', 'tier:' + u, tier);
-  res.json({ success: true, username: u, tier });
-}));
-
-app.post('/api/admin/user-password', auth, admin, h(async (req, res) => {
-  const u = cleanUser(req.body.username), newPw = String(req.body.newPassword || '');
-  const rec = await getUserRecord(u);
-  if (!rec || newPw.length < 6) return res.status(400).json({ success: false, message: 'ข้อมูลไม่ถูกต้อง' });
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = await hashPwAsync(newPw, salt);
-  const nextVersion = (Number(rec.pwVersion) || 0) + 1;
-  await db('SET', 'user:' + u, JSON.stringify({ salt, hash, pwVersion: nextVersion }));
-  res.json({ success: true, username: u, pwVersion: nextVersion });
-}));
-
-app.post('/api/admin/clear-tokens', auth, admin, h(async (req, res) => {
-  const u = cleanUser(req.body.username);
-  const rec = await getUserRecord(u);
-  if (!rec) return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้' });
-  const hashes = await db('SMEMBERS', 'apikeys_h:' + u).catch(() => []);
-  for (const hKey of (Array.isArray(hashes) ? hashes : [])) await db('DEL', 'apikey_h:' + hKey).catch(() => {});
-  await db('DEL', 'apikeys_h:' + u).catch(() => {});
-  await db('SET', 'user:' + u, JSON.stringify({ salt: rec.salt, hash: rec.hash, pwVersion: (Number(rec.pwVersion) || 0) + 1 }));
-  res.json({ success: true, username: u, clearedCount: hashes.length });
+  const hash = await hashPwAsync(password, salt);
+  await db('SET', 'user:' + username, JSON.stringify({ salt, hash, pwVersion: 0 }));
+  await db('SET', 'bal:' + username, String(initialBalance));
+  await db('SET', 'tier:' + username, tier);
+  await db('SET', 'reg_verify:' + username, req.body?.unlocked === false ? 'pending' : 'verified');
+  await db('SADD', 'users:all', username);
+  res.json({ success: true });
 }));
 
 app.post('/api/admin/balance', auth, admin, h(async (req, res) => {
-  const u = cleanUser(req.body.username), amount = exactNum(req.body.amount), mode = req.body.mode === 'set' ? 'set' : 'adjust';
-  const currentBal = exactNum(await db('GET', 'bal:' + u));
-  let newBal = currentBal, delta = 0;
-  if (mode === 'set') { newBal = Math.max(0, amount); delta = exactNum(newBal - currentBal); await db('SET', 'bal:' + u, String(newBal)); }
-  else { delta = amount; newBal = await atomicAddBalance(u, delta); }
-  const cfg = await getStoreSettings();
-  if (newBal >= cfg.minTopup) await db('SET', 'reg_verify:' + u, 'verified');
-  res.json({ success: true, username: u, balance: newBal, delta });
+  const username = cleanUser(req.body?.username);
+  const amount = exactNum(req.body?.amount);
+  const mode = req.body?.mode === 'set' ? 'set' : 'adjust';
+  if (!username || !Number.isFinite(amount)) {
+    return res.status(400).json({ success: false, message: 'ข้อมูลไม่ถูกต้อง' });
+  }
+  let balance;
+  if (mode === 'set') {
+    balance = Math.max(0, amount);
+    await db('SET', 'bal:' + username, String(balance));
+  } else {
+    balance = await atomicAddBalance(username, amount);
+  }
+  res.json({ success: true, balance });
+}));
+
+app.post('/api/admin/tier', auth, admin, h(async (req, res) => {
+  const username = cleanUser(req.body?.username);
+  const tier = String(req.body?.tier || 'normal').toLowerCase() === 'vip' ? 'vip' : 'normal';
+  if (!username) return res.status(400).json({ success: false, message: 'ไม่ระบุชื่อผู้ใช้' });
+  await db('SET', 'tier:' + username, tier);
+  res.json({ success: true, tier });
 }));
 
 app.post('/api/admin/verify-unlock', auth, admin, h(async (req, res) => {
-  const u = cleanUser(req.body.username), action = req.body.action === 'lock' ? 'lock' : 'unlock';
-  await db('SET', 'reg_verify:' + u, action === 'lock' ? 'pending' : 'verified');
-  res.json({ success: true, username: u, unlocked: action !== 'lock' });
+  const username = cleanUser(req.body?.username);
+  const action = req.body?.action === 'lock' ? 'lock' : 'unlock';
+  if (!username) return res.status(400).json({ success: false, message: 'ไม่ระบุชื่อผู้ใช้' });
+  await db('SET', 'reg_verify:' + username, action === 'lock' ? 'pending' : 'verified');
+  res.json({ success: true });
+}));
+
+app.post('/api/admin/user-password', auth, admin, h(async (req, res) => {
+  const username = cleanUser(req.body?.username);
+  const newPassword = String(req.body?.newPassword || '');
+  const rec = await getUserRecord(username);
+  if (!rec) return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้' });
+  if (newPassword.length < 6) return res.status(400).json({ success: false, message: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร' });
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = await hashPwAsync(newPassword, salt);
+  await db('SET', 'user:' + username, JSON.stringify({ salt, hash, pwVersion: (Number(rec.pwVersion) || 0) + 1 }));
+  res.json({ success: true });
+}));
+
+app.post('/api/admin/clear-tokens', auth, admin, h(async (req, res) => {
+  const username = cleanUser(req.body?.username);
+  const rec = await getUserRecord(username);
+  if (!rec) return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้' });
+  const keys = await listUserApiKeys(username);
+  for (const k of keys) {
+    await db('DEL', 'apikey:hash:' + k.id);
+    await db('DEL', 'apikey:meta:' + k.id);
+    await db('SREM', 'apikeys:user:' + username, k.id);
+  }
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = rec.hash || (await hashPwAsync(crypto.randomBytes(16).toString('hex'), salt));
+  await db('SET', 'user:' + username, JSON.stringify({ salt: rec.salt || salt, hash, pwVersion: (Number(rec.pwVersion) || 0) + 1 }));
+  res.json({ success: true, clearedCount: keys.length });
 }));
 
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });
+
+if (require.main === module) {
+  const port = Number(E.PORT) || 3000;
+  app.listen(port, () => console.log(`Nexus Store server listening on :${port}`));
+}
 
 module.exports = app;
