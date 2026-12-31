@@ -649,579 +649,420 @@ function requireAuth(fn) { if (!me) { openLoginPage(); return; } fn(); }
 function openQuickMenu() { syncSoundUi(); $('changePwMenuBtn').classList.toggle('hidden', !me); $('adminMenuBtn').classList.toggle('hidden', !me?.admin); $('menuLogoutWrap').classList.toggle('hidden', !me); if (me) $('menuLogoutText').textContent = `ออกจากระบบ (${me.username})`; $('menuModal').classList.remove('hidden'); }
 function logoutUser() { token = ''; me = null; localStorage.removeItem('t'); lockShopDOM(); drawTop(); openLoginPage(); }
 async function loadMe() { if (!token) { me = null; lockShopDOM(); return; } const d = await api('me'); if (d.success) { me = d; if (!canAccessShop()) lockShopDOM(); else unlockShopDOM(); } else { me = null; token = ''; localStorage.removeItem('t'); lockShopDOM(); } }
-function drawTop() { $('balBtn').classList.toggle('hidden', !me); $('balBtn').classList.toggle('flex', Boolean(me)); $('logoutNavBtn').classList.toggle('hidden', !me); $('loginNavBtn').classList.toggle('hidden', Boolean(me)); if (me?.announcement) { $('announceText').textContent = me.announcement; $('announceBanner').classList.remove('hidden'); } else $('announceBanner').classList.add('hidden'); if (me) { $('bal').textContent = '฿' + fmtMoney(me.balance || 0); $('pkgBalance').textContent = '฿' + fmtMoney(me.balance || 0); } $('firstTopupBanner').classList.toggle('hidden', !(me && !canAccessShop())); document.querySelectorAll('.minTopupVal').forEach(el => { el.textContent = fmtMoney(minTopupAmount()); }); const shopOk = canAccessShop(); document.querySelectorAll('.nav-item').forEach(btn => { const tab = btn.dataset.tab; const active = tab === cur; const locked = (tab === 'shop' || tab === 'home') && !shopOk; btn.classList.toggle('text-rose-400', active); btn.classList.toggle('font-semibold', active); btn.classList.toggle('text-slate-400', !active); btn.classList.toggle('opacity-45', locked); }); }
-function applyViewState(v) { cur = v; flash(''); ALL_VIEWS.forEach(k => { const sec = $('v-' + k); const showIt = k === v; sec.classList.toggle('hidden', !showIt); if (showIt) { sec.classList.remove('view-enter'); void sec.offsetWidth; sec.classList.add('view-enter'); } }); drawTop(); if (v === 'home') loadHomeDashboard(); else if (v === 'shop') { unlockShopDOM(); if (!selectedProd) backToCatalog(); loadShop(); } else if (v === 'topup') loadTopup(); else if (v === 'orders') loadOrders(); else if (v === 'api') loadApiPage(); else if (v === 'admin') loadAdmin(); }
-function show(v) { if (v === 'login') return openLoginPage(); if (v === 'shop' || v === 'home') { if (!enforceGuard(true)) return; } else if (!me) return enforceGuard(false); if (v === 'admin' && !me?.admin) return enforceGuard(true); applyViewState(v); }
-function maskUsername(u) { const s = String(u || 'user'); return s.length <= 3 ? s[0] + '***' : s.slice(0, 3) + '***'; }
-function openOrderKeyPreview(orderId) { const found = userOrders.find(o => String(o.id) === String(orderId)); if (found) showOrderSuccessModal(found); else show('orders'); }
-async function loadHomeDashboard() { if (!me) return; $('homeGreeting').textContent = `สวัสดี ${me.username}`; $('homeTierBadge').textContent = tierLabel(me.tier); $('homeTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me.tier)}`; $('statBal').textContent = `฿${fmtMoney(me.balance || 0)}`; const ordRes = await api('orders'); userOrders = Array.isArray(ordRes.orders) ? ordRes.orders : []; const totalKeys = userOrders.reduce((sum, o) => sum + (Array.isArray(o.keys) && o.keys.length ? o.keys.length : String(o.key || '').split('\n').filter(Boolean).length || Number(o.qty) || 1), 0); const totalSpent = exactNum(userOrders.reduce((sum, o) => sum + exactNum(o.price), 0)); $('statKeys').textContent = totalKeys.toLocaleString(); $('statOrders').textContent = userOrders.length.toLocaleString(); $('statSpent').textContent = `฿${fmtMoney(totalSpent)}`; const recent = userOrders.slice(0, 5); if (!recent.length) $('homeRecentOrders').innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีรายการคำสั่งซื้อล่าสุด กดปุ่ม "ซื้อคีย์" เพื่อเริ่มทำรายการได้เลย</p>'; else { $('homeRecentOrders').innerHTML = recent.map(o => { const kCount = Array.isArray(o.keys) && o.keys.length ? o.keys.length : String(o.key || '').split('\n').filter(Boolean).length; return `<div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3"><div class="min-w-0"><p class="font-bold text-sm text-white truncate">${esc(o.name)}</p><div class="flex items-center gap-2 mt-1"><span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">ปกติ</span><span class="text-xs text-slate-400">${esc(formatThaiDateTime(o.at))}</span></div></div><div class="flex items-center gap-3 shrink-0"><div class="text-right"><p class="font-bold text-sm text-white">฿${fmtMoney(o.price || 0)}</p><p class="text-xs text-slate-400">${Math.max(1, kCount)} คีย์</p></div><button type="button" data-order-id="${esc(String(o.id || ''))}" class="home-preview-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1a1724] border border-[#2c273d] text-xs font-medium text-slate-200 active:scale-95"><svg class="ic w-3.5 h-3.5 text-slate-300"><use href="#i-eye"/></svg><span>ดูคีย์ (${Math.max(1, kCount)})</span></button></div></div>`; }).join(''); $('homeRecentOrders').querySelectorAll('.home-preview-btn').forEach(btn => btn.addEventListener('click', () => openOrderKeyPreview(btn.dataset.orderId))); } const leaders = [{ label: maskUsername(me.username), value: totalSpent > 0 ? totalSpent : exactNum(me.balance || 0) }]; $('homeLeaderboard').innerHTML = leaders.map((item, idx) => `<div class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-[#171420] border border-[#252133]"><div class="flex items-center gap-3 min-w-0"><span class="w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 bg-amber-500/20 text-amber-300 border border-amber-500/40">${idx + 1}</span><span class="text-sm font-semibold text-slate-100 truncate">${esc(item.label)}</span></div><span class="text-sm font-bold text-rose-400 shrink-0">฿${fmtMoney(item.value || 0)}</span></div>`).join(''); }
-async function doLogin() { getAudioContext(); $('authErr').textContent = ''; const d = await api('login', { username: $('uName').value, password: $('uPass').value }); if (!d.success) { $('authErr').textContent = d.message; return; } token = d.token; localStorage.setItem('t', token); await loadMe(); if (!canAccessShop()) show('topup'); else show('home'); }
-async function loadShop(forceRefresh = false) { if (!enforceGuard(true)) return; if ($('shopTierBadge')) { $('shopTierBadge').textContent = tierLabel(me?.tier); $('shopTierBadge').className = `text-xs px-2.5 py-0.5 rounded-full font-semibold border ${tierBadgeClass(me?.tier)}`; } if (!products.length || forceRefresh) $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm">กำลังโหลดรายการสินค้า...</p>'; const d = await api(forceRefresh ? 'products?refresh=1' : 'products'); if (d.needAuth) { me = null; token = ''; localStorage.removeItem('t'); return enforceGuard(true); } if (d.needTopup) { if (me) { me.unlocked = false; me.needsVerify = Boolean(d.needsVerify); if (typeof d.balance === 'number') me.balance = d.balance; } return enforceGuard(true); } if (!d.success && d.message) flash(d.message); if (d.tier && me) me.tier = d.tier; products = Array.isArray(d.products) ? d.products : []; renderCategories(); renderCatalog(); }
-function renderCategories() { const extraCats = [...new Set(products.map(p => p.category).filter(Boolean))]; const cats = [{ id: 'all', label: `ทั้งหมด (${products.length})` }, { id: 'popular', label: `ยอดนิยม (${products.filter(p => p.popular || p.badge).length})` }, ...extraCats.map(c => ({ id: 'cat:' + c, label: c }))]; $('catBar').innerHTML = cats.map(c => `<button type="button" data-id="${esc(c.id)}" onclick="selectCat(this.dataset.id)" class="px-3.5 py-1.5 rounded-full border whitespace-nowrap active:scale-95 ${activeCat === c.id ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">${esc(c.label)}</button>`).join(''); }
-function selectCat(catId) { activeCat = catId; renderCategories(); renderCatalog(); }
-function renderCatalog() { if (!enforceGuard(true)) return; const q = String($('searchInput').value || '').trim().toLowerCase(); const filtered = products.filter(p => { const matchQ = !q || String(p.name).toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q); if (!matchQ) return false; if (activeCat === 'popular') return Boolean(p.popular || p.badge); if (activeCat.startsWith('cat:')) return p.category === activeCat.slice(4); return true; }); $('secTitle').textContent = activeCat === 'popular' ? 'สินค้ายอดนิยม' : (activeCat === 'all' ? 'รายการสินค้าทั้งหมด' : activeCat.replace(/^cat:/, '')); $('secCount').textContent = `${filtered.length} รายการ`; if (!filtered.length) { $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm py-6 text-center">ไม่พบรายการสินค้าที่ค้นหา</p>'; return; } $('productGrid').innerHTML = filtered.map(p => { const imgSrc = p.image ? esc(p.image) : FALLBACK_IMG; const stockNum = exactNum(p.stock ?? 0); const isSoldOut = stockNum <= 0; return `<div data-id="${esc(String(p.id))}" onclick="openProduct(this.dataset.id)" class="card card-hover rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer ${isSoldOut ? 'opacity-80' : ''}"><div><div class="aspect-[4/3] bg-[#191622] overflow-hidden relative"><img src="${imgSrc}" onerror="this.src='${FALLBACK_IMG}'" alt="${esc(p.name)}" class="w-full h-full object-cover">${isSoldOut ? '<span class="absolute top-2 right-2 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-600 text-white shadow">หมด</span>' : ''}</div><div class="p-3 space-y-1.5"><div class="flex flex-wrap gap-1">${p.category ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-[#1e1a29] text-slate-300 border border-[#2d273e]">${esc(p.category)}</span>` : ''}${(p.badge || p.popular) ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">${esc(p.badge || 'ยอดนิยม')}</span>` : ''}</div><h4 class="font-bold text-sm leading-snug line-clamp-2">${esc(p.name)}</h4></div></div><div class="px-3 pb-3 pt-1 flex items-end justify-between"><span class="text-xs ${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${fmtMoney(stockNum)}`}</span><div class="text-right"><span class="block text-[10px] text-slate-400 leading-none">เริ่มต้น</span><span class="text-base font-bold text-rose-400">฿${fmtMoney(p.startPrice)}</span></div></div></div>`; }).join(''); }
-function openProduct(prodId) { if (!enforceGuard(true)) return; const p = products.find(x => String(x.id) === String(prodId)); if (!p) return; selectedProd = p; const pkgs = p.packages || []; selectedPkg = pkgs.find(pk => exactNum(pk.stock ?? 0) > 0) || pkgs[0] || null; qty = 1; $('shopCatalog').classList.add('hidden'); $('pkgView').classList.remove('hidden'); $('pkgBalance').textContent = '฿' + fmtMoney(me?.balance || 0); $('pkgImg').src = p.image || FALLBACK_IMG; $('pkgImg').onerror = () => { $('pkgImg').src = FALLBACK_IMG; }; $('pkgTag').textContent = p.category || p.badge || tierLabel(me?.tier); $('pkgTitle').textContent = p.name; $('pkgDesc').textContent = p.description || `ราคาสำหรับ${tierLabel(me?.tier)} · เลือกแพ็กเกจและจำนวนที่ต้องการ`; renderPackages(); updateQtyUI(); }
-function backToCatalog() { selectedProd = null; selectedPkg = null; $('pkgView').classList.add('hidden'); $('shopCatalog').classList.remove('hidden'); }
-function renderPackages() { if (!selectedProd) return; $('pkgGrid').innerHTML = (selectedProd.packages || []).map(pk => { const isSel = selectedPkg && String(selectedPkg.id) === String(pk.id); const pkgStock = exactNum(pk.stock ?? 0); const isSoldOut = pkgStock <= 0; const rawCodeText = pk.rawId ? ` · #${pk.rawId}` : ''; return `<button type="button" data-id="${esc(String(pk.id))}" onclick="selectPkg(this.dataset.id)" class="text-left p-3.5 rounded-2xl border active:scale-[0.98] ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334]'} ${isSoldOut ? 'opacity-75' : ''}"><div class="font-bold text-sm text-white">${esc(pk.label)}</div><div class="text-[10px] text-slate-400 mt-0.5">${pk.attached ? `แนบจาก ${esc(pk.supplierName || 'ค่าย')}` : 'แพ็กเกจหลัก'}${esc(rawCodeText)}</div><div class="mt-1.5 flex items-center justify-between text-xs"><span class="${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${fmtMoney(pkgStock)}`}</span><span class="text-sm font-bold text-rose-400">฿${fmtMoney(pk.price)}</span></div></button>`; }).join(''); }
-function selectPkg(pkgId) { if (!selectedProd) return; selectedPkg = (selectedProd.packages || []).find(pk => String(pk.id) === String(pkgId)) || selectedPkg; renderPackages(); updateQtyUI(); }
-function maxAllowedQty() { return Math.min(50, Math.max(1, Math.floor(exactNum(selectedPkg?.stock ?? 50)))); }
-function stepQty(d) { setQty(qty + d); }
-function setQty(v) { qty = Math.min(maxAllowedQty(), Math.max(1, Math.floor(Number(v) || 1))); updateQtyUI(); }
+function drawTop() { $('balBtn').classList.toggle('hidden', !me); $('balBtn').classList.toggle('flex', Boolean(me)); $('logoutNavBtn').classList.toggle('hidden', !me); $('loginNavBtn').classList.toggle('hidden', Boolean(me)); if (me?.announcement) { $('announceText').textContent = me.announcement; $('announceBanner').classList.remove('hidden'); } else $('announceBanner').classList.add('hidden'); if (me) { $('bal').textContent = '฿' + fmtMoney(me.balance || 0); $('pkgBalance').textContent = '฿' + fmtMoney(me.balance || 0); } $('firstTopupBanner').classList.toggle('hidden', !(me && !canAccessShop())); document.querySelectorAll('.minTopupVal').forEach(el => { el.textContent = fmtMoney(minTopupAmount()); }); document.querySelectorAll('#bottomNav .nav-item').forEach(btn => { const active = btn.dataset.tab === cur; btn.classList.toggle('text-rose-400', active); btn.classList.toggle('font-semibold', active); btn.classList.toggle('text-slate-400', !active); }); }
+
+async function show(v) {
+  if (!me && v !== 'login') { openLoginPage(); return; }
+  if (v === 'admin' && !me?.admin) v = 'home';
+  if (v === 'shop' && !enforceGuard(true)) return;
+  cur = v;
+  ALL_VIEWS.forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  drawTop(); flash('');
+  if (v === 'home') loadHome();
+  if (v === 'shop') loadShop();
+  if (v === 'topup') loadTopup();
+  if (v === 'orders') loadOrders();
+  if (v === 'api') loadResellerApi();
+  if (v === 'admin') loadAdmin();
+}
+
+async function doLogin() {
+  $('authErr').textContent = '';
+  const u = $('uName').value.trim().toLowerCase(), p = $('uPass').value;
+  if (!u || !p) { $('authErr').textContent = 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน'; return; }
+  const d = await api('login', { username: u, password: p });
+  if (!d.success) { $('authErr').textContent = d.message || 'เข้าสู่ระบบไม่สำเร็จ'; return; }
+  token = d.token; localStorage.setItem('t', token); await loadMe(); drawTop();
+  if (!canAccessShop()) show('topup'); else show('home');
+}
+
+async function loadHome() {
+  if (!me) return;
+  const tier = me.tier || (me.admin ? 'vip' : 'normal');
+  $('homeGreeting').textContent = `สวัสดีตัวแทน ${me.username}`;
+  $('homeTierBadge').textContent = tierLabel(tier);
+  $('homeTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(tier)}`;
+  $('statBal').textContent = '฿' + fmtMoney(me.balance || 0);
+  const ordRes = await api('orders');
+  const orders = ordRes.success ? (ordRes.orders || []) : [];
+  let totalKeys = 0, totalSpent = 0;
+  orders.forEach(o => { const lines = Array.isArray(o.keys) && o.keys.length ? o.keys : String(o.key || '').split('\n').filter(Boolean); totalKeys += lines.length || Number(o.qty || 1); totalSpent += exactNum(o.price || 0); });
+  $('statKeys').textContent = totalKeys.toLocaleString('en-US');
+  $('statOrders').textContent = orders.length.toLocaleString('en-US');
+  $('statSpent').textContent = '฿' + fmtMoney(totalSpent);
+  const recentWrap = $('homeRecentOrders');
+  if (!orders.length) recentWrap.innerHTML = '<p class="text-xs text-slate-400 py-3 text-center">ยังไม่มีประวัติคำสั่งซื้อ</p>';
+  else recentWrap.innerHTML = orders.slice(0, 4).map(o => `<div class="py-2.5 flex items-center justify-between gap-2 text-xs"><div class="min-w-0"><p class="font-semibold text-slate-100 truncate">${esc(o.name)}</p><p class="text-[11px] text-slate-400">${formatThaiDateTime(o.at)}</p></div><span class="font-bold text-rose-300 shrink-0">฿${fmtMoney(o.price || 0)}</span></div>`).join('');
+  const lbWrap = $('homeLeaderboard');
+  const meRow = { username: me.username, tier, spent: totalSpent };
+  lbWrap.innerHTML = `<div class="flex items-center justify-between bg-[#181522] border border-[#282338] rounded-xl px-3 py-2 text-xs"><div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 font-bold flex items-center justify-center">1</span><span class="font-semibold text-white">${esc(meRow.username)}</span><span class="text-[10px] px-2 py-0.5 rounded-full border ${tierBadgeClass(meRow.tier)}">${tierLabel(meRow.tier)}</span></div><span class="font-bold text-emerald-300">฿${fmtMoney(meRow.spent)}</span></div>`;
+}
+
+async function loadShop(forceRefresh = false) {
+  if (!enforceGuard(true)) return;
+  $('shopCatalog').classList.remove('hidden'); $('pkgView').classList.add('hidden');
+  const tier = me?.tier || (me?.admin ? 'vip' : 'normal');
+  $('shopTierBadge').textContent = tierLabel(tier); $('shopTierBadge').className = `text-xs px-2.5 py-0.5 rounded-full font-semibold border ${tierBadgeClass(tier)}`;
+  $('productGrid').innerHTML = `<div class="col-span-2 card rounded-2xl p-6 text-center text-sm text-slate-400">${forceRefresh ? 'กำลังรีเฟรชรายการสินค้า...' : 'กำลังโหลดรายการสินค้า...'}</div>`;
+  const d = await api('products' + (forceRefresh ? '?refresh=1' : ''));
+  if (d.needTopup) { me.unlocked = false; me.needsVerify = true; enforceGuard(true); return; }
+  if (!d.success) { products = []; $('productGrid').innerHTML = `<div class="col-span-2 card rounded-2xl p-6 text-center text-sm text-rose-300">${esc(d.message || 'ไม่สามารถโหลดรายการสินค้าได้')}</div>`; return; }
+  products = Array.isArray(d.products) ? d.products : []; activeCat = 'all'; renderCatBar(); renderCatalog();
+}
+
+function renderCatBar() {
+  const cats = ['all', ...new Set(products.map(p => p.category || 'ทั่วไป'))];
+  $('catBar').innerHTML = cats.map(c => { const active = c === activeCat; const label = c === 'all' ? 'ทั้งหมด' : c; return `<button type="button" onclick="selectCat('${esc(c)}')" class="px-3.5 py-1.5 rounded-full border whitespace-nowrap shrink-0 transition ${active ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">${esc(label)}</button>`; }).join('');
+}
+function selectCat(c) { activeCat = c; renderCatBar(); renderCatalog(); }
+function renderCatalog() {
+  const q = ($('searchInput').value || '').trim().toLowerCase();
+  const filtered = products.filter(p => (activeCat === 'all' || (p.category || 'ทั่วไป') === activeCat) && (!q || String(p.name || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q)));
+  $('secTitle').textContent = activeCat === 'all' ? 'สินค้ายอดนิยม' : activeCat; $('secCount').textContent = `${filtered.length} รายการ`;
+  const grid = $('productGrid');
+  if (!filtered.length) { grid.innerHTML = '<div class="col-span-2 card rounded-2xl p-6 text-center text-sm text-slate-400">ไม่พบรายการสินค้าที่ค้นหา</div>'; return; }
+  grid.innerHTML = filtered.map(p => {
+    const out = p.disabled || Number(p.stock || 0) <= 0; const imgSrc = p.image || FALLBACK_IMG;
+    return `<div onclick="openPkgView('${esc(p.id)}')" class="card card-hover rounded-2xl overflow-hidden cursor-pointer flex flex-col"><div class="relative aspect-[16/10] bg-[#1a1724] overflow-hidden"><img src="${esc(imgSrc)}" alt="${esc(p.name)}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" class="w-full h-full object-cover">${p.badge ? `<span class="absolute top-2 left-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/65 text-rose-200 border border-rose-400/30">${esc(p.badge)}</span>` : ''}${out ? `<span class="absolute top-2 right-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-950/90 text-rose-200 border border-rose-500/40">หมด</span>` : ''}</div><div class="p-3.5 flex-1 flex flex-col justify-between gap-2.5"><div><p class="font-bold text-sm leading-snug line-clamp-2 text-slate-100">${esc(p.name)}</p><p class="text-[11px] text-slate-400 mt-1">${esc(p.category || 'ทั่วไป')}</p></div><div class="flex items-end justify-between gap-1 pt-1 border-t border-[#231f31]"><div><span class="block text-[10px] text-slate-400 leading-none">เริ่มต้น</span><span class="text-sm font-bold text-rose-400">฿${fmtMoney(p.startPrice || 0)}</span></div><span class="text-[11px] ${out ? 'text-rose-400' : 'text-emerald-400'} font-medium">${out ? 'หมด' : `คงเหลือ ${p.stock}`}</span></div></div></div>`;
+  }).join('');
+}
+
+function openPkgView(prodId) {
+  if (!enforceGuard(true)) return;
+  const p = products.find(x => String(x.id) === String(prodId)); if (!p) return;
+  selectedProd = p; const enabledPkgs = (p.packages || []).filter(pk => pk.enabled !== false); selectedPkg = enabledPkgs[0] || null; qty = 1; $('qtyInput').value = 1;
+  $('pkgBalance').textContent = '฿' + fmtMoney(me?.balance || 0); $('pkgImg').src = p.image || FALLBACK_IMG; $('pkgImg').onerror = () => { $('pkgImg').onerror = null; $('pkgImg').src = FALLBACK_IMG; };
+  $('pkgTag').textContent = p.category || 'ทั่วไป'; $('pkgTitle').textContent = p.name; $('pkgDesc').textContent = p.description || 'พร้อมใช้งานทันทีหลังทำรายการสำเร็จ';
+  renderPackages(); updateQtyUI(); $('shopCatalog').classList.add('hidden'); $('pkgView').classList.remove('hidden'); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function backToCatalog() { $('pkgView').classList.add('hidden'); $('shopCatalog').classList.remove('hidden'); }
+function renderPackages() {
+  const pkgs = (selectedProd?.packages || []).filter(pk => pk.enabled !== false);
+  $('pkgGrid').innerHTML = pkgs.map(pk => { const active = selectedPkg && String(selectedPkg.id) === String(pk.id); const out = Number(pk.stock || 0) <= 0; const unitPrice = exactNum(pk.tierPrice ?? pk.price ?? 0); return `<button type="button" onclick="selectPkg('${esc(pk.id)}')" class="text-left rounded-2xl p-3.5 border transition ${active ? 'bg-rose-500/15 border-rose-500 text-white' : 'bg-[#14121b] border-[#262235] text-slate-200'} ${out ? 'opacity-55' : 'active:scale-[0.99]'}"><div class="flex items-center justify-between gap-1"><span class="font-bold text-sm">${esc(pk.label)}</span>${out ? '<span class="text-[10px] text-rose-300">หมด</span>' : ''}</div><div class="mt-1.5 flex items-baseline justify-between"><span class="text-base font-bold text-rose-400">฿${fmtMoney(unitPrice)}</span><span class="text-[11px] text-slate-400">คงเหลือ ${pk.stock}</span></div></button>`; }).join('');
+}
+function selectPkg(pkgId) { const pkgs = (selectedProd?.packages || []).filter(pk => pk.enabled !== false); const pk = pkgs.find(x => String(x.id) === String(pkgId)); if (!pk) return; selectedPkg = pk; qty = 1; $('qtyInput').value = 1; renderPackages(); updateQtyUI(); }
+function setQty(n) { const maxStock = Math.max(1, Math.min(50, Number(selectedPkg?.stock || 50))); qty = Math.max(1, Math.min(maxStock, Number(n) || 1)); $('qtyInput').value = qty; updateQtyUI(); }
+function stepQty(d) { setQty((Number($('qtyInput').value) || 1) + d); }
 function syncQtyInput() { setQty($('qtyInput').value); }
-function updateQtyUI() { $('qtyInput').value = qty; const stock = exactNum(selectedPkg?.stock ?? 0); const isSoldOut = stock <= 0; $('pkgStockHint').textContent = isSoldOut ? 'สถานะ: หมด' : `คงเหลือในแพ็กเกจ: ${fmtMoney(stock)} รายการ`; $('pkgStockHint').className = isSoldOut ? 'text-xs font-semibold text-rose-400' : 'text-xs text-slate-400'; document.querySelectorAll('.qbtn').forEach(b => { const v = Number(b.textContent.trim()); const active = v === qty; b.classList.toggle('pill-active', active); b.classList.toggle('bg-[#13121a]', !active); b.classList.toggle('border-[#262334]', !active); }); const unitPrice = exactNum(selectedPkg?.price ?? selectedProd?.startPrice ?? 0); $('totalPriceText').textContent = `฿${fmtMoney(exactNum(unitPrice * qty))}`; $('buyConfirmBtn').textContent = isSoldOut ? 'สินค้าหมด' : 'ยืนยันการสั่งซื้อ'; $('buyConfirmBtn').disabled = isSoldOut; }
-function openConfirmOrderModal() { getAudioContext(); if (!enforceGuard(true) || !selectedProd || !selectedPkg) return; if (exactNum(selectedPkg.stock ?? 0) <= 0) return showOrderFailModal('สินค้าแพ็กเกจนี้หมดแล้ว กรุณาเลือกแพ็กเกจอื่น'); const total = exactNum(exactNum(selectedPkg.price || 0) * qty); const afterBal = exactNum(exactNum(me?.balance || 0) - total); $('cfmProdName').textContent = selectedProd.name; $('cfmPkgLabel').textContent = `${selectedPkg.label} (${tierLabel(me?.tier)})`; $('cfmQty').textContent = `${qty} รายการ`; $('cfmTotal').textContent = `฿${fmtMoney(total)}`; $('cfmAfterBal').textContent = afterBal < 0 ? `ยอดเงินไม่พอ (ขาด ฿${fmtMoney(Math.abs(afterBal))})` : `฿${fmtMoney(afterBal)}`; $('cfmAfterBal').className = afterBal < 0 ? 'font-semibold text-rose-400' : 'font-semibold text-emerald-300'; $('confirmOrderModal').classList.remove('hidden'); }
+function updateQtyUI() { const stock = Number(selectedPkg?.stock || 0); const unitPrice = exactNum(selectedPkg?.tierPrice ?? selectedPkg?.price ?? 0); const total = exactNum(unitPrice * qty); $('pkgStockHint').textContent = selectedPkg ? `คงเหลือ ${stock} ชิ้น (สูงสุด 50)` : ''; $('totalPriceText').textContent = '฿' + fmtMoney(total); $('buyConfirmBtn').disabled = !selectedPkg || stock <= 0 || qty < 1; document.querySelectorAll('.qbtn').forEach(b => { const active = Number(b.textContent) === qty; b.className = `qbtn py-2 rounded-xl text-sm font-semibold border active:scale-95 ${active ? 'pill-active' : 'border-[#282338] bg-[#13121a] text-slate-200'}`; }); }
+function openConfirmOrderModal() { if (!enforceGuard(true)) return; if (!selectedProd || !selectedPkg) return; const unitPrice = exactNum(selectedPkg.tierPrice ?? selectedPkg.price ?? 0); const total = exactNum(unitPrice * qty); const curBal = exactNum(me?.balance || 0); $('cfmProdName').textContent = selectedProd.name; $('cfmPkgLabel').textContent = selectedPkg.label; $('cfmQty').textContent = `${qty} รายการ`; $('cfmTotal').textContent = '฿' + fmtMoney(total); $('cfmAfterBal').textContent = '฿' + fmtMoney(Math.max(0, curBal - total)); $('confirmOrderModal').classList.remove('hidden'); }
 function closeConfirmOrderModal() { $('confirmOrderModal').classList.add('hidden'); }
-async function executeConfirmedOrder() { closeConfirmOrderModal(); if (!enforceGuard(true) || !selectedProd || !selectedPkg) return; const total = exactNum(exactNum(selectedPkg.price || 0) * qty); if (exactNum(me?.balance || 0) < total) return showOrderFailModal('ยอดเงินคงเหลือไม่เพียงพอ กรุณาเติมเงินก่อนทำรายการ'); $('buyConfirmBtn').disabled = true; openOrderLoading(); const d = await api('buy', { productId: selectedProd.id, packageId: selectedPkg.id, quantity: qty }); $('buyConfirmBtn').disabled = false; if (d.needAuth) { closeOrderAnimModal(); me = null; token = ''; localStorage.removeItem('t'); return enforceGuard(true); } if (d.needTopup) { closeOrderAnimModal(); if (me) { me.unlocked = false; me.needsVerify = Boolean(d.needsVerify); if (typeof d.balance === 'number') me.balance = d.balance; } return enforceGuard(true); } if (d.success) { showOrderSuccessModal(d.order); await loadMe(); drawTop(); if (!canAccessShop()) return enforceGuard(true); await loadShop(); } else showOrderFailModal(d.message || 'ซื้อสินค้าไม่เสร็จกรุณาลองอีกครั้ง'); }
+async function executeConfirmedOrder() { closeConfirmOrderModal(); await buyNow(); }
+async function buyNow() {
+  if (!enforceGuard(true)) return; if (!selectedProd || !selectedPkg) return;
+  $('buyConfirmBtn').disabled = true; openOrderLoading();
+  const d = await api('buy', { productId: selectedProd.id, packageId: selectedPkg.id, quantity: qty });
+  $('buyConfirmBtn').disabled = false;
+  if (!d.success) { if (d.needTopup) { closeOrderAnimModal(); me.unlocked = false; me.needsVerify = true; enforceGuard(true); return; } showOrderFailModal(d.message || 'ซื้อสินค้าไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'); return; }
+  me.balance = d.balance; drawTop(); $('pkgBalance').textContent = '฿' + fmtMoney(me.balance || 0);
+  selectedPkg.stock = Math.max(0, Number(selectedPkg.stock || 0) - Number(d.quantity || qty));
+  selectedProd.stock = (selectedProd.packages || []).reduce((s, x) => s + Number(x.stock || 0), 0);
+  renderPackages(); renderCatalog(); updateQtyUI(); showOrderSuccessModal(d.order || { name: `${selectedProd.name} (${selectedPkg.label})`, price: d.price, keys: d.keys || [] });
+}
 
 function setTopupChannel(ch) {
   topupChannel = ch === 'truemoney' ? 'truemoney' : 'bank';
   const isTmn = topupChannel === 'truemoney';
-  if ($('topupTabBank')) {
-    $('topupTabBank').className = !isTmn
-      ? 'py-2.5 px-3 rounded-xl border font-semibold pill-active transition'
-      : 'py-2.5 px-3 rounded-xl border font-semibold bg-[#13121a] text-slate-300 border-[#262334] transition';
-  }
-  if ($('topupTabTmn')) {
-    $('topupTabTmn').className = isTmn
-      ? 'py-2.5 px-3 rounded-xl border font-semibold pill-active transition'
-      : 'py-2.5 px-3 rounded-xl border font-semibold bg-[#13121a] text-slate-300 border-[#262334] transition';
-  }
-  if ($('topupHeadTitle')) $('topupHeadTitle').textContent = isTmn ? 'โอนผ่าน TrueMoney Wallet' : 'โอนผ่านบัญชีธนาคาร';
-  if ($('topupHeadDesc')) $('topupHeadDesc').textContent = isTmn
-    ? 'โอนจากแอป TrueMoney Wallet ไปยังเบอร์ด้านล่าง แล้วอัปโหลดสลิปเพื่อตรวจสอบอัตโนมัติ'
-    : 'โอนเงินตามบัญชีด้านล่าง แล้วแนบรูปสลิปเพื่อตรวจสอบอัตโนมัติ (Slip2Go)';
-  if ($('dispChannelLabel')) $('dispChannelLabel').textContent = isTmn ? 'ช่องทาง' : 'ธนาคาร';
-  if ($('dispBankName')) $('dispBankName').textContent = isTmn ? 'TrueMoney Wallet (วอเล็ทด้วยกัน)' : (me?.bankName || 'ธนาคารเกียรตินาคินภัทร');
-  if ($('dispAccountName')) $('dispAccountName').textContent = isTmn ? (me?.trueMoneyName || me?.accountName || 'กฤษณะ แก้วกันรัตน์') : (me?.accountName || 'กฤษณะ แก้วกันรัตน์');
-  if ($('dispAccountNumLabel')) $('dispAccountNumLabel').textContent = isTmn ? 'เบอร์ TrueMoney Wallet' : 'เลขที่บัญชี';
-  if ($('dispBankAccount')) $('dispBankAccount').textContent = isTmn ? (me?.trueMoneyNumber || '0652212687') : (me?.bankAccount || '2810783018');
-
-  const minVal = isTmn ? exactNum(me?.trueMoneyMinTopup ?? 20) : exactNum(me?.bankMinTopup ?? me?.minTopup ?? 20);
-  if ($('dispMinTopup')) $('dispMinTopup').textContent = `฿${fmtMoney(minVal)}`;
-
-  if ($('dispFeeInfo')) {
-    if (isTmn) {
-      const feeType = me?.trueMoneyFeeType === 'percent' ? 'percent' : 'amount';
-      const feeVal = exactNum(me?.trueMoneyFeeValue ?? 0.5);
-      $('dispFeeInfo').textContent = feeType === 'percent' ? `${fmtMoney(feeVal)}%` : `฿${fmtMoney(feeVal)}`;
-    } else {
-      $('dispFeeInfo').textContent = `฿${fmtMoney(me?.bankSlipFee ?? 0.5)}`;
-    }
-  }
-
-  if ($('payInfo')) {
-    $('payInfo').textContent = isTmn
-      ? (me?.trueMoneyNote || 'เติมขั้นต่ำ 20 บาท และหักค่าตรวจสอบสลิป 50 สตางค์ทุกยอด')
-      : (me?.bankNote || me?.payInfo || 'เติมขั้นต่ำ 20 บาท และหักค่าตรวจสอบสลิป 50 สตางค์ทุกยอด');
-  }
+  $('topupTabBank').className = `py-2.5 px-3 rounded-xl border font-semibold transition ${!isTmn ? 'pill-active' : 'bg-[#13121a] text-slate-300 border-[#262334]'}`;
+  $('topupTabTmn').className = `py-2.5 px-3 rounded-xl border font-semibold transition ${isTmn ? 'pill-active' : 'bg-[#13121a] text-slate-300 border-[#262334]'}`;
+  $('topupHeadTitle').textContent = isTmn ? 'โอนผ่าน TrueMoney Wallet' : 'โอนผ่านบัญชีธนาคาร';
+  $('dispChannelLabel').textContent = isTmn ? 'ช่องทาง' : 'ธนาคาร';
+  $('dispAccountNumLabel').textContent = isTmn ? 'เบอร์รับเงิน TrueMoney' : 'เลขที่บัญชี';
+  $('dispBankName').textContent = isTmn ? 'TrueMoney Wallet' : (me?.bankName || 'ธนาคารเกียรตินาคินภัทร');
+  $('dispAccountName').textContent = isTmn ? (me?.trueMoneyName || me?.accountName || 'กฤษณะ แก้วกันรัตน์') : (me?.accountName || 'กฤษณะ แก้วกันรัตน์');
+  $('dispBankAccount').textContent = isTmn ? (me?.trueMoneyNumber || '0652212687') : (me?.bankAccount || '2810783018');
+  const minVal = isTmn ? (me?.trueMoneyMinTopup ?? 20) : (me?.bankMinTopup ?? me?.minTopup ?? 20);
+  const feeText = isTmn ? (me?.trueMoneyFeeType === 'percent' ? `${me?.trueMoneyFeeValue ?? 0.5}%` : `฿${fmtMoney(me?.trueMoneyFeeValue ?? 0.5)}`) : `฿${fmtMoney(me?.bankSlipFee ?? 0.5)}`;
+  $('dispMinTopup').textContent = '฿' + fmtMoney(minVal);
+  $('dispFeeInfo').textContent = feeText;
+  $('payInfo').textContent = isTmn ? (me?.trueMoneyNote || `เติมขั้นต่ำ ${fmtMoney(minVal)} บาท และหักค่าตรวจสอบสลิป ${feeText} ทุกยอด`) : (me?.bankNote || `เติมขั้นต่ำ ${fmtMoney(minVal)} บาท และหักค่าตรวจสอบสลิป ${feeText} ทุกยอด`);
 }
 
 async function loadTopup() {
+  if (!me) return;
   setTopupChannel(topupChannel);
-  const d = await api('topups');
-  const list = Array.isArray(d.topups) ? d.topups : [];
-  $('topupHistoryCount').textContent = `${list.length} รายการ`;
-  if (!list.length) { $('topupList').innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีประวัติการเติมเงิน</p>'; return; }
-  $('topupList').innerHTML = list.map(t => `<div class="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3"><div class="min-w-0 space-y-1"><div class="flex items-center gap-2"><span class="font-bold text-sm text-white">${t.channel === 'truemoney' ? 'TrueMoney Wallet / ตรวจสลิป' : 'โอนเงิน / ตรวจสลิป'}</span>${statusBadge(t.status)}</div><p class="text-xs text-slate-400">${esc(formatThaiDateTime(t.at))} · ${esc(t.ref || '-')}</p></div><span class="text-base font-bold text-emerald-400 shrink-0">+฿${fmtMoney(t.amount || 0)}</span></div>`).join('');
+  const t = await api('topups'); const rows = t.topups || [];
+  $('topupHistoryCount').textContent = `${rows.length} รายการ`;
+  $('topupList').innerHTML = rows.length ? rows.map(x => `<div class="py-3 flex items-center justify-between gap-2 text-xs"><div><p class="font-semibold text-white">฿${fmtMoney(x.amount)} <span class="text-slate-400 font-normal">(${x.channel === 'truemoney' ? 'TrueMoney' : 'ธนาคาร'})</span></p><p class="text-[11px] text-slate-400 font-mono">${esc(x.ref || '-')}</p></div><div class="text-right">${statusBadge(x.status)}<p class="text-[10px] text-slate-500 mt-1">${formatThaiDateTime(x.at)}</p></div></div>`).join('') : '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีประวัติการเติมเงิน</p>';
 }
 
 async function verifySlipTopup() {
-  getAudioContext();
-  if (!slipImageBase64) return flash('กรุณาอัปโหลดรูปภาพสลิปโอนเงินที่มี QR Code ก่อนกดยืนยันการเติมเงิน');
-  $('topupSubmitBtn').disabled = true;
-  flash('กำลังตรวจสอบสลิปผ่าน Slip2Go...');
-  const d = await api('topup/slip', { imageBase64: slipImageBase64, channel: topupChannel });
+  if (!me) return openLoginPage();
+  if (!slipImageBase64) return flash('กรุณาแนบรูปสลิปโอนเงินก่อน');
+  $('topupSubmitBtn').disabled = true; flash('กำลังตรวจสอบสลิปอัตโนมัติ...');
+  const d = await api('topup/slip', { channel: topupChannel, imageBase64: slipImageBase64 });
   $('topupSubmitBtn').disabled = false;
-  if (d.success) {
-    clearSlipFile();
-    flash('');
-    const wasLocked = !canAccessShop();
-    await loadMe();
-    drawTop();
-    showTopupSuccessModal(d, wasLocked && canAccessShop(), `ตรวจสอบสลิปสำเร็จ · อ้างอิง ${d.refId || '-'}`);
-  } else {
-    playOrderFailSound();
-    flash(d.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
-  }
+  if (!d.success) return flash(d.message || 'ตรวจสอบสลิปไม่สำเร็จ');
+  clearSlipFile(); me.balance = d.balance; if (d.unlocked) { me.unlocked = true; me.needsVerify = false; } drawTop(); flash('');
+  showTopupSuccessModal(d, Boolean(d.unlocked && !me.admin), `ยอดโอน ฿${fmtMoney(d.grossAmount || d.amount)} · หักค่าตรวจ ฿${fmtMoney(d.fee || 0)}`);
 }
 
-async function loadApiPage() { $('apiBaseUrlText').textContent = window.location.origin + '/api/v1'; $('apiTierBadge').textContent = tierLabel(me?.tier); $('apiTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(me?.tier)}`; const keyRes = await api('my-api-key'); resellerKeyItems = Array.isArray(keyRes.items) ? keyRes.items : []; maxApiKeys = Number(keyRes.maxKeys) || 5; clientIpText = keyRes.clientIp ? ` (IP ของคุณตอนนี้: ${keyRes.clientIp})` : ''; $('apiCurrentIpHint').textContent = clientIpText; renderResellerKeys(); }
-function renderResellerKeys() { $('apiKeyQuotaBadge').textContent = `${resellerKeyItems.length}/${maxApiKeys} คีย์`; $('genApiKeyBtn').disabled = resellerKeyItems.length >= maxApiKeys; const box = $('resellerKeyList'); if (!resellerKeyItems.length) { box.innerHTML = `<div class="card rounded-2xl p-5 text-center space-y-1"><p class="text-sm text-slate-300 font-medium">ยังไม่มีคีย์ API</p><p class="text-xs text-slate-500">สร้างคีย์ด้านบนเพื่อเชื่อมต่อระบบของคุณได้สูงสุด ${maxApiKeys} คีย์</p></div>`; return; } box.innerHTML = resellerKeyItems.map((item, idx) => `<div class="card rounded-2xl p-4 space-y-2"><div class="flex items-start justify-between gap-2"><div class="min-w-0 space-y-1"><div class="flex items-center gap-2 flex-wrap"><span class="font-bold text-sm text-white">${esc(item.name || 'คีย์ API')}</span><span class="text-xs font-mono text-rose-300 bg-[#1c1826] border border-[#2d273e] px-2 py-0.5 rounded-lg">${esc(item.maskedKey)}</span></div><p class="text-xs text-slate-400">สร้าง ${esc(formatThaiDateTime(item.createdAt))} · ใช้ล่าสุด ${esc(item.lastUsedAt ? formatThaiDateTime(item.lastUsedAt) : '-')}</p><p class="text-xs text-slate-400">IP: <span class="text-slate-200">${esc((item.allowedIps || []).join(', ') || 'ทุก IP')}</span></p></div><button type="button" data-del-api-idx="${idx}" class="api-key-del-btn w-9 h-9 rounded-xl bg-[#1b1726] hover:bg-rose-950/60 border border-[#2d273e] text-slate-300 hover:text-rose-300 flex items-center justify-center shrink-0 active:scale-95"><svg class="ic w-4 h-4"><use href="#i-trash"/></svg></button></div></div>`).join(''); box.querySelectorAll('.api-key-del-btn').forEach(btn => btn.addEventListener('click', () => deleteResellerApiKey(resellerKeyItems[Number(btn.dataset.delApiIdx)]?.id || ''))); }
-async function createResellerApiKey() { const password = String($('apiKeyPassInput')?.value || ''); const name = String($('apiKeyNameInput')?.value || '').trim(); const allowedIps = String($('apiKeyIpsInput')?.value || '').trim(); if (!password) return flash('กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันตัวตนก่อนสร้างคีย์'); $('genApiKeyBtn').disabled = true; const d = await api('my-api-key', { password, name, allowedIps }); $('genApiKeyBtn').disabled = false; if (!d.success) return flash(d.message || 'สร้างคีย์ API ไม่สำเร็จ'); $('apiKeyPassInput').value = ''; $('apiKeyNameInput').value = ''; $('apiKeyIpsInput').value = ''; if (d.apiKey) copyKeyText(d.apiKey); flash('สร้างคีย์ API เรียบร้อยแล้ว (คัดลอกคีย์ไว้ให้แล้ว)'); await loadApiPage(); }
-async function deleteResellerApiKey(targetKey) { if (!targetKey || !confirm('ยืนยันลบ API Key นี้?')) return; const d = await api('my-api-key', { apiKey: targetKey }, 'DELETE'); if (!d.success) return flash(d.message || 'ลบ API Key ไม่สำเร็จ'); flash(d.message || 'ลบ API Key เรียบร้อยแล้ว'); await loadApiPage(); }
-function setOrderFilter(f) { orderSourceFilter = f; ['all', 'WEB', 'API'].forEach(mode => { const el = $(mode === 'all' ? 'ordFilterAll' : mode === 'WEB' ? 'ordFilterWeb' : 'ordFilterApi'); if (el) el.className = orderSourceFilter === mode ? 'px-3 py-1.5 rounded-full border pill-active font-semibold' : 'px-3 py-1.5 rounded-full border bg-[#13121a] text-slate-300 border-[#262334]'; }); renderOrdersList(); }
-async function loadOrders() { const ordRes = await api('orders'); userOrders = Array.isArray(ordRes.orders) ? ordRes.orders : []; renderOrdersSummary(); renderOrdersList(); }
-function renderOrdersSummary() { const totalSpent = exactNum(userOrders.reduce((sum, o) => sum + exactNum(o.price), 0)); $('ordersSummary').innerHTML = `<div class="card rounded-2xl p-3.5"><p class="text-xs text-slate-400">จำนวนคำสั่งซื้อทั้งหมด</p><p class="text-lg font-bold text-white mt-0.5">${userOrders.length.toLocaleString()} รายการ</p></div><div class="card rounded-2xl p-3.5"><p class="text-xs text-slate-400">ยอดสั่งซื้อสะสม</p><p class="text-lg font-bold text-rose-400 mt-0.5">฿${fmtMoney(totalSpent)}</p></div>`; }
-function renderOrdersList() { const q = String($('orderSearch')?.value || '').trim().toLowerCase(); const list = userOrders.filter(o => { const src = o.source || (String(o.name || '').includes('· API') ? 'API' : 'WEB'); if (orderSourceFilter !== 'all' && src !== orderSourceFilter) return false; if (!q) return true; return String(o.name || '').toLowerCase().includes(q) || String(o.key || '').toLowerCase().includes(q); }); $('ordersList').innerHTML = list.map((o, oIdx) => { const items = String(o.key || '').split('\n').filter(Boolean); return `<div class="card card-hover rounded-2xl p-4 text-sm space-y-2.5"><div class="flex justify-between items-start gap-2"><div><div class="font-bold text-white">${esc(o.name)}${o.qty ? ` <span class="text-xs font-normal text-slate-400">×${esc(o.qty)}</span>` : ''}</div><div class="text-xs text-slate-500 mt-0.5">${new Date(o.at).toLocaleString('th-TH')}</div></div><span class="text-base font-bold text-rose-400 shrink-0">฿${fmtMoney(o.price || 0)}</span></div><div class="space-y-1.5">${items.map((line, i) => `<div class="flex items-center justify-between gap-2 bg-[#1a1624] border border-[#2b263c] rounded-xl px-3 py-2 text-xs"><input type="text" readonly value="${esc((items.length > 1 ? `#${i + 1} ` : '') + line)}" onclick="this.select()" class="bg-transparent text-rose-200 font-mono w-full outline-none select-all"><button type="button" data-ord-idx="${oIdx}" data-line-idx="${i}" class="ord-line-copy text-rose-300 shrink-0 font-medium px-2.5 py-1 rounded-lg bg-[#241f33] active:scale-95">คัดลอก</button></div>`).join('')}</div><div class="flex justify-end pt-0.5"><button type="button" data-ord-all="${oIdx}" class="ord-all-copy inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl bg-[#221d30] text-rose-200 active:scale-95"><svg class="ic w-3.5 h-3.5"><use href="#i-copy"/></svg><span>คัดลอกทั้งหมด</span></button></div></div>`; }).join('') || '<p class="text-slate-400 text-sm text-center py-6">ไม่พบรายการคำสั่งซื้อ</p>'; $('ordersList').querySelectorAll('.ord-line-copy').forEach(btn => btn.addEventListener('click', () => { const lines = String(list[Number(btn.dataset.ordIdx)]?.key || '').split('\n').filter(Boolean); copyKeyText(lines[Number(btn.dataset.lineIdx)] || ''); })); $('ordersList').querySelectorAll('.ord-all-copy').forEach(btn => btn.addEventListener('click', () => copyKeyText(String(list[Number(btn.dataset.ordAll)]?.key || '')))); }
-
-/* ================= ADMIN SECTION ================= */
-function switchAdminTab(tab) { adminTab = tab; loadAdmin(); }
-function quickSelectMember(username) { const cleanU = String(username || '').toLowerCase().trim(); const found = adminUsersCache.find(u => String(u.username || '').toLowerCase() === cleanU); adminUserFilter = cleanU; adminSelectedTier = found?.tier === 'vip' ? 'vip' : 'normal'; adminTab = 'members'; loadAdmin(); }
-function filterAdminMemberList(val) { adminUserFilter = String(val || '').toLowerCase().trim(); const filteredUsers = adminUsersCache.filter(u => !adminUserFilter || String(u.username || '').toLowerCase().includes(adminUserFilter)); if ($('admMemberCountLabel')) $('admMemberCountLabel').textContent = `${filteredUsers.length} บัญชี`; if ($('admMemberRowsBox')) $('admMemberRowsBox').innerHTML = filteredUsers.map(u => `<div class="py-2.5 text-xs flex items-center justify-between gap-2"><div class="min-w-0"><b class="text-slate-100">${esc(u.username)}</b><span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span><span class="ml-1 text-slate-500">v${esc(u.pwVersion ?? 0)}</span></div><div class="flex items-center gap-2 shrink-0"><span class="font-bold text-rose-300">฿${fmtMoney(u.balance || 0)}</span><button type="button" data-id="${esc(u.username)}" onclick="quickSelectMember(this.dataset.id)" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button></div></div>`).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>'; }
-function previewMarginCalc() { const cost = Math.max(0, exactNum($('admSimCost')?.value ?? 100)); const rType = $('admResellerMarginType')?.value || 'amount'; const rVal = exactNum($('admResellerMargin')?.value ?? 0); const vType = $('admVipMarginType')?.value || 'amount'; const vVal = exactNum($('admVipMargin')?.value ?? 0); const calc = (c, t, v) => t === 'percent' ? Math.max(0, exactNum(c * (1 + v / 100))) : Math.max(0, exactNum(c + v)); if ($('admSimPreview')) $('admSimPreview').innerHTML = `ทุน ฿${fmtMoney(cost)} → ปกติ <b class="text-rose-300">฿${fmtMoney(calc(cost, rType, rVal))}</b> · VIP <b class="text-amber-300">฿${fmtMoney(calc(cost, vType, vVal))}</b>`; }
-
-function getAdminProductPriceIssues(p) {
-  const pkgs = Array.isArray(p?.packages) ? p.packages.filter(pk => pk.enabled !== false) : [];
-  const reasons = [];
-  for (const pk of pkgs) {
-    const cost = exactNum(pk.costPrice ?? 0);
-    const nPrice = exactNum(pk.normalPrice ?? 0);
-    const vPrice = exactNum(pk.vipPrice ?? 0);
-    if (nPrice <= 1 || vPrice <= 1) reasons.push(`ราคา ≤ ฿1 (${pk.label})`);
-    if (cost > 0 && (nPrice < cost || vPrice < cost)) reasons.push(`ต่ำกว่าทุน (${pk.label})`);
-  }
-  return [...new Set(reasons)];
+function setOrderFilter(f) { orderSourceFilter = f; $('ordFilterAll').className = `px-3 py-1.5 rounded-full border ${f === 'all' ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}`; $('ordFilterWeb').className = `px-3 py-1.5 rounded-full border ${f === 'WEB' ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}`; $('ordFilterApi').className = `px-3 py-1.5 rounded-full border ${f === 'API' ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}`; renderOrdersList(); }
+async function loadOrders() { if (!me) return; const d = await api('orders'); userOrders = d.success ? (d.orders || []) : []; renderOrdersSummary(); renderOrdersList(); }
+function renderOrdersSummary() { let totalKeys = 0, totalSpent = 0; userOrders.forEach(o => { const lines = Array.isArray(o.keys) && o.keys.length ? o.keys : String(o.key || '').split('\n').filter(Boolean); totalKeys += lines.length || Number(o.qty || 1); totalSpent += exactNum(o.price || 0); }); $('ordersSummary').innerHTML = `<div class="card rounded-2xl p-3.5"><p class="text-[11px] text-slate-400">คำสั่งซื้อทั้งหมด</p><p class="text-xl font-bold text-white mt-0.5">${userOrders.length} <span class="text-xs font-normal text-slate-400">รายการ · ${totalKeys} คีย์</span></p></div><div class="card rounded-2xl p-3.5"><p class="text-[11px] text-slate-400">ยอดซื้อสะสม</p><p class="text-xl font-bold text-rose-400 mt-0.5">฿${fmtMoney(totalSpent)}</p></div>`; }
+function renderOrdersList() {
+  const q = String($('orderSearch')?.value || '').trim().toLowerCase();
+  const rows = userOrders.filter(o => { const src = o.source || (String(o.name || '').includes('API') ? 'API' : 'WEB'); if (orderSourceFilter !== 'all' && src !== orderSourceFilter) return false; if (!q) return true; return String(o.name || '').toLowerCase().includes(q) || String(o.key || '').toLowerCase().includes(q); });
+  const wrap = $('ordersList');
+  if (!rows.length) { wrap.innerHTML = '<div class="card rounded-2xl p-6 text-center text-sm text-slate-400">ไม่พบประวัติคำสั่งซื้อ</div>'; return; }
+  wrap.innerHTML = rows.map(o => { const lines = Array.isArray(o.keys) && o.keys.length ? o.keys : String(o.key || '').split('\n').filter(Boolean); const src = o.source || (String(o.name || '').includes('API') ? 'API' : 'WEB'); return `<div class="card rounded-2xl p-4 space-y-2.5"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] px-2 py-0.5 rounded-full font-semibold border ${src === 'API' ? 'bg-amber-500/15 text-amber-300 border-amber-400/35' : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'}">${src}</span><p class="font-bold text-sm text-white truncate">${esc(o.name)}</p></div><p class="text-[11px] text-slate-400 mt-0.5">${formatThaiDateTime(o.at)}</p></div><div class="text-right shrink-0"><p class="text-sm font-bold text-rose-400">฿${fmtMoney(o.price || 0)}</p><p class="text-[10px] text-slate-400">${lines.length || Number(o.qty || 1)} คีย์</p></div></div><div class="space-y-1.5">${lines.map((k, i) => `<div class="flex items-center justify-between gap-2 bg-[#121018] border border-[#252133] rounded-xl px-3 py-2 text-xs"><code class="text-rose-200 font-mono break-all select-all">${esc((lines.length > 1 ? `#${i + 1} ` : '') + k)}</code><button type="button" onclick="copyKeyText(${JSON.stringify(k)})" class="text-rose-300 shrink-0 font-semibold px-2 py-1 rounded-lg bg-[#1d1928]">คัดลอก</button></div>`).join('')}</div></div>`; }).join('');
 }
 
-function setAdminProdStatusFilter(mode) { adminProdStatusFilter = mode; renderAdminProductsList(); }
+async function loadResellerApi() { if (!me) return; const tier = me.tier || (me.admin ? 'vip' : 'normal'); $('apiTierBadge').textContent = tierLabel(tier); $('apiTierBadge').className = `text-xs px-2.5 py-1 rounded-full font-semibold border ${tierBadgeClass(tier)}`; $('apiBaseUrlText').textContent = window.location.origin + '/api/v1'; const d = await api('my-api-key'); if (!d.success) return flash(d.message || 'โหลดคีย์ API ไม่สำเร็จ'); resellerKeyItems = Array.isArray(d.items) ? d.items : []; maxApiKeys = Number(d.maxKeys) || 5; clientIpText = String(d.clientIp || ''); $('apiKeyQuotaBadge').textContent = `${resellerKeyItems.length}/${maxApiKeys} คีย์`; $('apiCurrentIpHint').textContent = clientIpText ? `(IP ปัจจุบันของคุณ: ${clientIpText})` : ''; $('genApiKeyBtn').disabled = resellerKeyItems.length >= maxApiKeys; renderResellerKeyList(); }
+function renderResellerKeyList() { const wrap = $('resellerKeyList'); if (!resellerKeyItems.length) { wrap.innerHTML = '<div class="card rounded-2xl p-5 text-center text-xs text-slate-400">ยังไม่มีคีย์ API ในบัญชีนี้</div>'; return; } wrap.innerHTML = resellerKeyItems.map(item => `<div class="card rounded-2xl p-4 space-y-2"><div class="flex items-start justify-between gap-2"><div><p class="font-bold text-sm text-white">${esc(item.name || 'คีย์ API')}</p><p class="text-xs font-mono text-rose-300 mt-0.5">${esc(item.maskedKey || 'nxs_••••••••')}</p></div><button type="button" onclick="revokeResellerApiKey(${JSON.stringify(item.id)})" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-rose-300 text-xs font-semibold"><svg class="ic w-3.5 h-3.5"><use href="#i-trash"/></svg><span>ลบ</span></button></div><div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400"><span>IP: ${item.allowedIps?.length ? esc(item.allowedIps.join(', ')) : 'ทุก IP'}</span><span>สร้างเมื่อ: ${formatThaiDateTime(item.createdAt)}</span><span>ใช้ล่าสุด: ${item.lastUsedAt ? formatThaiDateTime(item.lastUsedAt) : 'ยังไม่เคยใช้'}</span></div></div>`).join(''); }
+async function createResellerApiKey() { const name = String($('apiKeyNameInput').value || '').trim(); const allowedIps = String($('apiKeyIpsInput').value || '').trim(); const password = String($('apiKeyPassInput').value || ''); if (!password) return flash('กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันตัวตน'); $('genApiKeyBtn').disabled = true; const d = await api('my-api-key', { name, allowedIps, password }); $('genApiKeyBtn').disabled = false; if (!d.success) return flash(d.message || 'สร้างคีย์ API ไม่สำเร็จ'); $('apiKeyPassInput').value = ''; $('resellerKeyList').insertAdjacentHTML('afterbegin', `<div class="card rounded-2xl p-4 space-y-2 border-emerald-500/40"><p class="text-xs font-bold text-emerald-300">คีย์ API ที่สร้างใหม่ (คัดลอกเก็บไว้ทันที ระบบจะไม่แสดงซ้ำอีก)</p><div class="flex items-center justify-between gap-2 bg-[#121018] border border-[#2a253a] rounded-xl px-3 py-2"><code class="text-xs font-mono text-rose-200 break-all select-all">${esc(d.apiKey)}</code><button type="button" onclick="copyKeyText(${JSON.stringify(d.apiKey)})" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-xs font-semibold shrink-0">คัดลอก</button></div></div>`); await loadResellerApi(); }
+async function revokeResellerApiKey(keyId) { const d = await api('my-api-key?apiKey=' + encodeURIComponent(keyId), null, 'DELETE'); if (!d.success) return flash(d.message || 'ลบคีย์ API ไม่สำเร็จ'); flash('ลบคีย์ API เรียบร้อยแล้ว'); await loadResellerApi(); }
 
-function openAdmSupModal(idx = -1) {
-  $('supFormIdx').value = String(idx);
-  const s = idx >= 0 ? adminSuppliersCache[idx] : null;
-  $('admSupModalTitle').textContent = s ? `แก้ไขการตั้งค่าค่าย : ${s.name}` : 'เพิ่มค่าย API ใหม่';
-  $('supFormName').value = s?.name || '';
-  $('supFormId').value = s?.id || '';
-  $('supFormBaseUrl').value = s?.baseUrl || '';
-  const mode = s?.authMode || 'bearer';
-  $('supFormAuthMode').value = mode;
-  $('supFormCustomHeaderWrap').classList.toggle('hidden', mode !== 'custom');
-  $('supFormAuthHeader').value = s?.authHeader || 'X-API-Token';
-  $('supFormToken').value = '';
-  $('supFormToken').placeholder = s?.hasToken ? 'ตั้ง Token ไว้แล้ว (เว้นว่างหากไม่เปลี่ยน)' : 'กรอก API Token / Key';
-  $('supFormCurrency').value = s?.currency || 'THB';
-  $('supFormRate').value = s?.exchangeRate ?? 1;
-  $('supFormProdPath').value = s?.productsPath || '/products';
-  $('supFormBalPath').value = s?.balancePath || '/me';
-  $('supFormOrderPath').value = s?.orderPath || '/order';
-  $('supFormBalDiv').value = s?.balanceDivisor ?? 1;
-  $('supFormTestMsg').textContent = '';
-  $('admSupModal').classList.remove('hidden');
-}
-function closeAdmSupModal() { $('admSupModal').classList.add('hidden'); }
+/* ==================== ADMIN PANEL ==================== */
+async function loadAdmin() {
+  if (!me?.admin) return;
+  const [stRes, ovRes] = await Promise.all([api('admin/settings'), api('admin/overview')]);
+  const s = stRes.settings || {};
+  adminSuppliersCache = Array.isArray(s.suppliers) ? s.suppliers : [];
+  if (!adminSelectedSupId && adminSuppliersCache.length) adminSelectedSupId = adminSuppliersCache[0].id;
+  const users = ovRes.users || [];
+  adminUsersCache = users;
+  const orders = ovRes.orders || [];
+  const totalBal = exactNum(ovRes.totalBalance || 0);
+  const vipCount = users.filter(u => u.tier === 'vip').length;
+  const totalOrderAmt = orders.reduce((sum, o) => sum + exactNum(o.price || 0), 0);
 
-async function testAdmSupplier() {
-  const idx = Number($('supFormIdx').value);
-  const existing = idx >= 0 ? adminSuppliersCache[idx] : null;
-  const payload = { supplier: { id: $('supFormId').value.trim() || existing?.id || 'TEST', name: $('supFormName').value.trim() || 'ทดสอบ', baseUrl: $('supFormBaseUrl').value.trim(), authMode: $('supFormAuthMode').value, authHeader: $('supFormAuthHeader').value.trim(), token: $('supFormToken').value.trim(), productsPath: $('supFormProdPath').value.trim(), balancePath: $('supFormBalPath').value.trim(), balanceDivisor: exactNum($('supFormBalDiv').value || 1) } };
-  $('supFormTestMsg').className = 'text-[11px] text-amber-300';
-  $('supFormTestMsg').textContent = 'กำลังทดสอบการเชื่อมต่อ...';
-  const d = await api('admin/supplier-test', payload);
-  if (d.success) { $('supFormTestMsg').className = 'text-[11px] text-emerald-300'; $('supFormTestMsg').textContent = `เชื่อมต่อสำเร็จ! พบสินค้า ${d.productCount} รายการ${d.balance !== null ? ` · เครดิต ฿${fmtMoney(d.balance)}` : ''}`; }
-  else { $('supFormTestMsg').className = 'text-[11px] text-rose-300'; $('supFormTestMsg').textContent = d.message || 'เชื่อมต่อไม่สำเร็จ'; }
-}
-
-async function saveAdmSupModal() {
-  const idx = Number($('supFormIdx').value);
-  const existing = idx >= 0 ? adminSuppliersCache[idx] : null;
-  const name = $('supFormName').value.trim();
-  const id = ($('supFormId').value.trim() || existing?.id || '').toUpperCase();
-  const baseUrl = $('supFormBaseUrl').value.trim();
-  if (!name || !id || !baseUrl) return flash('กรุณากรอกชื่อค่าย, รหัสค่าย และ Base URL ให้ครบ');
-  const item = { id, name, baseUrl, authMode: $('supFormAuthMode').value, authHeader: $('supFormAuthHeader').value.trim() || 'X-API-Token', token: $('supFormToken').value.trim(), currency: ($('supFormCurrency').value.trim() || 'THB').toUpperCase(), exchangeRate: exactNum($('supFormRate').value || 1) || 1, balanceDivisor: exactNum($('supFormBalDiv').value || 1) || 1, productsPath: $('supFormProdPath').value.trim() || '/products', balancePath: $('supFormBalPath').value.trim() || '/me', orderPath: $('supFormOrderPath').value.trim() || '/order', enabled: existing ? existing.enabled !== false : true };
-  const nextList = [...adminSuppliersCache];
-  if (idx >= 0) nextList[idx] = item; else nextList.push(item);
-  const d = await api('admin/settings', { suppliers: nextList });
-  if (!d.success) return flash(d.message || 'บันทึกข้อมูลค่ายไม่สำเร็จ');
-  adminSuppliersCache = Array.isArray(d.settings?.suppliers) ? d.settings.suppliers : nextList;
-  adminSelectedSupId = id;
-  closeAdmSupModal();
-  flash('บันทึกข้อมูลค่าย API เรียบร้อยแล้ว');
-  await loadAdmin();
-}
-
-async function toggleAdmSupplier(idx) {
-  const nextList = adminSuppliersCache.map((s, i) => i === idx ? { ...s, enabled: s.enabled === false } : s);
-  const d = await api('admin/settings', { suppliers: nextList });
-  if (!d.success) return flash(d.message || 'อัปเดตสถานะค่ายไม่สำเร็จ');
-  flash('อัปเดตสถานะค่ายเรียบร้อยแล้ว');
-  await loadAdmin();
-}
-
-async function deleteAdmSupplier(idx) {
-  const s = adminSuppliersCache[idx];
-  if (!s || !confirm(`ยืนยันลบค่าย "${s.name}"?`)) return;
-  const nextList = adminSuppliersCache.filter((_, i) => i !== idx);
-  const d = await api('admin/settings', { suppliers: nextList });
-  if (!d.success) return flash(d.message || 'ลบค่ายไม่สำเร็จ');
-  flash('ลบค่ายเรียบร้อยแล้ว');
-  await loadAdmin();
-}
-
-async function refreshAdminSupplierBalances() {
-  const d = await api('admin/supplier-balances');
-  if (d.success && d.balances) { adminSupBalances = d.balances; renderAdminSuppliersSection(); flash('อัปเดตเครดิตค่าย API แล้ว'); }
-}
-
-function renderAdminSuppliersSection() {
-  const box = $('admSuppliersBox');
-  if (!box) return;
-  if (!adminSuppliersCache.length) { box.innerHTML = '<div class="bg-[#171420] border border-[#282338] rounded-xl p-4 text-center text-xs text-slate-400">ยังไม่มีค่าย API ที่เพิ่มไว้ กด "+ เพิ่มค่าย API" เพื่อเชื่อมต่อ</div>'; return; }
-  box.innerHTML = adminSuppliersCache.map((s, idx) => {
-    const enabled = s.enabled !== false;
-    const bal = adminSupBalances[s.id];
-    const balText = bal === null || bal === undefined ? '-' : `฿${fmtMoney(bal)}`;
-    return `<div class="bg-[#171420] border ${enabled ? 'border-[#2c273d]' : 'border-rose-500/25 opacity-75'} rounded-xl p-3.5 space-y-2.5 text-xs"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center gap-2 flex-wrap"><b class="text-sm text-white">${esc(s.name)}</b><span class="px-2 py-0.5 rounded-md bg-[#221d30] text-rose-300 font-mono text-[10px]">${esc(s.id)}</span><span class="px-2 py-0.5 rounded-full text-[10px] border ${enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border-rose-500/30'}">${enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></div><p class="text-[11px] text-slate-400 truncate mt-1">${esc(s.baseUrl)}</p><p class="text-[11px] text-slate-400 mt-0.5">เครดิตค่าย: <b class="text-emerald-300">${esc(balText)}</b> · Token: <span class="${s.hasToken ? 'text-emerald-300' : 'text-rose-300'}">${s.hasToken ? 'ตั้งค่าแล้ว' : 'ยังไม่ตั้ง'}</span></p></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="openAdmSupModal(${idx})" class="px-2.5 py-1.5 rounded-lg bg-[#221d30] text-slate-200">แก้ไข</button><button type="button" onclick="toggleAdmSupplier(${idx})" class="px-2.5 py-1.5 rounded-lg bg-[#221d30] text-amber-300">${enabled ? 'ปิด' : 'เปิด'}</button><button type="button" onclick="deleteAdmSupplier(${idx})" class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 text-rose-300">ลบ</button></div></div></div>`;
-  }).join('');
-}
-
-function populateAttachProdSelect(currentProdId) {
-  const sel = $('pmAttachProdSelect');
-  if (!sel) return;
-  const sources = adminProductsCache.filter(x => String(x.id) !== String(currentProdId));
-  sel.innerHTML = sources.map(p => `<option value="${esc(String(p.id))}">${esc(p.name)} (${(p.packages || []).length} แพ็ก)</option>`).join('');
-  populateAttachPkgSelect();
-}
-
-function populateAttachPkgSelect() {
-  const prodSel = $('pmAttachProdSelect');
-  const pkgSel = $('pmAttachPkgSelect');
-  if (!prodSel || !pkgSel) return;
-  const srcProd = adminProductsCache.find(x => String(x.id) === String(prodSel.value));
-  const pkgs = srcProd?.packages || [];
-  pkgSel.innerHTML = pkgs.map(pk => `<option value="${esc(String(pk.id))}">${esc(pk.label)}${pk.rawId ? ` #${esc(pk.rawId)}` : ''} (ทุน ฿${fmtMoney(pk.costPrice ?? 0)})</option>`).join('');
-}
-
-function renderModalAttachedList() {
-  const wrap = $('pmAttachedListWrap');
-  if (!wrap) return;
-  if (!modalAttachedPackages.length) {
-    wrap.innerHTML = '<p class="text-[11px] text-slate-500">ยังไม่มีแพ็กเกจที่แนบเพิ่มจากสินค้าอื่น</p>';
-    return;
-  }
-  wrap.innerHTML = modalAttachedPackages.map((att, idx) => `
-    <div class="bg-[#121018] border border-[#2c273d] rounded-xl p-2.5 space-y-2" data-att-idx="${idx}">
-      <div class="flex items-center justify-between gap-2">
-        <label class="inline-flex items-center gap-1.5 text-amber-200 font-semibold cursor-pointer">
-          <input type="checkbox" class="att-enabled accent-rose-500" ${att.enabled !== false ? 'checked' : ''}>
-          <span>${esc(att.label || 'แพ็กเกจแนบ')}</span>
-          <span class="text-[10px] text-slate-400 font-mono">#${esc(String(att.rawId ?? att.sourcePkgId))}</span>
-        </label>
-        <button type="button" onclick="removeAttachedPackage(${idx})" class="text-rose-300 text-[11px] px-2 py-0.5 rounded bg-rose-950/60">ลบ</button>
+  $('v-admin').innerHTML = `
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2"><svg class="ic w-5 h-5 text-rose-400"><use href="#i-shield"/></svg><h2 class="font-bold text-lg text-white">แผงควบคุมผู้ดูแลระบบ</h2></div>
+        <button type="button" onclick="loadAdmin()" class="px-3 py-1.5 rounded-xl bg-[#1a1624] border border-[#2d273d] text-xs font-semibold text-slate-200">รีเฟรช</button>
       </div>
-      <div class="grid grid-cols-3 gap-1.5">
-        <input type="text" class="att-label bg-[#171420] border border-[#2b263c] rounded-lg px-2 py-1 text-[11px]" placeholder="ชื่อแพ็กเกจ" value="${esc(att.label || '')}">
-        <input type="number" step="any" min="0" class="att-normal bg-[#171420] border border-[#2b263c] rounded-lg px-2 py-1 text-[11px]" placeholder="ปกติ (฿)" value="${att.normalPrice ?? ''}">
-        <input type="number" step="any" min="0" class="att-vip bg-[#171420] border border-[#2b263c] rounded-lg px-2 py-1 text-[11px]" placeholder="VIP (฿)" value="${att.vipPrice ?? ''}">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><p class="text-[11px] text-slate-400">ยอดเงินรวมผู้ใช้</p><p class="text-base font-bold text-rose-300 mt-0.5">฿${fmtMoney(totalBal)}</p></div>
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><p class="text-[11px] text-slate-400">บัญชีทั้งหมด / VIP</p><p class="text-base font-bold text-white mt-0.5">${users.length} <span class="text-xs text-amber-300">/ ${vipCount} VIP</span></p></div>
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><p class="text-[11px] text-slate-400">คำสั่งซื้อล่าสุด</p><p class="text-base font-bold text-emerald-300 mt-0.5">${orders.length} <span class="text-xs text-slate-400">รายการ</span></p></div>
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><p class="text-[11px] text-slate-400">มูลค่าออเดอร์รวม</p><p class="text-base font-bold text-amber-300 mt-0.5">฿${fmtMoney(totalOrderAmt)}</p></div>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5 bg-[#121018] p-1 rounded-xl border border-[#252133] text-xs">
+        <button type="button" data-atab="overview" onclick="setAdminTab('overview')" class="py-2 rounded-lg font-semibold ${adminTab === 'overview' ? 'pill-active' : 'text-slate-300'}">ภาพรวม</button>
+        <button type="button" data-atab="users" onclick="setAdminTab('users')" class="py-2 rounded-lg font-semibold ${adminTab === 'users' ? 'pill-active' : 'text-slate-300'}">จัดการผู้ใช้</button>
+        <button type="button" data-atab="store" onclick="setAdminTab('store')" class="py-2 rounded-lg font-semibold ${adminTab === 'store' ? 'pill-active' : 'text-slate-300'}">ตั้งค่าร้าน & สินค้า</button>
       </div>
     </div>
-  `).join('');
+    <div id="adminTabContent" class="space-y-3"></div>
+  `;
+
+  if (adminTab === 'overview') renderAdminOverview(users, orders, s);
+  if (adminTab === 'users') renderAdminUsers(users);
+  if (adminTab === 'store') { renderAdminStore(s); loadAdminProducts(false); }
 }
 
+function setAdminTab(t) { adminTab = t; loadAdmin(); }
+
+function renderAdminOverview(users, orders, s) {
+  $('adminTabContent').innerHTML = `
+    <div class="card rounded-2xl p-4 space-y-2.5">
+      <h3 class="font-bold text-sm text-white">สถานะการตั้งค่าร้านปัจจุบัน</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><span class="text-slate-400">Slip2Go API:</span> <b class="${s.hasSlip2goSecret ? 'text-emerald-300' : 'text-rose-300'}">${s.hasSlip2goSecret ? 'พร้อมใช้งาน' : 'ยังไม่ตั้งค่า'}</b></div>
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><span class="text-slate-400">ค่าย API ที่เปิดใช้:</span> <b class="text-amber-300">${(s.suppliers || []).filter(x => x.enabled !== false).length} ค่าย</b></div>
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><span class="text-slate-400">กำไรตัวแทนปกติ:</span> <b class="text-rose-300">${s.normalMarginType === 'percent' ? `${fmtMoney(s.normalMargin || 0)}%` : `฿${fmtMoney(s.normalMargin || 0)}`}</b></div>
+        <div class="bg-[#181522] border border-[#282338] rounded-xl p-3"><span class="text-slate-400">กำไรตัวแทน VIP:</span> <b class="text-amber-300">${s.vipMarginType === 'percent' ? `${fmtMoney(s.vipMargin || 0)}%` : `฿${fmtMoney(s.vipMargin || 0)}`}</b></div>
+      </div>
+    </div>
+    <div class="card rounded-2xl p-4 space-y-2">
+      <h3 class="font-bold text-sm text-white">คำสั่งซื้อล่าสุดในระบบ (${orders.length})</h3>
+      <div class="divide-y divide-[#231f31] max-h-80 overflow-y-auto">
+        ${orders.length ? orders.slice(0, 25).map(o => `<div class="py-2 flex items-center justify-between gap-2 text-xs"><div class="min-w-0"><p class="font-semibold text-white truncate">${esc(o.name)}</p><p class="text-[11px] text-slate-400">ผู้ใช้: <b class="text-rose-300">${esc(o.user)}</b> · ${formatThaiDateTime(o.at)}</p></div><span class="font-bold text-emerald-300 shrink-0">฿${fmtMoney(o.price || 0)}</span></div>`).join('') : '<p class="text-xs text-slate-400 py-3 text-center">ยังไม่มีคำสั่งซื้อ</p>'}
+      </div>
+    </div>
+  `;
+}
+
+function renderAdminUsers(users) {
+  const q = String(adminUserFilter || '').trim().toLowerCase();
+  const filtered = users.filter(u => !q || String(u.username || '').toLowerCase().includes(q));
+  $('adminTabContent').innerHTML = `
+    <div class="card rounded-2xl p-4 space-y-3">
+      <h3 class="font-bold text-sm text-white">สร้างบัญชีตัวแทนใหม่</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+        <input id="newUserName" placeholder="ชื่อผู้ใช้ (a-z, 0-9, _)" class="bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2.5 text-sm outline-none">
+        <input id="newUserPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)" class="bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2.5 text-sm outline-none">
+        <select id="newUserTier" class="bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2.5 text-sm outline-none"><option value="normal">ตัวแทนปกติ</option><option value="vip">ตัวแทน VIP</option></select>
+        <input id="newUserBal" type="number" step="any" value="0" placeholder="ยอดเงินเริ่มต้น" class="bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2.5 text-sm outline-none">
+      </div>
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <label class="inline-flex items-center gap-2 text-xs text-slate-300"><input id="newUserUnlocked" type="checkbox" checked class="accent-rose-500"><span>ปลดล็อกหน้าสั่งซื้อทันที</span></label>
+        <button type="button" onclick="adminCreateUser()" class="btn-crimson px-4 py-2 rounded-xl text-xs font-semibold text-white">สร้างบัญชี</button>
+      </div>
+    </div>
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <h3 class="font-bold text-sm text-white">รายชื่อผู้ใช้ทั้งหมด (${filtered.length})</h3>
+        <input value="${esc(adminUserFilter)}" oninput="adminUserFilter=this.value; renderAdminUsers(adminUsersCache)" placeholder="ค้นหาชื่อผู้ใช้" class="bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-1.5 text-xs outline-none">
+      </div>
+      <div class="space-y-2">
+        ${filtered.map(u => `<div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2 text-xs"><div class="flex items-center justify-between gap-2 flex-wrap"><div class="flex items-center gap-2"><span class="font-bold text-white text-sm">${esc(u.username)}</span><span class="text-[10px] px-2 py-0.5 rounded-full border ${tierBadgeClass(u.tier)}">${tierLabel(u.tier)}</span><span class="text-[10px] px-2 py-0.5 rounded-full border ${u.verified ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' : 'bg-rose-500/15 text-rose-300 border-rose-400/35'}">${u.verified ? 'ปลดล็อก' : 'ล็อก'}</span></div><span class="font-bold text-rose-300 text-sm">฿${fmtMoney(u.balance)}</span></div><div class="flex flex-wrap gap-1.5"><button type="button" onclick="adminAdjustBal('${esc(u.username)}', 100)" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-semibold">+฿100</button><button type="button" onclick="adminAdjustBalCustom('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] border border-[#322b47] text-slate-200 font-semibold">ปรับยอด</button><button type="button" onclick="adminToggleTier('${esc(u.username)}', '${u.tier === 'vip' ? 'normal' : 'vip'}')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-300 font-semibold">สลับ ${u.tier === 'vip' ? 'ปกติ' : 'VIP'}</button><button type="button" onclick="adminToggleLock('${esc(u.username)}', ${u.verified ? "'lock'" : "'unlock'"})" class="px-2.5 py-1 rounded-lg bg-[#221d30] border border-[#322b47] text-slate-200 font-semibold">${u.verified ? 'ล็อก' : 'ปลดล็อก'}</button><button type="button" onclick="adminResetUserPw('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-[#221d30] border border-[#322b47] text-slate-300 font-semibold">รีรหัส</button><button type="button" onclick="adminClearUserTokens('${esc(u.username)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/35 text-rose-300 font-semibold">ล้างคีย์/เซสชัน</button></div></div>`).join('')}
+      </div>
+    </div>
+  `;
+}
+
+async function adminCreateUser() { const username = $('newUserName').value.trim().toLowerCase(), password = $('newUserPass').value, tier = $('newUserTier').value, initialBalance = exactNum($('newUserBal').value || 0), unlocked = $('newUserUnlocked').checked; const d = await api('admin/create-user', { username, password, tier, initialBalance, unlocked }); if (!d.success) return flash(d.message || 'สร้างบัญชีไม่สำเร็จ'); flash(`สร้างบัญชี ${username} เรียบร้อยแล้ว`); loadAdmin(); }
+async function adminAdjustBal(username, amount) { const d = await api('admin/balance', { username, amount, mode: 'adjust', note: 'แอดมินเพิ่มยอด' }); if (!d.success) return flash(d.message || 'ปรับยอดไม่สำเร็จ'); flash(`ปรับยอด ${username} แล้ว (คงเหลือ ฿${fmtMoney(d.balance)})`); loadAdmin(); }
+async function adminAdjustBalCustom(username) { const raw = prompt(`ระบุยอดเงินที่ต้องการบวก/ลบ หรือตั้งค่าให้ ${username} (เช่น 500 หรือ -50):`); if (raw === null) return; const amount = Number(raw); if (!Number.isFinite(amount)) return flash('ยอดเงินไม่ถูกต้อง'); const d = await api('admin/balance', { username, amount, mode: 'adjust', note: 'แอดมินปรับยอดเอง' }); if (!d.success) return flash(d.message || 'ปรับยอดไม่สำเร็จ'); flash(`ปรับยอด ${username} แล้ว (คงเหลือ ฿${fmtMoney(d.balance)})`); loadAdmin(); }
+async function adminToggleTier(username, tier) { const d = await api('admin/tier', { username, tier }); if (!d.success) return flash(d.message || 'เปลี่ยนยศไม่สำเร็จ'); flash(`เปลี่ยนยศ ${username} เป็น ${tierLabel(tier)} แล้ว`); loadAdmin(); }
+async function adminToggleLock(username, action) { const d = await api('admin/verify-unlock', { username, action }); if (!d.success) return flash(d.message || 'อัปเดตสถานะไม่สำเร็จ'); flash(`${action === 'lock' ? 'ล็อก' : 'ปลดล็อก'} ${username} แล้ว`); loadAdmin(); }
+async function adminResetUserPw(username) { const newPassword = prompt(`ระบุรหัสผ่านใหม่สำหรับ ${username} (อย่างน้อย 6 ตัว):`); if (!newPassword) return; const d = await api('admin/user-password', { username, newPassword }); if (!d.success) return flash(d.message || 'รีเซ็ตรหัสผ่านไม่สำเร็จ'); flash(`รีเซ็ตรหัสผ่าน ${username} แล้ว`); }
+async function adminClearUserTokens(username) { if (!confirm(`ยืนยันล้าง API Key และบังคับออกจากระบบทั้งหมดของ ${username}?`)) return; const d = await api('admin/clear-tokens', { username }); if (!d.success) return flash(d.message || 'ล้างคีย์ไม่สำเร็จ'); flash(`ล้างคีย์ของ ${username} แล้ว (${d.clearedCount || 0} คีย์)`); }
+
+function renderAdminStore(s) {
+  $('adminTabContent').innerHTML = `
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div><h3 class="font-bold text-sm text-white">ค่าย API ที่เชื่อมต่อ (Suppliers)</h3><p class="text-[11px] text-slate-400">เพิ่ม/แก้ไข/ทดสอบค่าย API และดูยอดเงินคงเหลือของแต่ละค่าย</p></div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="loadAdminSupplierBalances()" class="px-3 py-1.5 rounded-xl bg-[#1c1826] border border-[#2f2940] text-xs font-semibold text-emerald-300">เช็กยอดทุกค่าย</button>
+          <button type="button" onclick="openAdmSupModal(-1)" class="btn-crimson px-3 py-1.5 rounded-xl text-xs font-semibold text-white">+ เพิ่มค่าย API</button>
+        </div>
+      </div>
+      <div id="admSuppliersList" class="space-y-2"></div>
+    </div>
+    <div class="card rounded-2xl p-4 space-y-3">
+      <h3 class="font-bold text-sm text-white">ตั้งค่าบัญชีรับเงิน / Slip2Go / กำไรตัวแทน</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+        <div><label class="block text-slate-400 mb-1">ธนาคาร</label><input id="admBankName" value="${esc(s.bankName || '')}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div><label class="block text-slate-400 mb-1">เลขที่บัญชี</label><input id="admBankAccount" value="${esc(s.bankAccount || '')}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div><label class="block text-slate-400 mb-1">ชื่อบัญชี</label><input id="admAccountName" value="${esc(s.accountName || '')}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div><label class="block text-slate-400 mb-1">เบอร์ TrueMoney Wallet</label><input id="admTmNumber" value="${esc(s.trueMoneyNumber || '')}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div><label class="block text-slate-400 mb-1">ขั้นต่ำธนาคาร (บาท)</label><input id="admBankMin" type="number" step="any" value="${esc(s.bankMinTopup ?? 20)}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div><label class="block text-slate-400 mb-1">หักค่าตรวจสลิปธนาคาร (บาท)</label><input id="admBankFee" type="number" step="any" value="${esc(s.bankSlipFee ?? 0.5)}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div><label class="block text-slate-400 mb-1">ขั้นต่ำ TrueMoney (บาท)</label><input id="admTmMin" type="number" step="any" value="${esc(s.trueMoneyMinTopup ?? 20)}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div><label class="block text-slate-400 mb-1">ค่าธรรมเนียม TrueMoney</label><div class="flex gap-1.5"><select id="admTmFeeType" class="bg-[#171420] border border-[#2b263c] rounded-xl px-2 py-2 text-xs outline-none"><option value="amount" ${s.trueMoneyFeeType !== 'percent' ? 'selected' : ''}>บาท</option><option value="percent" ${s.trueMoneyFeeType === 'percent' ? 'selected' : ''}>%</option></select><input id="admTmFeeVal" type="number" step="any" value="${esc(s.trueMoneyFeeValue ?? 0.5)}" class="flex-1 bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div></div>
+        <div><label class="block text-slate-400 mb-1">กำไรตัวแทนปกติ</label><div class="flex gap-1.5"><select id="admNormalMarginType" class="bg-[#171420] border border-[#2b263c] rounded-xl px-2 py-2 text-xs outline-none"><option value="amount" ${s.normalMarginType !== 'percent' ? 'selected' : ''}>บาท</option><option value="percent" ${s.normalMarginType === 'percent' ? 'selected' : ''}>%</option></select><input id="admNormalMargin" type="number" step="any" value="${esc(s.normalMargin ?? 0)}" class="flex-1 bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div></div>
+        <div><label class="block text-slate-400 mb-1">กำไรตัวแทน VIP</label><div class="flex gap-1.5"><select id="admVipMarginType" class="bg-[#171420] border border-[#2b263c] rounded-xl px-2 py-2 text-xs outline-none"><option value="amount" ${s.vipMarginType !== 'percent' ? 'selected' : ''}>บาท</option><option value="percent" ${s.vipMarginType === 'percent' ? 'selected' : ''}>%</option></select><input id="admVipMargin" type="number" step="any" value="${esc(s.vipMargin ?? 0)}" class="flex-1 bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div></div>
+        <div class="sm:col-span-2"><label class="block text-slate-400 mb-1">ประกาศหน้าร้าน</label><input id="admAnnouncement" value="${esc(s.announcement || '')}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+        <div class="sm:col-span-2"><label class="block text-slate-400 mb-1">Slip2Go Secret Key (เว้นว่างหากไม่เปลี่ยน)</label><input id="admSlipSecret" type="password" placeholder="${s.hasSlip2goSecret ? 'ตั้งค่าไว้แล้ว (เว้นว่างหากไม่เปลี่ยน)' : 'ยังไม่ได้ตั้งค่า'}" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
+      </div>
+      <button type="button" onclick="saveAdminStoreSettings()" class="btn-crimson w-full py-2.5 rounded-xl text-sm font-semibold text-white">บันทึกการตั้งค่าร้าน</button>
+    </div>
+    <div class="card rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div><h3 class="font-bold text-sm text-white">นำเข้า & จัดการสินค้าจากค่าย API</h3><p class="text-[11px] text-slate-400">คลิก "นำเข้า / ตั้งค่า" เพื่อเลือกแพ็กเกจที่ขายและกำหนดราคาขาย</p></div>
+        <button type="button" onclick="loadAdminProducts(true)" class="px-3 py-1.5 rounded-xl bg-[#1c1826] border border-[#2f2940] text-xs font-semibold text-rose-300">ซิงก์สินค้าใหม่</button>
+      </div>
+      <div class="flex flex-wrap gap-1.5 text-xs">
+        <button type="button" onclick="setAdminProdFilter('all')" class="px-3 py-1 rounded-full border ${adminProdStatusFilter === 'all' ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">ทั้งหมด</button>
+        <button type="button" onclick="setAdminProdFilter('listed')" class="px-3 py-1 rounded-full border ${adminProdStatusFilter === 'listed' ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">เปิดขายอยู่</button>
+        <button type="button" onclick="setAdminProdFilter('unlisted')" class="px-3 py-1 rounded-full border ${adminProdStatusFilter === 'unlisted' ? 'pill-active font-semibold' : 'bg-[#13121a] text-slate-300 border-[#262334]'}">ยังไม่นำเข้า/ปิดขาย</button>
+      </div>
+      <input id="admProdSearch" oninput="renderAdminProductsList()" placeholder="ค้นหาชื่อสินค้า / หมวดหมู่" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-xs outline-none">
+      <div id="admProductsList" class="space-y-2"></div>
+    </div>
+  `;
+  renderAdminSuppliersList();
+}
+
+function renderAdminSuppliersList() {
+  const wrap = $('admSuppliersList'); if (!wrap) return;
+  if (!adminSuppliersCache.length) { wrap.innerHTML = '<p class="text-xs text-slate-400 py-2">ยังไม่มีค่าย API ในรายการ (กด "+ เพิ่มค่าย API")</p>'; return; }
+  wrap.innerHTML = adminSuppliersCache.map((sup, idx) => { const bal = adminSupBalances[sup.id]; const balText = bal === undefined ? 'ยังไม่เช็ก' : (bal === null ? 'เช็กไม่ได้' : `฿${fmtMoney(bal)}`); return `<div class="bg-[#171420] border border-[#282338] rounded-xl p-3 flex items-center justify-between gap-2 flex-wrap text-xs"><div class="min-w-0"><div class="flex items-center gap-2"><span class="font-bold text-white text-sm">${esc(sup.name)}</span><span class="text-[10px] px-2 py-0.5 rounded-full bg-[#221d30] text-rose-300 font-mono">${esc(sup.id)}</span><span class="text-[10px] px-2 py-0.5 rounded-full border ${sup.enabled !== false ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' : 'bg-rose-500/15 text-rose-300 border-rose-400/35'}">${sup.enabled !== false ? 'เปิดใช้' : 'ปิด'}</span></div><p class="text-[11px] text-slate-400 truncate mt-0.5">${esc(sup.baseUrl)} · ยอดค่าย: <b class="text-emerald-300">${balText}</b></p></div><div class="flex items-center gap-1.5"><button type="button" onclick="openAdmSupModal(${idx})" class="px-2.5 py-1 rounded-lg bg-[#221d30] border border-[#322b47] text-slate-200 font-semibold">แก้ไข</button><button type="button" onclick="toggleAdmSupplier(${idx})" class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-300 font-semibold">${sup.enabled !== false ? 'ปิด' : 'เปิด'}</button><button type="button" onclick="deleteAdmSupplier(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/35 text-rose-300 font-semibold">ลบ</button></div></div>`; }).join('');
+}
+
+function openAdmSupModal(idx) {
+  const sup = idx >= 0 ? adminSuppliersCache[idx] : null; $('supFormIdx').value = String(idx); $('admSupModalTitle').textContent = sup ? 'แก้ไขการตั้งค่าค่าย API' : 'เพิ่มค่าย API ใหม่';
+  $('supFormName').value = sup?.name || ''; $('supFormId').value = sup?.id || ''; $('supFormBaseUrl').value = sup?.baseUrl || ''; $('supFormAuthMode').value = sup?.authMode || 'bearer';
+  $('supFormCustomHeaderWrap').classList.toggle('hidden', ($('supFormAuthMode').value !== 'custom')); $('supFormAuthHeader').value = sup?.authHeader || 'X-API-Token'; $('supFormToken').value = '';
+  $('supFormCurrency').value = sup?.currency || 'THB'; $('supFormRate').value = sup?.exchangeRate ?? 1; $('supFormProdPath').value = sup?.productsPath || '/products';
+  $('supFormBalPath').value = sup?.balancePath || '/me'; $('supFormOrderPath').value = sup?.orderPath || '/order'; $('supFormBalDiv').value = sup?.balanceDivisor ?? 1;
+  $('supFormTestMsg').textContent = ''; $('admSupModal').classList.remove('hidden');
+}
+function closeAdmSupModal() { $('admSupModal').classList.add('hidden'); }
+function collectSupForm() { return { id: String($('supFormId').value || '').trim().toUpperCase() || 'SUP_NEW', name: String($('supFormName').value || '').trim() || 'ซัพพลายเออร์ใหม่', baseUrl: String($('supFormBaseUrl').value || '').trim(), authMode: $('supFormAuthMode').value, authHeader: String($('supFormAuthHeader').value || 'X-API-Token').trim(), token: String($('supFormToken').value || '').trim(), currency: String($('supFormCurrency').value || 'THB').trim().toUpperCase(), exchangeRate: exactNum($('supFormRate').value || 1), productsPath: String($('supFormProdPath').value || '/products').trim(), balancePath: String($('supFormBalPath').value || '/me').trim(), orderPath: String($('supFormOrderPath').value || '/order').trim(), balanceDivisor: exactNum($('supFormBalDiv').value || 1), enabled: true }; }
+async function testAdmSupplier() { const sup = collectSupForm(); $('supFormTestMsg').textContent = 'กำลังทดสอบการเชื่อมต่อ...'; const d = await api('admin/supplier-test', { supplier: sup }); $('supFormTestMsg').textContent = d.success ? `เชื่อมต่อสำเร็จ! พบสินค้า ${d.productCount} รายการ${d.balance !== null ? ` · ยอดคงเหลือ ฿${fmtMoney(d.balance)}` : ''}` : (d.message || 'ทดสอบไม่สำเร็จ'); }
+async function saveAdmSupModal() { const idx = Number($('supFormIdx').value); const sup = collectSupForm(); if (!sup.baseUrl) return flash('กรุณาระบุ Base URL ของค่าย API'); const nextList = [...adminSuppliersCache]; if (idx >= 0) { const prev = nextList[idx] || {}; nextList[idx] = { ...prev, ...sup, token: sup.token || prev.token || '', enabled: prev.enabled !== false }; } else nextList.push(sup); const d = await api('admin/settings', { suppliers: nextList }); if (!d.success) return flash(d.message || 'บันทึกค่าย API ไม่สำเร็จ'); adminSuppliersCache = d.settings?.suppliers || nextList; closeAdmSupModal(); renderAdminSuppliersList(); flash('บันทึกข้อมูลค่าย API เรียบร้อยแล้ว'); loadAdminProducts(true); }
+async function toggleAdmSupplier(idx) { const nextList = adminSuppliersCache.map((s, i) => i === idx ? { ...s, enabled: s.enabled === false } : s); const d = await api('admin/settings', { suppliers: nextList }); if (!d.success) return flash(d.message || 'อัปเดตสถานะค่ายไม่สำเร็จ'); adminSuppliersCache = d.settings?.suppliers || nextList; renderAdminSuppliersList(); }
+async function deleteAdmSupplier(idx) { if (!confirm('ยืนยันลบค่าย API นี้?')) return; const nextList = adminSuppliersCache.filter((_, i) => i !== idx); const d = await api('admin/settings', { suppliers: nextList }); if (!d.success) return flash(d.message || 'ลบค่าย API ไม่สำเร็จ'); adminSuppliersCache = d.settings?.suppliers || nextList; renderAdminSuppliersList(); }
+async function loadAdminSupplierBalances() { flash('กำลังเช็กยอดเงินทุกค่าย...'); const d = await api('admin/supplier-balances'); if (!d.success) return flash('เช็กยอดค่ายไม่สำเร็จ'); adminSupBalances = d.balances || {}; renderAdminSuppliersList(); flash('อัปเดตยอดเงินค่าย API แล้ว'); }
+
+async function saveAdminStoreSettings() {
+  const payload = { bankName: $('admBankName').value.trim(), bankAccount: $('admBankAccount').value.trim(), accountName: $('admAccountName').value.trim(), trueMoneyNumber: $('admTmNumber').value.trim(), bankMinTopup: exactNum($('admBankMin').value), bankSlipFee: exactNum($('admBankFee').value), trueMoneyMinTopup: exactNum($('admTmMin').value), trueMoneyFeeType: $('admTmFeeType').value, trueMoneyFeeValue: exactNum($('admTmFeeVal').value), resellerMarginType: $('admNormalMarginType').value, resellerMargin: exactNum($('admNormalMargin').value), vipMarginType: $('admVipMarginType').value, vipMargin: exactNum($('admVipMargin').value), announcement: $('admAnnouncement').value.trim() };
+  const secret = $('admSlipSecret').value.trim(); if (secret) payload.slip2goSecretKey = secret;
+  const d = await api('admin/settings', payload); if (!d.success) return flash(d.message || 'บันทึกการตั้งค่าไม่สำเร็จ'); flash('บันทึกการตั้งค่าร้านเรียบร้อยแล้ว'); loadAdmin();
+}
+
+async function loadAdminProducts(forceRefresh = false) {
+  const wrap = $('admProductsList'); if (!wrap) return;
+  wrap.innerHTML = `<p class="text-xs text-slate-400 py-3 text-center">${forceRefresh ? 'กำลังซิงก์สินค้าจากค่าย API...' : 'กำลังโหลดรายการสินค้า...'}</p>`;
+  const d = await api('admin/products' + (forceRefresh ? '?refresh=1' : ''));
+  if (!d.success) { wrap.innerHTML = `<p class="text-xs text-rose-300 py-3 text-center">${esc(d.message || 'โหลดสินค้าไม่สำเร็จ')}</p>`; return; }
+  adminProductsCache = Array.isArray(d.products) ? d.products : []; renderAdminProductsList();
+}
+
+function setAdminProdFilter(f) { adminProdStatusFilter = f; renderAdminStore({ suppliers: adminSuppliersCache, productOverrides: {} }); loadAdminProducts(false); }
+
+function renderAdminProductsList() {
+  const wrap = $('admProductsList'); if (!wrap) return;
+  const q = String($('admProdSearch')?.value || '').trim().toLowerCase();
+  const list = adminProductsCache.filter(p => { if (adminProdStatusFilter === 'listed' && !p.listedForSale) return false; if (adminProdStatusFilter === 'unlisted' && p.listedForSale) return false; if (!q) return true; return String(p.name || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q) || String(p.id || '').toLowerCase().includes(q); });
+  if (!list.length) { wrap.innerHTML = '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบรายการสินค้า</p>'; return; }
+  wrap.innerHTML = list.map(p => { const activePkgCount = (p.packages || []).filter(pk => pk.enabled !== false).length; return `<div class="bg-[#171420] border border-[#282338] rounded-xl p-3 flex items-center justify-between gap-2.5 text-xs"><div class="flex items-center gap-2.5 min-w-0"><img src="${esc(p.image || FALLBACK_IMG)}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'" class="w-11 h-11 rounded-lg object-cover bg-[#121018] border border-[#2b263c] shrink-0"><div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-bold text-white text-sm truncate">${esc(p.name)}</span><span class="text-[10px] px-2 py-0.5 rounded-full border ${p.listedForSale ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35' : 'bg-slate-500/15 text-slate-400 border-slate-500/35'}">${p.listedForSale ? 'เปิดขาย' : 'ยังไม่นำเข้า'}</span></div><p class="text-[11px] text-slate-400 truncate mt-0.5">${esc(p.category || 'ทั่วไป')} · ${activePkgCount}/${(p.packages || []).length} แพ็กเกจ · เริ่มต้น ฿${fmtMoney(p.startPrice || 0)}</p></div></div><button type="button" onclick="openAdmProdModal(${JSON.stringify(String(p.id))})" class="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 font-semibold shrink-0">นำเข้า / ตั้งค่า</button></div>`; }).join('');
+}
+
+function populateAttachProdSelect() {
+  const sel = $('pmAttachProdSelect'); if (!sel) return; const curProdId = $('pmProdId').value;
+  sel.innerHTML = adminProductsCache.filter(p => String(p.id) !== String(curProdId)).map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${(p.packages || []).length} แพ็กเกจ)</option>`).join('');
+  populateAttachPkgSelect();
+}
+function populateAttachPkgSelect() {
+  const prodId = $('pmAttachProdSelect')?.value; const sel = $('pmAttachPkgSelect'); if (!sel) return;
+  const prod = adminProductsCache.find(p => String(p.id) === String(prodId)); const pkgs = prod?.packages || [];
+  sel.innerHTML = pkgs.map(pk => `<option value="${esc(pk.id)}">${esc(pk.label)} (ทุน ฿${fmtMoney(pk.costPrice || 0)} · คงเหลือ ${pk.stock ?? 0})</option>`).join('');
+}
+function renderModalAttachedList() {
+  const wrap = $('pmAttachedListWrap'); if (!wrap) return;
+  if (!modalAttachedPackages.length) { wrap.innerHTML = ''; return; }
+  wrap.innerHTML = modalAttachedPackages.map((att, idx) => `<div class="flex items-center justify-between gap-2 bg-[#121018] border border-[#2c273d] rounded-lg px-2.5 py-1.5 text-[11px]"><span class="truncate text-amber-200">${esc(att.label)} <span class="text-slate-400">(จาก ${esc(att.sourceProdName || att.sourceProdId)})</span></span><button type="button" onclick="removeAttachedPackageFromModal(${idx})" class="text-rose-300 font-semibold shrink-0">ลบ</button></div>`).join('');
+}
 function addAttachedPackageToModal() {
-  const srcProdId = $('pmAttachProdSelect')?.value;
-  const srcPkgId = $('pmAttachPkgSelect')?.value;
-  const customLabel = String($('pmAttachCustomLabel')?.value || '').trim();
-  const srcProd = adminProductsCache.find(x => String(x.id) === String(srcProdId));
-  const srcPkg = (srcProd?.packages || []).find(pk => String(pk.id) === String(srcPkgId));
-  if (!srcProd || !srcPkg) return flash('กรุณาเลือกสินค้าและแพ็กเกจต้นทางที่ต้องการแนบ');
-  modalAttachedPackages.push({
-    id: `att_${Date.now()}_${srcPkg.id}`,
-    sourceProdId: String(srcProd.id),
-    sourcePkgId: String(srcPkg.id),
-    rawId: srcPkg.rawId ?? srcPkg.id,
-    rawCode: srcPkg.rawCode ?? null,
-    supplierId: srcPkg.supplierId || srcProd.supplierId || '',
-    supplierName: srcPkg.supplierName || srcProd.supplierName || srcProd.name,
-    label: customLabel || `${srcPkg.label} (${srcProd.name})`,
-    costPrice: exactNum(srcPkg.costPrice ?? 0),
-    stock: exactNum(srcPkg.stock ?? 99),
-    normalPrice: exactNum(srcPkg.normalPrice ?? srcPkg.costPrice ?? 0),
-    vipPrice: exactNum(srcPkg.vipPrice ?? srcPkg.costPrice ?? 0),
-    enabled: true
-  });
-  if ($('pmAttachCustomLabel')) $('pmAttachCustomLabel').value = '';
-  renderModalAttachedList();
+  const srcProdId = $('pmAttachProdSelect')?.value; const srcPkgId = $('pmAttachPkgSelect')?.value; const customLabel = String($('pmAttachCustomLabel')?.value || '').trim();
+  const srcProd = adminProductsCache.find(p => String(p.id) === String(srcProdId)); const srcPkg = (srcProd?.packages || []).find(pk => String(pk.id) === String(srcPkgId));
+  if (!srcProd || !srcPkg) return flash('กรุณาเลือกสินค้าและแพ็กเกจที่ต้องการแนบ');
+  modalAttachedPackages.push({ id: `att_${Date.now()}_${srcPkgId}`, sourceProdId: String(srcProd.id), sourceProdName: srcProd.name, sourcePkgId: String(srcPkg.rawId ?? srcPkg.id), rawId: srcPkg.rawId ?? null, rawCode: srcPkg.rawCode ?? null, supplierId: srcPkg.supplierId || srcProd.supplierId || '', supplierName: srcPkg.supplierName || srcProd.supplierName || '', label: customLabel || `${srcProd.name} - ${srcPkg.label}`, costPrice: exactNum(srcPkg.costPrice ?? 0), stock: exactNum(srcPkg.stock ?? 99), normalPrice: null, vipPrice: null, enabled: true });
+  $('pmAttachCustomLabel').value = ''; renderModalAttachedList();
 }
-
-function removeAttachedPackage(idx) {
-  modalAttachedPackages.splice(idx, 1);
-  renderModalAttachedList();
-}
-
-function setAllModalVariants(checked) {
-  $('pmVariantsWrap')?.querySelectorAll('.pm-enabled').forEach(cb => { cb.checked = Boolean(checked); });
-}
+function removeAttachedPackageFromModal(idx) { modalAttachedPackages.splice(idx, 1); renderModalAttachedList(); }
 
 function openAdmProdModal(prodId) {
-  const p = adminProductsCache.find(x => String(x.id) === String(prodId));
-  if (!p) return;
-  $('pmProdId').value = String(p.id);
-  $('admProdModalTitle').textContent = p.listedForSale ? `แก้ไขสินค้า : ${p.name}` : `นำเข้าสินค้า : ${p.name}`;
-  $('admProdModalSub').textContent = `ค่าย ${p.supplierName || p.supplierId || '-'} · ID: ${p.id} · ${p.category || 'ทั่วไป'}`;
-  window._pmFallbackImg = p.image || FALLBACK_IMG;
-  $('pmImgPreview').src = p.customImage || p.image || FALLBACK_IMG;
-  $('pmOrigName').textContent = p.name;
-  $('pmOrigMeta').textContent = `ID: ${p.id} · ${p.category || 'ทั่วไป'}`;
-  $('pmName').value = p.customName || p.name;
-  $('pmCategory').value = p.customCategory || p.category || 'ทั่วไป';
-  $('pmImage').value = p.customImage || '';
-
-  modalAttachedPackages = Array.isArray(p.attachedPackages)
-    ? p.attachedPackages.map(x => ({ ...x }))
-    : [];
-  populateAttachProdSelect(p.id);
-  renderModalAttachedList();
-
-  const pkgs = (p.packages || []).filter(pk => !pk.attached);
-  $('pmVariantsWrap').innerHTML = pkgs.map((pk, i) => {
-    const cost = exactNum(pk.costPrice ?? 0);
-    const nVal = pk.customNormalPrice !== null && pk.customNormalPrice !== undefined ? pk.customNormalPrice : exactNum(pk.normalPrice ?? cost);
-    const vVal = pk.customVipPrice !== null && pk.customVipPrice !== undefined ? pk.customVipPrice : exactNum(pk.vipPrice ?? nVal);
-    const isChecked = pk.enabled !== false;
-    const rawCodeBadge = pk.rawId ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#221d30] text-rose-300 font-mono">#${esc(String(pk.rawId))}</span>` : '';
-    return `<div class="bg-[#171420] border ${isChecked ? 'border-[#2a253a]' : 'border-[#241f31] opacity-65'} rounded-xl p-3 space-y-2" data-pkg-id="${esc(String(pk.id))}" data-pkg-label="${esc(pk.label || '')}"><div class="flex items-center justify-between gap-2"><label class="inline-flex items-center gap-2 text-white font-bold cursor-pointer"><input type="checkbox" class="pm-enabled w-4 h-4 accent-rose-500" ${isChecked ? 'checked' : ''}><span>${esc(pk.label || `แพ็กเกจ ${i + 1}`)}</span>${rawCodeBadge}</label><span class="text-[11px] text-amber-300">ทุน ฿${fmtMoney(cost)} · คงเหลือ ${fmtMoney(pk.stock ?? 0)}</span></div><div class="grid grid-cols-2 gap-2"><div><label class="block text-[11px] text-slate-400 mb-0.5">ราคาตัวแทนปกติ (฿)</label><input type="number" step="any" min="0" class="pm-normal w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-rose-500" value="${nVal}"></div><div><label class="block text-[11px] text-slate-400 mb-0.5">ราคาตัวแทน VIP (฿)</label><input type="number" step="any" min="0" class="pm-vip w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-rose-500" value="${vVal}"></div></div></div>`;
-  }).join('');
+  const p = adminProductsCache.find(x => String(x.id) === String(prodId)); if (!p) return;
+  $('pmProdId').value = String(p.id); window._pmFallbackImg = p.image || FALLBACK_IMG; $('pmImgPreview').src = p.customImage || p.image || FALLBACK_IMG;
+  $('pmOrigName').textContent = `ต้นทาง: ${p.name}`; $('pmOrigMeta').textContent = `ID: ${p.id} · ค่าย: ${p.supplierName || p.supplierId || '-'}`;
+  $('pmName').value = p.customName || p.name || ''; $('pmCategory').value = p.customCategory || p.category || 'ทั่วไป'; $('pmImage').value = p.customImage || '';
+  modalAttachedPackages = Array.isArray(p.attachedPackages) ? p.attachedPackages.map(x => ({ ...x })) : [];
+  populateAttachProdSelect(); renderModalAttachedList();
+  const basePkgs = (p.packages || []).filter(pk => !pk.attached);
+  $('pmVariantsWrap').innerHTML = basePkgs.map(pk => { const checked = pk.enabled !== false; const nVal = pk.customNormalPrice !== null && pk.customNormalPrice !== undefined ? pk.customNormalPrice : ''; const vVal = pk.customVipPrice !== null && pk.customVipPrice !== undefined ? pk.customVipPrice : ''; const origLabel = pk.originalLabel || pk.label || ''; return `<div class="bg-[#171420] border border-[#2a253a] rounded-xl p-2.5 space-y-2 text-xs" data-pkg-id="${esc(pk.id)}"><div class="flex items-center justify-between gap-2"><label class="inline-flex items-center gap-2 font-bold text-white cursor-pointer flex-1 min-w-0"><input type="checkbox" class="pm-chk accent-rose-500 shrink-0" ${checked ? 'checked' : ''}><span class="truncate">${esc(origLabel)}</span></label><span class="text-[11px] text-slate-400 shrink-0">ทุน ฿${fmtMoney(pk.costPrice || 0)} · คงเหลือ ${pk.stock ?? 0}</span></div><div><label class="block text-[10px] text-slate-400 mb-0.5">ชื่อแพ็กเกจที่ขาย (เว้นว่างใช้ชื่อต้นทาง)</label><input type="text" class="pm-label w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none" placeholder="${esc(origLabel)}" value="${esc(pk.customLabel || '')}"></div><div class="grid grid-cols-2 gap-2"><div><label class="block text-[10px] text-slate-400 mb-0.5">ราคาขายปกติ (บาท)</label><input type="number" step="any" class="pm-normal w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none" placeholder="อัตโนมัติ" value="${esc(nVal)}"></div><div><label class="block text-[10px] text-slate-400 mb-0.5">ราคาขาย VIP (บาท)</label><input type="number" step="any" class="pm-vip w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none" placeholder="อัตโนมัติ" value="${esc(vVal)}"></div></div></div>`; }).join('');
   $('admProdModal').classList.remove('hidden');
 }
 function closeAdmProdModal() { $('admProdModal').classList.add('hidden'); }
+function setAllModalVariants(checked) { document.querySelectorAll('#pmVariantsWrap .pm-chk').forEach(cb => { cb.checked = Boolean(checked); }); }
 
 async function saveAdmProdModal() {
-  const prodId = $('pmProdId').value;
-  if (!prodId) return;
-  const name = $('pmName').value.trim();
-  const category = $('pmCategory').value.trim() || 'ทั่วไป';
-  const image = $('pmImage').value.trim();
-  const pkgRows = [...$('pmVariantsWrap').querySelectorAll('[data-pkg-id]')];
-  const packages = {};
-  const normalPrices = [];
-  const vipPrices = [];
-  for (const row of pkgRows) {
-    const pkgId = row.dataset.pkgId;
-    const label = row.dataset.pkgLabel;
-    const enabled = Boolean(row.querySelector('.pm-enabled')?.checked);
-    const nRaw = row.querySelector('.pm-normal')?.value;
-    const vRaw = row.querySelector('.pm-vip')?.value;
-    const nNum = nRaw === '' ? null : Number(nRaw);
-    const vNum = vRaw === '' ? null : Number(vRaw);
-    if (nNum === null || !Number.isFinite(nNum) || nNum < 0) return flash(`กรุณากรอกราคาตัวแทนปกติของ "${label}" ให้ถูกต้อง`);
-    if (vNum === null || !Number.isFinite(vNum) || vNum < 0) return flash(`กรุณากรอกราคาตัวแทน VIP ของ "${label}" ให้ถูกต้อง`);
-    packages[pkgId] = { label, normalPrice: nNum, vipPrice: vNum, enabled };
-    if (enabled) {
-      normalPrices.push(nNum);
-      vipPrices.push(vNum);
-    }
-  }
-
-  const attRows = [...$('pmAttachedListWrap').querySelectorAll('[data-att-idx]')];
-  const nextAttached = attRows.map((row, idx) => {
-    const base = modalAttachedPackages[idx] || {};
-    const enabled = Boolean(row.querySelector('.att-enabled')?.checked);
-    const lbl = String(row.querySelector('.att-label')?.value || base.label || '').trim();
-    const nRaw = row.querySelector('.att-normal')?.value;
-    const vRaw = row.querySelector('.att-vip')?.value;
-    const nNum = nRaw === '' ? base.normalPrice : Number(nRaw);
-    const vNum = vRaw === '' ? base.vipPrice : Number(vRaw);
-    if (enabled) {
-      if (Number.isFinite(nNum)) normalPrices.push(nNum);
-      if (Number.isFinite(vNum)) vipPrices.push(vNum);
-    }
-    return {
-      ...base,
-      label: lbl,
-      normalPrice: Number.isFinite(nNum) ? nNum : null,
-      vipPrice: Number.isFinite(vNum) ? vNum : null,
-      enabled
-    };
-  });
-
-  const overrideEntry = {
-    name,
-    category,
-    image,
-    normalPrice: normalPrices.length ? Math.min(...normalPrices) : null,
-    vipPrice: vipPrices.length ? Math.min(...vipPrices) : null,
-    packages,
-    attachedPackages: nextAttached
-  };
-  const d = await api('admin/settings', { productOverrides: { [prodId]: overrideEntry } });
+  const prodId = String($('pmProdId').value || '').trim(); if (!prodId) return;
+  const name = String($('pmName').value || '').trim(); const category = String($('pmCategory').value || '').trim(); const image = String($('pmImage').value || '').trim();
+  const packagesPatch = {}; let anyChecked = false;
+  document.querySelectorAll('#pmVariantsWrap [data-pkg-id]').forEach(row => { const pkId = String(row.dataset.pkgId); const enabled = Boolean(row.querySelector('.pm-chk')?.checked); if (enabled) anyChecked = true; const label = String(row.querySelector('.pm-label')?.value || '').trim(); const nRaw = String(row.querySelector('.pm-normal')?.value ?? '').trim(); const vRaw = String(row.querySelector('.pm-vip')?.value ?? '').trim(); packagesPatch[pkId] = { enabled, label, normalPrice: nRaw === '' ? null : exactNum(nRaw), vipPrice: vRaw === '' ? null : exactNum(vRaw) }; });
+  const overridePatch = { name, category, image, packages: packagesPatch, attachedPackages: modalAttachedPackages };
+  if (!anyChecked && !modalAttachedPackages.length) { overridePatch.normalPrice = null; overridePatch.vipPrice = null; }
+  else { const firstEnabled = Object.values(packagesPatch).find(x => x.enabled); if (firstEnabled) { if (firstEnabled.normalPrice !== null) overridePatch.normalPrice = firstEnabled.normalPrice; if (firstEnabled.vipPrice !== null) overridePatch.vipPrice = firstEnabled.vipPrice; } }
+  const d = await api('admin/settings', { productOverrides: { [prodId]: overridePatch } });
   if (!d.success) return flash(d.message || 'บันทึกสินค้าไม่สำเร็จ');
-  closeAdmProdModal();
-  flash('บันทึกสินค้าและแพ็กเกจเรียบร้อยแล้ว');
-  await loadAdmin();
+  closeAdmProdModal(); flash('บันทึกการตั้งค่าสินค้าเรียบร้อยแล้ว'); loadAdminProducts(true);
 }
 
-async function toggleAdminProduct(prodId, currentlyDisabled) {
-  const p = adminProductsCache.find(x => String(x.id) === String(prodId));
-  if (currentlyDisabled && p && !p.listedForSale) { openAdmProdModal(prodId); return flash('สินค้ารายการนี้ยังไม่ถูกนำเข้า กรุณาตั้งราคาขายก่อนเปิดขาย'); }
-  const set = new Set(adminProductsCache.filter(x => x.disabled).map(x => String(x.id)));
-  if (currentlyDisabled) set.delete(String(prodId)); else set.add(String(prodId));
-  const d = await api('admin/settings', { disabledProductIds: [...set] });
-  if (!d.success) return flash(d.message || 'อัปเดตสถานะสินค้าไม่สำเร็จ');
-  flash(currentlyDisabled ? 'เปิดขายสินค้าเรียบร้อยแล้ว' : 'ปิดขายสินค้าเรียบร้อยแล้ว');
-  await loadAdmin();
-}
-
-function renderAdminProductsList() {
-  const q = String($('admProdSearch')?.value || '').trim().toLowerCase();
-  const supFilter = $('admProdSupFilter')?.value || adminSelectedSupId || '';
-  const allBySup = adminProductsCache.filter(p => !supFilter || String(p.supplierId || '') === supFilter);
-  const importedCount = allBySup.filter(p => p.listedForSale).length;
-  const unimportedCount = allBySup.filter(p => !p.listedForSale).length;
-  const warningCount = allBySup.filter(p => p.listedForSale && getAdminProductPriceIssues(p).length > 0).length;
-  if ($('admProdCountImported')) $('admProdCountImported').textContent = importedCount;
-  if ($('admProdCountUnimported')) $('admProdCountUnimported').textContent = unimportedCount;
-  if ($('admProdCountWarning')) $('admProdCountWarning').textContent = warningCount;
-  ['all', 'imported', 'unimported', 'warning'].forEach(mode => {
-    const el = $('admProdFilter_' + mode);
-    if (!el) return;
-    el.className = adminProdStatusFilter === mode ? 'px-2.5 py-1.5 rounded-lg border pill-active font-semibold text-xs' : 'px-2.5 py-1.5 rounded-lg border bg-[#13121a] text-slate-300 border-[#262334] text-xs';
-  });
-  const list = allBySup.filter(p => {
-    const issues = getAdminProductPriceIssues(p);
-    if (adminProdStatusFilter === 'imported' && !p.listedForSale) return false;
-    if (adminProdStatusFilter === 'unimported' && p.listedForSale) return false;
-    if (adminProdStatusFilter === 'warning' && (!p.listedForSale || issues.length === 0)) return false;
-    if (!q) return true;
-    return String(p.name || '').toLowerCase().includes(q) || String(p.id || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q);
-  });
-  const box = $('admProductsBox');
-  if (!box) return;
-  if (!list.length) { box.innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ไม่พบสินค้าจากค่ายที่เลือก</p>'; return; }
-  box.innerHTML = list.map(p => {
-    const pkgs = p.packages || [];
-    const activePkgs = pkgs.filter(pk => pk.enabled !== false);
-    const minCost = pkgs.length ? Math.min(...pkgs.map(pk => exactNum(pk.costPrice ?? 0))) : 0;
-    const minNormal = activePkgs.length ? Math.min(...activePkgs.map(pk => exactNum(pk.normalPrice ?? 0))) : 0;
-    const minVip = activePkgs.length ? Math.min(...activePkgs.map(pk => exactNum(pk.vipPrice ?? 0))) : 0;
-    const issues = getAdminProductPriceIssues(p);
-    const hasWarn = p.listedForSale && issues.length > 0;
-    const statusBadgeHtml = !p.listedForSale ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-300 border border-slate-500/30">ยังไม่นำเข้า</span>' : (p.disabled ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">ปิดขาย</span>' : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">เปิดขาย</span>');
-    return `<div class="bg-[#171420] border ${hasWarn ? 'border-amber-500/45' : 'border-[#282338]'} rounded-xl p-3 space-y-2 text-xs"><div class="flex items-start justify-between gap-2.5"><div class="flex items-center gap-2.5 min-w-0"><img src="${esc(p.image || FALLBACK_IMG)}" onerror="this.src='${FALLBACK_IMG}'" class="w-11 h-11 rounded-lg object-cover bg-[#121018] border border-[#2c273d] shrink-0"><div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><b class="text-white truncate">${esc(p.name)}</b>${statusBadgeHtml}${hasWarn ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">ราคาผิดปกติ</span>' : ''}</div><p class="text-[11px] text-slate-400 mt-0.5">ทุน ฿${fmtMoney(minCost)} · ปกติ ฿${fmtMoney(minNormal)} · VIP ฿${fmtMoney(minVip)} · ขาย ${activePkgs.length}/${pkgs.length} แพ็กเกจ</p>${hasWarn ? `<p class="text-[10px] text-amber-300 mt-0.5">⚠️ ${esc(issues.join(', '))}</p>` : ''}</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-id="${esc(String(p.id))}" onclick="openAdmProdModal(this.dataset.id)" class="px-2.5 py-1.5 rounded-lg ${p.listedForSale ? 'bg-[#221d30] text-slate-200' : 'btn-crimson text-white font-semibold'}">${p.listedForSale ? 'แก้ไข' : 'นำเข้า'}</button>${p.listedForSale ? `<button type="button" data-id="${esc(String(p.id))}" data-dis="${p.disabled ? '1' : '0'}" onclick="toggleAdminProduct(this.dataset.id, this.dataset.dis === '1')" class="px-2.5 py-1.5 rounded-lg ${p.disabled ? 'bg-emerald-600/25 text-emerald-300' : 'bg-rose-950/60 text-rose-300'}">${p.disabled ? 'เปิด' : 'ปิด'}</button>` : ''}</div></div></div>`;
-  }).join('');
-}
-
-async function saveStoreSettings() {
-  const payload = {
-    bankName: String($('cfgBankName')?.value || '').trim(),
-    bankAccount: String($('cfgBankAccount')?.value || '').trim(),
-    accountName: String($('cfgAccountName')?.value || '').trim(),
-    trueMoneyNumber: String($('cfgTrueMoneyNumber')?.value || '').trim(),
-    trueMoneyName: String($('cfgTrueMoneyName')?.value || '').trim(),
-    bankMinTopup: Number($('cfgBankMinTopup')?.value ?? 20),
-    bankSlipFee: Number($('cfgBankSlipFee')?.value ?? 0.5),
-    bankNote: String($('cfgBankNote')?.value || '').trim(),
-    trueMoneyMinTopup: Number($('cfgTmMinTopup')?.value ?? 20),
-    trueMoneyFeeType: String($('cfgTmFeeType')?.value || 'amount'),
-    trueMoneyFeeValue: Number($('cfgTmFeeValue')?.value ?? 0.5),
-    trueMoneyNote: String($('cfgTmNote')?.value || '').trim(),
-    minTopup: Number($('cfgBankMinTopup')?.value ?? $('cfgMinTopup')?.value ?? 20),
-    announcement: String($('cfgAnnouncement')?.value || '').trim(),
-    adminNote: String($('cfgAdminNote')?.value || '').trim(),
-    slip2goApiUrl: String($('cfgSlipUrl')?.value || '').trim()
-  };
-  const secretInput = String($('cfgSlipSecret')?.value || '').trim();
-  if (secretInput) payload.slip2goSecretKey = secretInput;
-  const d = await api('admin/settings', payload);
-  if (!d.success) return flash(d.message || 'บันทึกการตั้งค่าระบบไม่สำเร็จ');
-  flash('บันทึกการตั้งค่าระบบเรียบร้อยแล้ว');
-  await loadMe(); drawTop(); await loadAdmin();
-}
-
-async function saveMarginSettings() {
-  const rType = $('admResellerMarginType')?.value || 'amount';
-  const rVal = Number($('admResellerMargin')?.value ?? 0);
-  const vType = $('admVipMarginType')?.value || 'amount';
-  const vVal = Number($('admVipMargin')?.value ?? 0);
-  const d = await api('admin/settings', { resellerMarginType: rType, resellerMargin: rVal, vipMarginType: vType, vipMargin: vVal });
-  if (!d.success) return flash(d.message || 'บันทึกกำไรตัวแทนไม่สำเร็จ');
-  flash('บันทึกกำไรตัวแทนปกติและ VIP เรียบร้อยแล้ว');
-  await loadAdmin();
-}
-
-async function loadAdmin(forceProdRefresh = false) {
-  const [ov, setRes, prodRes] = await Promise.all([api('admin/overview'), api('admin/settings'), api(forceProdRefresh ? 'admin/products?refresh=1' : 'admin/products')]);
-  const cfg = setRes.settings || {};
-  adminUsersCache = Array.isArray(ov.users) ? ov.users : [];
-  adminSuppliersCache = Array.isArray(cfg.suppliers) ? cfg.suppliers : [];
-  adminProductsCache = Array.isArray(prodRes.products) ? prodRes.products : [];
-  if (!adminSelectedSupId && adminSuppliersCache.length) adminSelectedSupId = adminSuppliersCache[0].id;
-  const orders = Array.isArray(ov.orders) ? ov.orders : [];
-  const totalSales = exactNum(orders.reduce((s, o) => s + exactNum(o.price), 0));
-  const vipCount = adminUsersCache.filter(u => u.tier === 'vip').length;
-  const importedTotal = adminProductsCache.filter(p => p.listedForSale).length;
-  const warningsTotal = adminProductsCache.filter(p => p.listedForSale && getAdminProductPriceIssues(p).length > 0).length;
-  const selectedUser = adminUsersCache.find(u => u.username === adminUserFilter) || null;
-  if (selectedUser && !adminSelectedTier) adminSelectedTier = selectedUser.tier === 'vip' ? 'vip' : 'normal';
-  const tabBtn = (id, label) => `<button type="button" onclick="switchAdminTab('${id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap ${adminTab === id ? 'pill-active' : 'bg-[#15121e] text-slate-300 border-[#282338]'}">${label}</button>`;
-  let bodyHtml = '';
-
-  if (adminTab === 'overview') {
-    bodyHtml = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"><div class="card rounded-2xl p-3.5"><p class="text-[11px] text-slate-400">ยอดเงินคงเหลือรวม</p><p class="text-lg font-bold text-emerald-300 mt-0.5">฿${fmtMoney(ov.totalBalance || 0)}</p></div><div class="card rounded-2xl p-3.5"><p class="text-[11px] text-slate-400">ตัวแทนทั้งหมด</p><p class="text-lg font-bold text-white mt-0.5">${adminUsersCache.length}</p><p class="text-[10px] text-amber-300">VIP ${vipCount} บัญชี</p></div><div class="card rounded-2xl p-3.5"><p class="text-[11px] text-slate-400">ยอดขายสะสม</p><p class="text-lg font-bold text-rose-300 mt-0.5">฿${fmtMoney(totalSales)}</p></div><div class="card rounded-2xl p-3.5"><p class="text-[11px] text-slate-400">สินค้านำเข้าแล้ว</p><p class="text-lg font-bold text-white mt-0.5">${importedTotal}</p><p class="text-[10px] ${warningsTotal ? 'text-amber-300' : 'text-slate-400'}">${warningsTotal ? `เตือนราคา ${warningsTotal}` : 'ราคาปกติ'}</p></div></div><div class="card rounded-2xl p-4 space-y-2.5"><div class="flex items-center justify-between"><h3 class="font-bold text-sm text-white">ออเดอร์ล่าสุดในระบบ</h3><span class="text-xs text-slate-400">${orders.length} รายการ</span></div><div class="divide-y divide-[#231f31] max-h-96 overflow-y-auto">${orders.slice(0, 30).map(o => `<div class="py-2.5 text-xs flex items-start justify-between gap-3"><div class="min-w-0"><p class="font-semibold text-white truncate">${esc(o.name)}</p><p class="text-[11px] text-slate-400">ผู้ซื้อ: <b class="text-slate-200">${esc(o.user)}</b> · ${esc(formatThaiDateTime(o.at))}</p></div><span class="font-bold text-rose-300 shrink-0">฿${fmtMoney(o.price || 0)}</span></div>`).join('') || '<p class="text-xs text-slate-400 py-4 text-center">ยังไม่มีคำสั่งซื้อ</p>'}</div></div>`;
-  } else if (adminTab === 'members') {
-    const filteredUsers = adminUsersCache.filter(u => !adminUserFilter || String(u.username || '').toLowerCase().includes(adminUserFilter));
-    bodyHtml = `<div class="card rounded-2xl p-4 space-y-3"><h3 class="font-bold text-sm text-white">สร้างบัญชีตัวแทนใหม่</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"><input id="newUName" placeholder="ชื่อผู้ใช้ (a-z, 0-9, _)" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"><input id="newUPass" type="password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"><select id="newUTier" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"><option value="normal">ตัวแทนปกติ</option><option value="vip">ตัวแทน VIP</option></select><input id="newUBal" type="number" step="any" value="0" placeholder="ยอดเงินเริ่มต้น" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div><button type="button" onclick="createMember()" class="btn-crimson px-4 py-2 rounded-xl text-xs font-semibold text-white">สร้างบัญชีตัวแทน</button></div><div class="card rounded-2xl p-4 space-y-3"><h3 class="font-bold text-sm text-white">จัดการยอดเงิน / ยศ / รหัสผ่านตัวแทน</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"><input id="admU" value="${esc(adminUserFilter)}" placeholder="ชื่อผู้ใช้เป้าหมาย" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"><select id="admTierSel" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"><option value="normal" ${adminSelectedTier === 'normal' ? 'selected' : ''}>ตัวแทนปกติ</option><option value="vip" ${adminSelectedTier === 'vip' ? 'selected' : ''}>ตัวแทน VIP</option></select><input id="admAmt" type="number" step="any" placeholder="จำนวนเงิน (เช่น 100 หรือ -50)" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"><input id="admNote" placeholder="หมายเหตุ (ไม่บังคับ)" class="bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div><div class="flex flex-wrap gap-2 text-xs"><button type="button" onclick="adj('adjust')" class="btn-crimson px-3.5 py-2 rounded-xl font-semibold text-white">บวก/ลบเงิน</button><button type="button" onclick="adj('set')" class="px-3.5 py-2 rounded-xl bg-[#221d30] border border-[#322b46] text-slate-200 font-semibold">ตั้งยอดคงเหลือ</button><button type="button" onclick="saveMemberTier()" class="px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 font-semibold">อัปเดตยศ</button><button type="button" onclick="unlockMember('unlock')" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-semibold">ปลดล็อกเข้าซื้อ</button><button type="button" onclick="unlockMember('lock')" class="px-3.5 py-2 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 font-semibold">ล็อกเข้าซื้อ</button></div><div class="pt-2 border-t border-[#252133] flex flex-wrap gap-2 text-xs"><input id="admNewPw" type="password" placeholder="รหัสผ่านใหม่ (รีเซ็ตให้ตัวแทน)" class="flex-1 min-w-[180px] bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"><button type="button" onclick="resetMemberPw()" class="px-3.5 py-2 rounded-xl bg-[#221d30] border border-[#322b46] text-rose-200 font-semibold">รีเซ็ตรหัสผ่าน</button><button type="button" onclick="clearMemberTokens()" class="px-3.5 py-2 rounded-xl bg-rose-950/60 border border-rose-500/35 text-rose-300 font-semibold">ล้าง API Keys & Session</button></div></div><div class="card rounded-2xl p-4 space-y-2.5"><div class="flex items-center justify-between gap-2"><h3 class="font-bold text-sm text-white">รายชื่อสมาชิก</h3><span id="admMemberCountLabel" class="text-xs text-slate-400">${filteredUsers.length} บัญชี</span></div><input value="${esc(adminUserFilter)}" oninput="filterAdminMemberList(this.value)" placeholder="ค้นหาชื่อผู้ใช้..." class="w-full bg-[#171420] border border-[#282338] rounded-xl px-3 py-2 text-xs outline-none"><div id="admMemberRowsBox" class="divide-y divide-[#231f31] max-h-80 overflow-y-auto">${filteredUsers.map(u => `<div class="py-2.5 text-xs flex items-center justify-between gap-2"><div class="min-w-0"><b class="text-slate-100">${esc(u.username)}</b><span class="ml-1.5 px-2 py-0.5 rounded-full text-[10px] border ${tierBadgeClass(u.tier)}">${esc(tierLabel(u.tier))}</span><span class="ml-1 text-slate-500">v${esc(u.pwVersion ?? 0)}</span></div><div class="flex items-center gap-2 shrink-0"><span class="font-bold text-rose-300">฿${fmtMoney(u.balance || 0)}</span><button type="button" data-id="${esc(u.username)}" onclick="quickSelectMember(this.dataset.id)" class="px-2.5 py-1 rounded-lg bg-[#221d30] text-slate-200">เลือก</button></div></div>`).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบสมาชิก</p>'}</div></div>`;
-  } else if (adminTab === 'products') {
-    const supOptions = ['<option value="">ทุกค่าย API</option>', ...adminSuppliersCache.map(s => `<option value="${esc(s.id)}" ${adminSelectedSupId === s.id ? 'selected' : ''}>${esc(s.name)} (${esc(s.id)})</option>`)].join('');
-    bodyHtml = `<div class="card rounded-2xl p-4 space-y-3"><div class="flex items-center justify-between gap-2 flex-wrap"><div><h3 class="font-bold text-sm text-white">นำเข้า & จัดการสินค้าจากค่าย API</h3><p class="text-[11px] text-slate-400">เฉพาะสินค้าที่ "นำเข้า" และตั้งราคาแล้วเท่านั้นจึงจะแสดงในหน้าซื้อคีย์</p></div><button type="button" onclick="loadAdmin(true)" class="px-3 py-1.5 rounded-xl bg-[#221d30] border border-[#322b46] text-xs font-semibold text-rose-300">รีเฟรชสินค้าจากค่าย</button></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"><div class="bg-[#171420] border border-[#282338] rounded-xl p-2.5"><span class="text-slate-400">นำเข้าแล้ว</span><p id="admProdCountImported" class="text-base font-bold text-emerald-300">0</p></div><div class="bg-[#171420] border border-[#282338] rounded-xl p-2.5"><span class="text-slate-400">ยังไม่นำเข้า</span><p id="admProdCountUnimported" class="text-base font-bold text-slate-200">0</p></div><div class="bg-[#171420] border border-[#282338] rounded-xl p-2.5"><span class="text-slate-400">ราคาผิดปกติ</span><p id="admProdCountWarning" class="text-base font-bold text-amber-300">0</p></div><div class="bg-[#171420] border border-[#282338] rounded-xl p-2.5"><span class="text-slate-400">ค่ายทั้งหมด</span><p class="text-base font-bold text-rose-300">${adminSuppliersCache.length}</p></div></div><div class="flex flex-wrap gap-1.5"><button id="admProdFilter_all" type="button" onclick="setAdminProdStatusFilter('all')" class="px-2.5 py-1.5 rounded-lg border text-xs">ทั้งหมด</button><button id="admProdFilter_imported" type="button" onclick="setAdminProdStatusFilter('imported')" class="px-2.5 py-1.5 rounded-lg border text-xs">นำเข้าแล้ว</button><button id="admProdFilter_unimported" type="button" onclick="setAdminProdStatusFilter('unimported')" class="px-2.5 py-1.5 rounded-lg border text-xs">ยังไม่นำเข้า</button><button id="admProdFilter_warning" type="button" onclick="setAdminProdStatusFilter('warning')" class="px-2.5 py-1.5 rounded-lg border text-xs">เตือนราคา</button></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2"><select id="admProdSupFilter" onchange="adminSelectedSupId = this.value; renderAdminProductsList()" class="bg-[#171420] border border-[#282338] rounded-xl px-3 py-2 text-xs outline-none">${supOptions}</select><input id="admProdSearch" oninput="renderAdminProductsList()" placeholder="ค้นหาชื่อสินค้า หรือ ID..." class="bg-[#171420] border border-[#282338] rounded-xl px-3 py-2 text-xs outline-none"></div><div id="admProductsBox" class="space-y-2 max-h-[540px] overflow-y-auto"></div></div>`;
-  } else if (adminTab === 'margins') {
-    bodyHtml = `<div class="card rounded-2xl p-4 space-y-4"><h3 class="font-bold text-sm text-white">ตั้งค่ากำไรตัวแทนเริ่มต้น (ใช้กับสินค้าที่ยังไม่ได้ตั้งราคาเฉพาะ)</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"><div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2"><p class="font-bold text-rose-300">ตัวแทนปกติ</p><select id="admResellerMarginType" onchange="previewMarginCalc()" class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-3 py-2 text-sm outline-none"><option value="amount" ${cfg.normalMarginType === 'amount' ? 'selected' : ''}>บวกเป็นบาท (฿)</option><option value="percent" ${cfg.normalMarginType === 'percent' ? 'selected' : ''}>บวกเป็นเปอร์เซ็นต์ (%)</option></select><input id="admResellerMargin" type="number" step="any" oninput="previewMarginCalc()" value="${esc(cfg.normalMargin ?? 0)}" class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-3 py-2 text-sm outline-none"></div><div class="bg-[#171420] border border-[#282338] rounded-xl p-3 space-y-2"><p class="font-bold text-amber-300">ตัวแทน VIP</p><select id="admVipMarginType" onchange="previewMarginCalc()" class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-3 py-2 text-sm outline-none"><option value="amount" ${cfg.vipMarginType === 'amount' ? 'selected' : ''}>บวกเป็นบาท (฿)</option><option value="percent" ${cfg.vipMarginType === 'percent' ? 'selected' : ''}>บวกเป็นเปอร์เซ็นต์ (%)</option></select><input id="admVipMargin" type="number" step="any" oninput="previewMarginCalc()" value="${esc(cfg.vipMargin ?? 0)}" class="w-full bg-[#121018] border border-[#2c273d] rounded-lg px-3 py-2 text-sm outline-none"></div></div><div class="bg-[#171420] border border-[#282338] rounded-xl p-3 text-xs space-y-1.5"><div class="flex items-center justify-between"><span class="text-slate-400">จำลองคำนวณราคาขาย</span><div class="flex items-center gap-1.5"><span class="text-slate-400">ทุน:</span><input id="admSimCost" type="number" step="any" value="100" oninput="previewMarginCalc()" class="w-20 bg-[#121018] border border-[#2c273d] rounded-lg px-2 py-1 text-right"></div></div><p id="admSimPreview" class="text-slate-200"></p></div><button type="button" onclick="saveMarginSettings()" class="btn-crimson px-5 py-2.5 rounded-xl text-xs font-semibold text-white">บันทึกกำไรตัวแทน</button></div>`;
-  } else {
-    bodyHtml = `
-      <div class="card rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div><h3 class="font-bold text-sm text-white">จัดการค่าย API ซัพพลายเออร์</h3><p class="text-[11px] text-slate-400">เพิ่ม/แก้ไข/ทดสอบ/เปิด-ปิด ค่าย API ได้หลายค่าย</p></div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="refreshAdminSupplierBalances()" class="px-3 py-1.5 rounded-xl bg-[#221d30] border border-[#322b46] text-xs font-semibold text-emerald-300">เช็กเครดิต</button>
-            <button type="button" onclick="openAdmSupModal(-1)" class="btn-crimson px-3 py-1.5 rounded-xl text-xs font-semibold text-white">+ เพิ่มค่าย API</button>
-          </div>
-        </div>
-        <div id="admSuppliersBox" class="space-y-2"></div>
-      </div>
-
-      <div class="card rounded-2xl p-4 space-y-4">
-        <h3 class="font-bold text-sm text-white">ตั้งค่าระบบรับเงิน & Slip2Go (แยกวอเล็ท / ธนาคาร)</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div><label class="block text-slate-400 mb-1">ธนาคาร</label><input id="cfgBankName" value="${esc(cfg.bankName || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div><label class="block text-slate-400 mb-1">เลขที่บัญชี</label><input id="cfgBankAccount" value="${esc(cfg.bankAccount || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div><label class="block text-slate-400 mb-1">ชื่อบัญชีธนาคาร</label><input id="cfgAccountName" value="${esc(cfg.accountName || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div><label class="block text-slate-400 mb-1">เติมขั้นต่ำธนาคาร (บาท)</label><input id="cfgBankMinTopup" type="number" step="any" value="${esc(cfg.bankMinTopup ?? cfg.minTopup ?? 20)}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div><label class="block text-slate-400 mb-1">หักค่าตรวจสอบสลิปธนาคาร (บาท)</label><input id="cfgBankSlipFee" type="number" step="any" value="${esc(cfg.bankSlipFee ?? 0.5)}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div class="sm:col-span-2"><label class="block text-slate-400 mb-1">หมายเหตุการเติมเงิน (ธนาคาร)</label><input id="cfgBankNote" value="${esc(cfg.bankNote || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-        </div>
-
-        <div class="pt-3 border-t border-[#262334] grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div><label class="block text-rose-300 mb-1">เบอร์ TrueMoney Wallet</label><input id="cfgTrueMoneyNumber" value="${esc(cfg.trueMoneyNumber || '0652212687')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div><label class="block text-rose-300 mb-1">ชื่อบัญชี TrueMoney</label><input id="cfgTrueMoneyName" value="${esc(cfg.trueMoneyName || cfg.accountName || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div><label class="block text-rose-300 mb-1">เติมขั้นต่ำ TrueMoney (บาท)</label><input id="cfgTmMinTopup" type="number" step="any" value="${esc(cfg.trueMoneyMinTopup ?? 20)}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="block text-rose-300 mb-1">หักค่าธรรมเนียมเป็น</label><select id="cfgTmFeeType" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-2.5 py-2 text-sm outline-none"><option value="amount" ${cfg.trueMoneyFeeType === 'percent' ? '' : 'selected'}>บาท (฿)</option><option value="percent" ${cfg.trueMoneyFeeType === 'percent' ? 'selected' : ''}>เปอร์เซ็นต์ (%)</option></select></div>
-            <div><label class="block text-rose-300 mb-1">ค่าธรรมเนียม</label><input id="cfgTmFeeValue" type="number" step="any" value="${esc(cfg.trueMoneyFeeValue ?? 0.5)}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          </div>
-          <div class="sm:col-span-2"><label class="block text-rose-300 mb-1">หมายเหตุการเติมเงิน (TrueMoney Wallet)</label><input id="cfgTmNote" value="${esc(cfg.trueMoneyNote || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-        </div>
-
-        <div class="pt-3 border-t border-[#262334] grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div><label class="block text-slate-400 mb-1">Slip2Go API URL</label><input id="cfgSlipUrl" value="${esc(cfg.slip2goApiUrl || 'https://connect.slip2go.com')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div><label class="block text-slate-400 mb-1">Slip2Go Secret Key ${cfg.hasSlip2goSecret ? '(ตั้งค่าแล้ว)' : '(ยังไม่ตั้ง)'}</label><input id="cfgSlipSecret" type="password" placeholder="เว้นว่างหากไม่เปลี่ยน" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div class="sm:col-span-2"><label class="block text-slate-400 mb-1">ประกาศหน้าร้าน</label><input id="cfgAnnouncement" value="${esc(cfg.announcement || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-          <div class="sm:col-span-2"><label class="block text-slate-400 mb-1">หมายเหตุทั่วไป</label><input id="cfgAdminNote" value="${esc(cfg.adminNote || '')}" class="w-full bg-[#1b1824] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none"></div>
-        </div>
-        <button type="button" onclick="saveStoreSettings()" class="btn-crimson px-5 py-2.5 rounded-xl text-xs font-semibold text-white">บันทึกการตั้งค่าระบบ</button>
-      </div>
-    `;
-  }
-  $('v-admin').innerHTML = `<div class="flex items-center justify-between gap-2 flex-wrap"><div class="flex items-center gap-2"><svg class="ic w-5 h-5 text-rose-400"><use href="#i-shield"/></svg><h2 class="text-xl font-bold text-white">แผงควบคุมผู้ดูแลระบบ</h2></div><div class="flex items-center gap-1.5 overflow-x-auto pb-1">${tabBtn('overview', 'ภาพรวม')}${tabBtn('members', 'สมาชิก & ยศ')}${tabBtn('products', 'นำเข้า & สินค้า')}${tabBtn('margins', 'กำไรตัวแทน')}${tabBtn('settings', 'ค่าย API & ตั้งค่า')}</div></div>${bodyHtml}`;
-  if (adminTab === 'margins') previewMarginCalc();
-  if (adminTab === 'products') renderAdminProductsList();
-  if (adminTab === 'settings') renderAdminSuppliersSection();
-}
-
-async function createMember() { const username = $('newUName').value.trim().toLowerCase(); const password = $('newUPass').value; const tier = $('newUTier').value; const initialBalance = Number($('newUBal').value || 0); const d = await api('admin/create-user', { username, password, tier, initialBalance, unlocked: true }); if (!d.success) return flash(d.message || 'สร้างบัญชีไม่สำเร็จ'); flash(`สร้างบัญชี ${username} (${tierLabel(tier)}) เรียบร้อยแล้ว`); adminUserFilter = username; adminSelectedTier = tier; await loadAdmin(); }
-async function adj(mode) { const username = $('admU').value.trim().toLowerCase(); const amount = Number($('admAmt').value); const note = $('admNote').value.trim(); if (!username || !Number.isFinite(amount)) return flash('กรุณากรอกชื่อผู้ใช้และจำนวนเงินให้ถูกต้อง'); const d = await api('admin/balance', { username, amount, mode, note }); if (!d.success) return flash(d.message || 'อัปเดตยอดเงินไม่สำเร็จ'); flash(`อัปเดตยอด ${username} เป็น ฿${fmtMoney(d.balance)}`); adminUserFilter = username; await loadAdmin(); }
-async function saveMemberTier() { const username = $('admU').value.trim().toLowerCase(); const tier = $('admTierSel').value; if (!username) return flash('กรุณาระบุชื่อผู้ใช้'); const d = await api('admin/tier', { username, tier }); if (!d.success) return flash(d.message || 'อัปเดตยศไม่สำเร็จ'); flash(`อัปเดตยศ ${username} เป็น ${tierLabel(tier)} แล้ว`); adminUserFilter = username; adminSelectedTier = tier; await loadAdmin(); }
-async function unlockMember(action) { const username = $('admU').value.trim().toLowerCase(); const note = $('admNote').value.trim(); if (!username) return flash('กรุณาระบุชื่อผู้ใช้'); const d = await api('admin/verify-unlock', { username, action, note }); if (!d.success) return flash(d.message || 'ทำรายการไม่สำเร็จ'); flash(action === 'lock' ? `ล็อกเข้าซื้อของ ${username} แล้ว` : `ปลดล็อกเข้าซื้อของ ${username} แล้ว`); adminUserFilter = username; await loadAdmin(); }
-async function resetMemberPw() { const username = $('admU').value.trim().toLowerCase(); const newPassword = $('admNewPw').value; if (!username || newPassword.length < 6) return flash('กรุณากรอกชื่อผู้ใช้และรหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร'); const d = await api('admin/user-password', { username, newPassword }); if (!d.success) return flash(d.message || 'รีเซ็ตรหัสผ่านไม่สำเร็จ'); $('admNewPw').value = ''; flash(`รีเซ็ตรหัสผ่านของ ${username} เรียบร้อยแล้ว`); await loadAdmin(); }
-async function clearMemberTokens() { const username = $('admU').value.trim().toLowerCase(); if (!username) return flash('กรุณาระบุชื่อผู้ใช้'); if (!confirm(`ยืนยันล้าง API Key และบังคับ Logout ทุก Session ของ ${username}?`)) return; const d = await api('admin/clear-tokens', { username }); if (!d.success) return flash(d.message || 'ล้าง Token ไม่สำเร็จ'); flash(`ล้าง API Keys (${d.clearedCount || 0} คีย์) และบังคับ Logout ${username} แล้ว`); await loadAdmin(); }
-
-initStoreImages();
-syncSoundUi();
 (async () => {
+  initStoreImages(); syncSoundUi(); lockShopDOM();
   const { wantsShop } = sanitizeUrlTarget();
-  await loadMe();
-  drawTop();
-  if (!me) { openLoginPage(); if (wantsShop) flash('กรุณาเข้าสู่ระบบก่อนใช้งาน (ติดต่อแอดมินเพื่อเปิดแผง/ยูส)'); return; }
-  if (!canAccessShop()) { applyViewState('topup'); flash(`กรุณาเติมเงินขั้นต่ำ ${fmtMoney(minTopupAmount())} บาทก่อนเข้าใช้งานหน้าสั่งซื้อ`); return; }
-  applyViewState(wantsShop ? 'shop' : 'home');
+  await loadMe(); drawTop();
+  if (!me) { openLoginPage(); if (wantsShop) flash('กรุณาเข้าสู่ระบบก่อนเข้าใช้งานหน้าสั่งซื้อสินค้า'); return; }
+  if (!canAccessShop()) { show('topup'); if (wantsShop) flash(`กรุณาเติมเงินขั้นต่ำ ${fmtMoney(minTopupAmount())} บาทก่อนเข้าใช้งานหน้าสั่งซื้อ`); return; }
+  show(wantsShop ? 'shop' : 'home');
 })();
 </script>
 </body>
