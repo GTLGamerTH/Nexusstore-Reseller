@@ -516,7 +516,7 @@
 <div id="admProdModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
   <div class="card modal-pop rounded-2xl p-5 w-full max-w-md space-y-3.5 max-h-[90vh] overflow-y-auto border-[#2d273e]">
     <div class="flex items-start justify-between gap-2 pb-2 border-b border-[#262334]">
-      <div><h3 id="admProdModalTitle" class="font-bold text-base text-white">นำเข้า / ตั้งค่าสินค้า</h3><p id="admProdModalSub" class="text-[11px] text-slate-400">เลือกแพ็กเกจที่ขาย (✅) ตั้งราคา หรือนำแพ็กเกจจากสินค้าอื่นมาใส่</p></div>
+      <div><h3 id="admProdModalTitle" class="font-bold text-base text-white">นำเข้า / ตั้งค่าสินค้า</h3><p id="admProdModalSub" class="text-[11px] text-slate-400">ค่ายนอก · เลือกแพ็กเกจที่ขาย (✅) หรือแนบข้ามสินค้า</p></div>
       <button type="button" onclick="closeAdmProdModal()" class="text-slate-400 hover:text-white px-1.5 text-sm">✕</button>
     </div>
     <input type="hidden" id="pmProdId" value="">
@@ -529,25 +529,24 @@
       <div><label class="block text-slate-300 mb-1">หมวดหมู่</label><input id="pmCategory" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500"></div>
       <div><label class="block text-slate-300 mb-1">ลิงก์รูปปกสินค้า (เว้นว่างใช้รูปต้นทาง)</label><input id="pmImage" placeholder="https://..." oninput="$('pmImgPreview').src = this.value.trim() || window._pmFallbackImg || FALLBACK_IMG" class="w-full bg-[#171420] border border-[#2b263c] rounded-xl px-3 py-2 text-sm outline-none focus:border-rose-500"></div>
 
-      <!-- เพิ่มแพ็กเกจจากสินค้าอื่น (เช่น เอา 1 ชม. ของ DRIP APK มาใส่ใน BR MODS) -->
-      <div class="bg-[#171420] border border-[#2a253a] rounded-xl p-2.5 space-y-2">
+      <!-- แนบแพ็กเกจจากสินค้าอื่น -->
+      <div class="bg-[#171420] border border-[#2a253a] rounded-xl p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <p class="font-semibold text-amber-300">เพิ่มแพ็กเกจจากสินค้าอื่น</p>
-          <button type="button" onclick="addAttachedPackageRow()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 font-semibold">+ แนบแพ็กเกจ</button>
+          <button type="button" onclick="addAttachedPackageToModal()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 font-semibold text-[11px]">+ แนบแพ็กเกจ</button>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <select id="pmSourceProdSelect" onchange="populateSourcePkgSelect()" class="bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none"></select>
-          <select id="pmSourcePkgSelect" class="bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none"></select>
-        </div>
-        <div id="pmAttachedPkgsWrap" class="space-y-2"></div>
+        <select id="pmAttachProdSelect" onchange="populateAttachPkgSelect()" class="w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-2 text-xs outline-none"></select>
+        <select id="pmAttachPkgSelect" class="w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-2 text-xs outline-none"></select>
+        <input id="pmAttachCustomLabel" placeholder="ตั้งชื่อแพ็กเกจเอง (เว้นว่างใช้ชื่อต้นทาง)" class="w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none">
+        <div id="pmAttachedListWrap" class="space-y-1.5"></div>
       </div>
 
       <div class="space-y-2 pt-1">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
           <p class="font-semibold text-rose-300">ตัวเลือกสินค้า (Variants) — ติ๊ก ✅ เฉพาะแพ็กเกจที่ขาย</p>
-          <div class="flex items-center gap-1.5 text-[11px]">
-            <button type="button" onclick="toggleAllPmVariants(true)" class="px-2 py-0.5 rounded bg-[#221d30] text-emerald-300">เลือกทั้งหมด</button>
-            <button type="button" onclick="toggleAllPmVariants(false)" class="px-2 py-0.5 rounded bg-[#221d30] text-slate-300">เอาออกหมด</button>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="setAllModalVariants(true)" class="px-2 py-1 rounded bg-[#221d30] text-[11px] text-slate-200">เลือกทั้งหมด</button>
+            <button type="button" onclick="setAllModalVariants(false)" class="px-2 py-1 rounded bg-[#221d30] text-[11px] text-slate-400">เอาออกหมด</button>
           </div>
         </div>
         <div id="pmVariantsWrap" class="space-y-2"></div>
@@ -601,7 +600,7 @@ let userOrders = [], orderSourceFilter = 'all', resellerKeyItems = [], maxApiKey
 let pendingShopAfterTopup = false, slipImageBase64 = '', topupChannel = 'bank';
 let adminTab = 'overview', adminUserFilter = '', adminSelectedTier = 'normal', adminUsersCache = [];
 let adminSuppliersCache = [], adminProductsCache = [], adminSelectedSupId = '', adminSupBalances = {};
-let adminProdStatusFilter = 'all', pmAttachedPkgs = [];
+let adminProdStatusFilter = 'all', modalAttachedPackages = [];
 let soundEnabled = localStorage.getItem('nxs_sound') !== 'off', audioCtx = null;
 
 function exactNum(v) { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 : 0; }
@@ -663,7 +662,7 @@ function selectCat(catId) { activeCat = catId; renderCategories(); renderCatalog
 function renderCatalog() { if (!enforceGuard(true)) return; const q = String($('searchInput').value || '').trim().toLowerCase(); const filtered = products.filter(p => { const matchQ = !q || String(p.name).toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q); if (!matchQ) return false; if (activeCat === 'popular') return Boolean(p.popular || p.badge); if (activeCat.startsWith('cat:')) return p.category === activeCat.slice(4); return true; }); $('secTitle').textContent = activeCat === 'popular' ? 'สินค้ายอดนิยม' : (activeCat === 'all' ? 'รายการสินค้าทั้งหมด' : activeCat.replace(/^cat:/, '')); $('secCount').textContent = `${filtered.length} รายการ`; if (!filtered.length) { $('productGrid').innerHTML = '<p class="col-span-2 text-slate-400 text-sm py-6 text-center">ไม่พบรายการสินค้าที่ค้นหา</p>'; return; } $('productGrid').innerHTML = filtered.map(p => { const imgSrc = p.image ? esc(p.image) : FALLBACK_IMG; const stockNum = exactNum(p.stock ?? 0); const isSoldOut = stockNum <= 0; return `<div data-id="${esc(String(p.id))}" onclick="openProduct(this.dataset.id)" class="card card-hover rounded-2xl overflow-hidden flex flex-col justify-between cursor-pointer ${isSoldOut ? 'opacity-80' : ''}"><div><div class="aspect-[4/3] bg-[#191622] overflow-hidden relative"><img src="${imgSrc}" onerror="this.src='${FALLBACK_IMG}'" alt="${esc(p.name)}" class="w-full h-full object-cover">${isSoldOut ? '<span class="absolute top-2 right-2 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-600 text-white shadow">หมด</span>' : ''}</div><div class="p-3 space-y-1.5"><div class="flex flex-wrap gap-1">${p.category ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-[#1e1a29] text-slate-300 border border-[#2d273e]">${esc(p.category)}</span>` : ''}${(p.badge || p.popular) ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">${esc(p.badge || 'ยอดนิยม')}</span>` : ''}</div><h4 class="font-bold text-sm leading-snug line-clamp-2">${esc(p.name)}</h4></div></div><div class="px-3 pb-3 pt-1 flex items-end justify-between"><span class="text-xs ${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${fmtMoney(stockNum)}`}</span><div class="text-right"><span class="block text-[10px] text-slate-400 leading-none">เริ่มต้น</span><span class="text-base font-bold text-rose-400">฿${fmtMoney(p.startPrice)}</span></div></div></div>`; }).join(''); }
 function openProduct(prodId) { if (!enforceGuard(true)) return; const p = products.find(x => String(x.id) === String(prodId)); if (!p) return; selectedProd = p; const pkgs = p.packages || []; selectedPkg = pkgs.find(pk => exactNum(pk.stock ?? 0) > 0) || pkgs[0] || null; qty = 1; $('shopCatalog').classList.add('hidden'); $('pkgView').classList.remove('hidden'); $('pkgBalance').textContent = '฿' + fmtMoney(me?.balance || 0); $('pkgImg').src = p.image || FALLBACK_IMG; $('pkgImg').onerror = () => { $('pkgImg').src = FALLBACK_IMG; }; $('pkgTag').textContent = p.category || p.badge || tierLabel(me?.tier); $('pkgTitle').textContent = p.name; $('pkgDesc').textContent = p.description || `ราคาสำหรับ${tierLabel(me?.tier)} · เลือกแพ็กเกจและจำนวนที่ต้องการ`; renderPackages(); updateQtyUI(); }
 function backToCatalog() { selectedProd = null; selectedPkg = null; $('pkgView').classList.add('hidden'); $('shopCatalog').classList.remove('hidden'); }
-function renderPackages() { if (!selectedProd) return; $('pkgGrid').innerHTML = (selectedProd.packages || []).map(pk => { const isSel = selectedPkg && String(selectedPkg.id) === String(pk.id); const pkgStock = exactNum(pk.stock ?? 0); const isSoldOut = pkgStock <= 0; return `<button type="button" data-id="${esc(String(pk.id))}" onclick="selectPkg(this.dataset.id)" class="text-left p-3.5 rounded-2xl border active:scale-[0.98] ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334]'} ${isSoldOut ? 'opacity-75' : ''}"><div class="font-bold text-sm text-white">${esc(pk.label)}</div><div class="mt-1.5 flex items-center justify-between text-xs"><span class="${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${fmtMoney(pkgStock)}`}</span><span class="text-sm font-bold text-rose-400">฿${fmtMoney(pk.price)}</span></div></button>`; }).join(''); }
+function renderPackages() { if (!selectedProd) return; $('pkgGrid').innerHTML = (selectedProd.packages || []).map(pk => { const isSel = selectedPkg && String(selectedPkg.id) === String(pk.id); const pkgStock = exactNum(pk.stock ?? 0); const isSoldOut = pkgStock <= 0; const rawCodeText = pk.rawId ? ` · #${pk.rawId}` : ''; return `<button type="button" data-id="${esc(String(pk.id))}" onclick="selectPkg(this.dataset.id)" class="text-left p-3.5 rounded-2xl border active:scale-[0.98] ${isSel ? 'bg-rose-600/15 border-rose-500' : 'bg-[#13121a] border-[#262334]'} ${isSoldOut ? 'opacity-75' : ''}"><div class="font-bold text-sm text-white">${esc(pk.label)}</div><div class="text-[10px] text-slate-400 mt-0.5">${pk.attached ? `แนบจาก ${esc(pk.supplierName || 'ค่าย')}` : 'แพ็กเกจหลัก'}${esc(rawCodeText)}</div><div class="mt-1.5 flex items-center justify-between text-xs"><span class="${isSoldOut ? 'text-rose-400 font-semibold' : 'text-slate-400'}">${isSoldOut ? 'หมด' : `คงเหลือ ${fmtMoney(pkgStock)}`}</span><span class="text-sm font-bold text-rose-400">฿${fmtMoney(pk.price)}</span></div></button>`; }).join(''); }
 function selectPkg(pkgId) { if (!selectedProd) return; selectedPkg = (selectedProd.packages || []).find(pk => String(pk.id) === String(pkgId)) || selectedPkg; renderPackages(); updateQtyUI(); }
 function maxAllowedQty() { return Math.min(50, Math.max(1, Math.floor(exactNum(selectedPkg?.stock ?? 50)))); }
 function stepQty(d) { setQty(qty + d); }
@@ -762,7 +761,7 @@ function filterAdminMemberList(val) { adminUserFilter = String(val || '').toLowe
 function previewMarginCalc() { const cost = Math.max(0, exactNum($('admSimCost')?.value ?? 100)); const rType = $('admResellerMarginType')?.value || 'amount'; const rVal = exactNum($('admResellerMargin')?.value ?? 0); const vType = $('admVipMarginType')?.value || 'amount'; const vVal = exactNum($('admVipMargin')?.value ?? 0); const calc = (c, t, v) => t === 'percent' ? Math.max(0, exactNum(c * (1 + v / 100))) : Math.max(0, exactNum(c + v)); if ($('admSimPreview')) $('admSimPreview').innerHTML = `ทุน ฿${fmtMoney(cost)} → ปกติ <b class="text-rose-300">฿${fmtMoney(calc(cost, rType, rVal))}</b> · VIP <b class="text-amber-300">฿${fmtMoney(calc(cost, vType, vVal))}</b>`; }
 
 function getAdminProductPriceIssues(p) {
-  const pkgs = Array.isArray(p?.packages) ? p.packages : [];
+  const pkgs = Array.isArray(p?.packages) ? p.packages.filter(pk => pk.enabled !== false) : [];
   const reasons = [];
   for (const pk of pkgs) {
     const cost = exactNum(pk.costPrice ?? 0);
@@ -865,79 +864,81 @@ function renderAdminSuppliersSection() {
   }).join('');
 }
 
-function populateSourceProdSelect() {
-  const sel = $('pmSourceProdSelect');
+function populateAttachProdSelect(currentProdId) {
+  const sel = $('pmAttachProdSelect');
   if (!sel) return;
-  const prodId = $('pmProdId').value;
-  const candidates = adminProductsCache.filter(x => Array.isArray(x.packages) && x.packages.length > 0);
-  sel.innerHTML = candidates.map(x => `<option value="${esc(String(x.id))}" ${String(x.id) === String(prodId) ? 'selected' : ''}>${esc(x.name)} (${(x.packages || []).length} แพ็ก)</option>`).join('');
-  populateSourcePkgSelect();
+  const sources = adminProductsCache.filter(x => String(x.id) !== String(currentProdId));
+  sel.innerHTML = sources.map(p => `<option value="${esc(String(p.id))}">${esc(p.name)} (${(p.packages || []).length} แพ็ก)</option>`).join('');
+  populateAttachPkgSelect();
 }
 
-function populateSourcePkgSelect() {
-  const srcProdId = $('pmSourceProdSelect')?.value;
-  const pkgSel = $('pmSourcePkgSelect');
-  if (!pkgSel) return;
-  const srcProd = adminProductsCache.find(x => String(x.id) === String(srcProdId));
+function populateAttachPkgSelect() {
+  const prodSel = $('pmAttachProdSelect');
+  const pkgSel = $('pmAttachPkgSelect');
+  if (!prodSel || !pkgSel) return;
+  const srcProd = adminProductsCache.find(x => String(x.id) === String(prodSel.value));
   const pkgs = srcProd?.packages || [];
-  pkgSel.innerHTML = pkgs.map(pk => `<option value="${esc(String(pk.id))}">${esc(pk.label || pk.id)} (ทุน ฿${fmtMoney(pk.costPrice ?? 0)})</option>`).join('');
+  pkgSel.innerHTML = pkgs.map(pk => `<option value="${esc(String(pk.id))}">${esc(pk.label)}${pk.rawId ? ` #${esc(pk.rawId)}` : ''} (ทุน ฿${fmtMoney(pk.costPrice ?? 0)})</option>`).join('');
 }
 
-function renderAttachedPackagesList() {
-  const wrap = $('pmAttachedPkgsWrap');
+function renderModalAttachedList() {
+  const wrap = $('pmAttachedListWrap');
   if (!wrap) return;
-  if (!pmAttachedPkgs.length) {
+  if (!modalAttachedPackages.length) {
     wrap.innerHTML = '<p class="text-[11px] text-slate-500">ยังไม่มีแพ็กเกจที่แนบเพิ่มจากสินค้าอื่น</p>';
     return;
   }
-  wrap.innerHTML = pmAttachedPkgs.map((att, idx) => `
-    <div class="bg-[#121018] border border-amber-500/35 rounded-xl p-2.5 space-y-2">
+  wrap.innerHTML = modalAttachedPackages.map((att, idx) => `
+    <div class="bg-[#121018] border border-[#2c273d] rounded-xl p-2.5 space-y-2" data-att-idx="${idx}">
       <div class="flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <p class="font-bold text-amber-200 truncate">${esc(att.label)} <span class="text-[10px] text-slate-400">จาก ${esc(att.sourceProductName)}</span></p>
-          <p class="text-[10px] text-slate-400">ทุน ฿${fmtMoney(att.costPrice ?? 0)} · คงเหลือ ${fmtMoney(att.stock ?? 0)}</p>
-        </div>
-        <button type="button" onclick="removeAttachedPackageRow(${idx})" class="px-2 py-1 rounded-lg bg-rose-950/60 text-rose-300 text-[11px]">ลบ</button>
+        <label class="inline-flex items-center gap-1.5 text-amber-200 font-semibold cursor-pointer">
+          <input type="checkbox" class="att-enabled accent-rose-500" ${att.enabled !== false ? 'checked' : ''}>
+          <span>${esc(att.label || 'แพ็กเกจแนบ')}</span>
+          <span class="text-[10px] text-slate-400 font-mono">#${esc(String(att.rawId ?? att.sourcePkgId))}</span>
+        </label>
+        <button type="button" onclick="removeAttachedPackage(${idx})" class="text-rose-300 text-[11px] px-2 py-0.5 rounded bg-rose-950/60">ลบ</button>
       </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-[10px] text-slate-400 mb-0.5">ราคาปกติ (฿)</label><input type="number" step="any" min="0" value="${att.normalPrice}" onchange="pmAttachedPkgs[${idx}].normalPrice = Number(this.value || 0)" class="w-full bg-[#171420] border border-[#2e2840] rounded-lg px-2 py-1 text-xs outline-none"></div>
-        <div><label class="block text-[10px] text-slate-400 mb-0.5">ราคา VIP (฿)</label><input type="number" step="any" min="0" value="${att.vipPrice}" onchange="pmAttachedPkgs[${idx}].vipPrice = Number(this.value || 0)" class="w-full bg-[#171420] border border-[#2e2840] rounded-lg px-2 py-1 text-xs outline-none"></div>
+      <div class="grid grid-cols-3 gap-1.5">
+        <input type="text" class="att-label bg-[#171420] border border-[#2b263c] rounded-lg px-2 py-1 text-[11px]" placeholder="ชื่อแพ็กเกจ" value="${esc(att.label || '')}">
+        <input type="number" step="any" min="0" class="att-normal bg-[#171420] border border-[#2b263c] rounded-lg px-2 py-1 text-[11px]" placeholder="ปกติ (฿)" value="${att.normalPrice ?? ''}">
+        <input type="number" step="any" min="0" class="att-vip bg-[#171420] border border-[#2b263c] rounded-lg px-2 py-1 text-[11px]" placeholder="VIP (฿)" value="${att.vipPrice ?? ''}">
       </div>
     </div>
   `).join('');
 }
 
-function addAttachedPackageRow() {
-  const srcProdId = $('pmSourceProdSelect')?.value;
-  const srcPkgId = $('pmSourcePkgSelect')?.value;
+function addAttachedPackageToModal() {
+  const srcProdId = $('pmAttachProdSelect')?.value;
+  const srcPkgId = $('pmAttachPkgSelect')?.value;
+  const customLabel = String($('pmAttachCustomLabel')?.value || '').trim();
   const srcProd = adminProductsCache.find(x => String(x.id) === String(srcProdId));
   const srcPkg = (srcProd?.packages || []).find(pk => String(pk.id) === String(srcPkgId));
-  if (!srcProd || !srcPkg) return;
-  const cost = exactNum(srcPkg.costPrice ?? 0);
-  pmAttachedPkgs.push({
-    id: `att:${srcPkg.id}:${Date.now().toString(36)}`,
+  if (!srcProd || !srcPkg) return flash('กรุณาเลือกสินค้าและแพ็กเกจต้นทางที่ต้องการแนบ');
+  modalAttachedPackages.push({
+    id: `att_${Date.now()}_${srcPkg.id}`,
+    sourceProdId: String(srcProd.id),
+    sourcePkgId: String(srcPkg.id),
     rawId: srcPkg.rawId ?? srcPkg.id,
     rawCode: srcPkg.rawCode ?? null,
     supplierId: srcPkg.supplierId || srcProd.supplierId || '',
-    supplierName: srcPkg.supplierName || srcProd.supplierName || '',
-    sourceProductId: srcProd.id,
-    sourceProductName: srcProd.name,
-    label: srcPkg.label || 'แพ็กเกจแนบ',
+    supplierName: srcPkg.supplierName || srcProd.supplierName || srcProd.name,
+    label: customLabel || `${srcPkg.label} (${srcProd.name})`,
+    costPrice: exactNum(srcPkg.costPrice ?? 0),
     stock: exactNum(srcPkg.stock ?? 99),
-    costPrice: cost,
-    normalPrice: exactNum(srcPkg.normalPrice ?? cost),
-    vipPrice: exactNum(srcPkg.vipPrice ?? srcPkg.normalPrice ?? cost),
+    normalPrice: exactNum(srcPkg.normalPrice ?? srcPkg.costPrice ?? 0),
+    vipPrice: exactNum(srcPkg.vipPrice ?? srcPkg.costPrice ?? 0),
     enabled: true
   });
-  renderAttachedPackagesList();
+  if ($('pmAttachCustomLabel')) $('pmAttachCustomLabel').value = '';
+  renderModalAttachedList();
 }
 
-function removeAttachedPackageRow(idx) {
-  pmAttachedPkgs.splice(idx, 1);
-  renderAttachedPackagesList();
+function removeAttachedPackage(idx) {
+  modalAttachedPackages.splice(idx, 1);
+  renderModalAttachedList();
 }
 
-function toggleAllPmVariants(checked) {
+function setAllModalVariants(checked) {
   $('pmVariantsWrap')?.querySelectorAll('.pm-enabled').forEach(cb => { cb.checked = Boolean(checked); });
 }
 
@@ -946,7 +947,7 @@ function openAdmProdModal(prodId) {
   if (!p) return;
   $('pmProdId').value = String(p.id);
   $('admProdModalTitle').textContent = p.listedForSale ? `แก้ไขสินค้า : ${p.name}` : `นำเข้าสินค้า : ${p.name}`;
-  $('admProdModalSub').textContent = `ค่าย ${p.supplierName || p.supplierId || '-'} · เลือกแพ็กเกจที่ขาย (✅) หรือแนบข้ามสินค้า`;
+  $('admProdModalSub').textContent = `ค่าย ${p.supplierName || p.supplierId || '-'} · ID: ${p.id} · ${p.category || 'ทั่วไป'}`;
   window._pmFallbackImg = p.image || FALLBACK_IMG;
   $('pmImgPreview').src = p.customImage || p.image || FALLBACK_IMG;
   $('pmOrigName').textContent = p.name;
@@ -955,21 +956,21 @@ function openAdmProdModal(prodId) {
   $('pmCategory').value = p.customCategory || p.category || 'ทั่วไป';
   $('pmImage').value = p.customImage || '';
 
-  const pkgs = p.packages || [];
-  const hasAnySavedPkgFlag = pkgs.some(pk => pk.customEnabled === true || pk.customEnabled === false);
+  modalAttachedPackages = Array.isArray(p.attachedPackages)
+    ? p.attachedPackages.map(x => ({ ...x }))
+    : [];
+  populateAttachProdSelect(p.id);
+  renderModalAttachedList();
+
+  const pkgs = (p.packages || []).filter(pk => !pk.attached);
   $('pmVariantsWrap').innerHTML = pkgs.map((pk, i) => {
     const cost = exactNum(pk.costPrice ?? 0);
     const nVal = pk.customNormalPrice !== null && pk.customNormalPrice !== undefined ? pk.customNormalPrice : exactNum(pk.normalPrice ?? cost);
     const vVal = pk.customVipPrice !== null && pk.customVipPrice !== undefined ? pk.customVipPrice : exactNum(pk.vipPrice ?? nVal);
-    const isChecked = hasAnySavedPkgFlag ? pk.customEnabled !== false : true;
-    return `<div class="bg-[#171420] border border-[#2a253a] rounded-xl p-3 space-y-2" data-pkg-id="${esc(String(pk.id))}" data-pkg-label="${esc(pk.label || '')}"><div class="flex items-center justify-between gap-2"><label class="inline-flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" class="pm-enabled accent-rose-500 w-4 h-4 rounded" ${isChecked ? 'checked' : ''}><b class="text-white">${esc(pk.label || `แพ็กเกจ ${i + 1}`)}</b></label><span class="text-[11px] text-amber-300">ทุน ฿${fmtMoney(cost)} · คงเหลือ ${fmtMoney(pk.stock ?? 0)}</span></div><div class="grid grid-cols-2 gap-2"><div><label class="block text-[11px] text-slate-400 mb-0.5">ราคาตัวแทนปกติ (฿)</label><input type="number" step="any" min="0" class="pm-normal w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-rose-500" value="${nVal}"></div><div><label class="block text-[11px] text-slate-400 mb-0.5">ราคาตัวแทน VIP (฿)</label><input type="number" step="any" min="0" class="pm-vip w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-rose-500" value="${vVal}"></div></div></div>`;
+    const isChecked = pk.enabled !== false;
+    const rawCodeBadge = pk.rawId ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#221d30] text-rose-300 font-mono">#${esc(String(pk.rawId))}</span>` : '';
+    return `<div class="bg-[#171420] border ${isChecked ? 'border-[#2a253a]' : 'border-[#241f31] opacity-65'} rounded-xl p-3 space-y-2" data-pkg-id="${esc(String(pk.id))}" data-pkg-label="${esc(pk.label || '')}"><div class="flex items-center justify-between gap-2"><label class="inline-flex items-center gap-2 text-white font-bold cursor-pointer"><input type="checkbox" class="pm-enabled w-4 h-4 accent-rose-500" ${isChecked ? 'checked' : ''}><span>${esc(pk.label || `แพ็กเกจ ${i + 1}`)}</span>${rawCodeBadge}</label><span class="text-[11px] text-amber-300">ทุน ฿${fmtMoney(cost)} · คงเหลือ ${fmtMoney(pk.stock ?? 0)}</span></div><div class="grid grid-cols-2 gap-2"><div><label class="block text-[11px] text-slate-400 mb-0.5">ราคาตัวแทนปกติ (฿)</label><input type="number" step="any" min="0" class="pm-normal w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-rose-500" value="${nVal}"></div><div><label class="block text-[11px] text-slate-400 mb-0.5">ราคาตัวแทน VIP (฿)</label><input type="number" step="any" min="0" class="pm-vip w-full bg-[#121018] border border-[#2e2840] rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-rose-500" value="${vVal}"></div></div></div>`;
   }).join('');
-
-  pmAttachedPkgs = Array.isArray(p.attachedPackages)
-    ? p.attachedPackages.map(att => ({ ...att, enabled: att.enabled !== false }))
-    : [];
-  populateSourceProdSelect();
-  renderAttachedPackagesList();
   $('admProdModal').classList.remove('hidden');
 }
 function closeAdmProdModal() { $('admProdModal').classList.add('hidden'); }
@@ -984,8 +985,6 @@ async function saveAdmProdModal() {
   const packages = {};
   const normalPrices = [];
   const vipPrices = [];
-  let enabledCount = 0;
-
   for (const row of pkgRows) {
     const pkgId = row.dataset.pkgId;
     const label = row.dataset.pkgLabel;
@@ -998,40 +997,32 @@ async function saveAdmProdModal() {
     if (vNum === null || !Number.isFinite(vNum) || vNum < 0) return flash(`กรุณากรอกราคาตัวแทน VIP ของ "${label}" ให้ถูกต้อง`);
     packages[pkgId] = { label, normalPrice: nNum, vipPrice: vNum, enabled };
     if (enabled) {
-      enabledCount++;
       normalPrices.push(nNum);
       vipPrices.push(vNum);
     }
   }
 
-  const attachedPackages = pmAttachedPkgs.map(att => {
-    const nNum = Number(att.normalPrice);
-    const vNum = Number(att.vipPrice);
-    if (att.enabled !== false) {
-      enabledCount++;
+  const attRows = [...$('pmAttachedListWrap').querySelectorAll('[data-att-idx]')];
+  const nextAttached = attRows.map((row, idx) => {
+    const base = modalAttachedPackages[idx] || {};
+    const enabled = Boolean(row.querySelector('.att-enabled')?.checked);
+    const lbl = String(row.querySelector('.att-label')?.value || base.label || '').trim();
+    const nRaw = row.querySelector('.att-normal')?.value;
+    const vRaw = row.querySelector('.att-vip')?.value;
+    const nNum = nRaw === '' ? base.normalPrice : Number(nRaw);
+    const vNum = vRaw === '' ? base.vipPrice : Number(vRaw);
+    if (enabled) {
       if (Number.isFinite(nNum)) normalPrices.push(nNum);
       if (Number.isFinite(vNum)) vipPrices.push(vNum);
     }
     return {
-      id: att.id,
-      rawId: att.rawId,
-      rawCode: att.rawCode || null,
-      supplierId: att.supplierId || '',
-      supplierName: att.supplierName || '',
-      sourceProductId: att.sourceProductId || '',
-      sourceProductName: att.sourceProductName || '',
-      label: att.label,
-      stock: exactNum(att.stock ?? 99),
-      costPrice: exactNum(att.costPrice ?? 0),
-      normalPrice: Number.isFinite(nNum) ? nNum : 0,
-      vipPrice: Number.isFinite(vNum) ? vNum : 0,
-      enabled: att.enabled !== false
+      ...base,
+      label: lbl,
+      normalPrice: Number.isFinite(nNum) ? nNum : null,
+      vipPrice: Number.isFinite(vNum) ? vNum : null,
+      enabled
     };
   });
-
-  if (enabledCount === 0) {
-    return flash('กรุณาติ๊ก ✅ เลือกอย่างน้อย 1 แพ็กเกจที่ต้องการขาย');
-  }
 
   const overrideEntry = {
     name,
@@ -1040,12 +1031,12 @@ async function saveAdmProdModal() {
     normalPrice: normalPrices.length ? Math.min(...normalPrices) : null,
     vipPrice: vipPrices.length ? Math.min(...vipPrices) : null,
     packages,
-    attachedPackages
+    attachedPackages: nextAttached
   };
   const d = await api('admin/settings', { productOverrides: { [prodId]: overrideEntry } });
   if (!d.success) return flash(d.message || 'บันทึกสินค้าไม่สำเร็จ');
   closeAdmProdModal();
-  flash('บันทึกสินค้าและแพ็กเกจที่เลือกเรียบร้อยแล้ว');
+  flash('บันทึกสินค้าและแพ็กเกจเรียบร้อยแล้ว');
   await loadAdmin();
 }
 
@@ -1088,13 +1079,14 @@ function renderAdminProductsList() {
   if (!list.length) { box.innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">ไม่พบสินค้าจากค่ายที่เลือก</p>'; return; }
   box.innerHTML = list.map(p => {
     const pkgs = p.packages || [];
+    const activePkgs = pkgs.filter(pk => pk.enabled !== false);
     const minCost = pkgs.length ? Math.min(...pkgs.map(pk => exactNum(pk.costPrice ?? 0))) : 0;
-    const minNormal = pkgs.length ? Math.min(...pkgs.map(pk => exactNum(pk.normalPrice ?? 0))) : 0;
-    const minVip = pkgs.length ? Math.min(...pkgs.map(pk => exactNum(pk.vipPrice ?? 0))) : 0;
+    const minNormal = activePkgs.length ? Math.min(...activePkgs.map(pk => exactNum(pk.normalPrice ?? 0))) : 0;
+    const minVip = activePkgs.length ? Math.min(...activePkgs.map(pk => exactNum(pk.vipPrice ?? 0))) : 0;
     const issues = getAdminProductPriceIssues(p);
     const hasWarn = p.listedForSale && issues.length > 0;
     const statusBadgeHtml = !p.listedForSale ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-300 border border-slate-500/30">ยังไม่นำเข้า</span>' : (p.disabled ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">ปิดขาย</span>' : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">เปิดขาย</span>');
-    return `<div class="bg-[#171420] border ${hasWarn ? 'border-amber-500/45' : 'border-[#282338]'} rounded-xl p-3 space-y-2 text-xs"><div class="flex items-start justify-between gap-2.5"><div class="flex items-center gap-2.5 min-w-0"><img src="${esc(p.image || FALLBACK_IMG)}" onerror="this.src='${FALLBACK_IMG}'" class="w-11 h-11 rounded-lg object-cover bg-[#121018] border border-[#2c273d] shrink-0"><div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><b class="text-white truncate">${esc(p.name)}</b>${statusBadgeHtml}${hasWarn ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">ราคาผิดปกติ</span>' : ''}</div><p class="text-[11px] text-slate-400 mt-0.5">ทุน ฿${fmtMoney(minCost)} · ปกติ ฿${fmtMoney(minNormal)} · VIP ฿${fmtMoney(minVip)} · ${pkgs.length} แพ็กเกจ</p>${hasWarn ? `<p class="text-[10px] text-amber-300 mt-0.5">⚠️ ${esc(issues.join(', '))}</p>` : ''}</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-id="${esc(String(p.id))}" onclick="openAdmProdModal(this.dataset.id)" class="px-2.5 py-1.5 rounded-lg ${p.listedForSale ? 'bg-[#221d30] text-slate-200' : 'btn-crimson text-white font-semibold'}">${p.listedForSale ? 'แก้ไข' : 'นำเข้า'}</button>${p.listedForSale ? `<button type="button" data-id="${esc(String(p.id))}" data-dis="${p.disabled ? '1' : '0'}" onclick="toggleAdminProduct(this.dataset.id, this.dataset.dis === '1')" class="px-2.5 py-1.5 rounded-lg ${p.disabled ? 'bg-emerald-600/25 text-emerald-300' : 'bg-rose-950/60 text-rose-300'}">${p.disabled ? 'เปิด' : 'ปิด'}</button>` : ''}</div></div></div>`;
+    return `<div class="bg-[#171420] border ${hasWarn ? 'border-amber-500/45' : 'border-[#282338]'} rounded-xl p-3 space-y-2 text-xs"><div class="flex items-start justify-between gap-2.5"><div class="flex items-center gap-2.5 min-w-0"><img src="${esc(p.image || FALLBACK_IMG)}" onerror="this.src='${FALLBACK_IMG}'" class="w-11 h-11 rounded-lg object-cover bg-[#121018] border border-[#2c273d] shrink-0"><div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><b class="text-white truncate">${esc(p.name)}</b>${statusBadgeHtml}${hasWarn ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">ราคาผิดปกติ</span>' : ''}</div><p class="text-[11px] text-slate-400 mt-0.5">ทุน ฿${fmtMoney(minCost)} · ปกติ ฿${fmtMoney(minNormal)} · VIP ฿${fmtMoney(minVip)} · ขาย ${activePkgs.length}/${pkgs.length} แพ็กเกจ</p>${hasWarn ? `<p class="text-[10px] text-amber-300 mt-0.5">⚠️ ${esc(issues.join(', '))}</p>` : ''}</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-id="${esc(String(p.id))}" onclick="openAdmProdModal(this.dataset.id)" class="px-2.5 py-1.5 rounded-lg ${p.listedForSale ? 'bg-[#221d30] text-slate-200' : 'btn-crimson text-white font-semibold'}">${p.listedForSale ? 'แก้ไข' : 'นำเข้า'}</button>${p.listedForSale ? `<button type="button" data-id="${esc(String(p.id))}" data-dis="${p.disabled ? '1' : '0'}" onclick="toggleAdminProduct(this.dataset.id, this.dataset.dis === '1')" class="px-2.5 py-1.5 rounded-lg ${p.disabled ? 'bg-emerald-600/25 text-emerald-300' : 'bg-rose-950/60 text-rose-300'}">${p.disabled ? 'เปิด' : 'ปิด'}</button>` : ''}</div></div></div>`;
   }).join('');
 }
 
